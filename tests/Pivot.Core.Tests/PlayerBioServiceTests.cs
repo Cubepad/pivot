@@ -139,4 +139,65 @@ public sealed class PlayerBioServiceTests : IDisposable
         Assert.Equal(1, gated.Calls);
         Assert.All(results, r => Assert.Equal(2544, r!.PlayerId));
     }
+
+    [Fact]
+    public async Task Parallel_calls_make_one_request()
+    {
+        var gated = new GatedClient();
+        var service = Service(gated);
+        var start = new ManualResetEventSlim();
+        var calls = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            start.Wait();
+            return service.GetAsync(2544, CancellationToken.None);
+        })).ToArray();
+        start.Set();
+        await Task.Delay(200);
+        gated.Gate.SetResult();
+        var results = await Task.WhenAll(calls);
+        Assert.Equal(1, gated.Calls);
+        Assert.All(results, r => Assert.Equal(2544, r!.PlayerId));
+    }
+
+    [Fact]
+    public async Task Completed_call_does_not_pin_an_entry()
+    {
+        var service = Service();
+        await service.GetAsync(2544, CancellationToken.None); // fetches
+        Assert.Single(_client.Calls);
+        await service.GetAsync(2544, CancellationToken.None); // fresh cache
+        Assert.Single(_client.Calls);
+        _clock.Now = _clock.Now.AddDays(31);
+        await service.GetAsync(2544, CancellationToken.None); // stale: must refetch
+        Assert.Equal(2, _client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task One_caller_cancelling_does_not_cancel_the_others()
+    {
+        var gated = new GatedClient();
+        var service = Service(gated);
+        using var cts = new CancellationTokenSource();
+        var a = service.GetAsync(2544, cts.Token);
+        var b = service.GetAsync(2544, CancellationToken.None);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
+        gated.Gate.SetResult();
+        Assert.Equal(2544, (await b)!.PlayerId);
+        Assert.Equal(1, gated.Calls);
+    }
+
+    [Fact]
+    public async Task Cache_write_failure_returns_the_fetched_bio()
+    {
+        Seed(_clock.Now.AddDays(-90));
+        var n = 0;
+        var service = new PlayerBioService(_client, () =>
+        {
+            var db = new PivotDb(_cs);
+            if (++n == 2) db.Dispose(); // second open is the write: a disposed connection throws
+            return db;
+        }, _clock);
+        Assert.Equal("Forward", (await service.GetAsync(2544, CancellationToken.None))!.Position);
+    }
 }
