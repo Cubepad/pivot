@@ -79,10 +79,14 @@ public class StatFormatTests
     public void Labels_are_friendly(string key, string expected) => Assert.Equal(expected, StatFormat.Label(key));
 
     [Fact]
-    public void Every_compared_row_key_has_a_label()
+    public void Every_compared_row_key_has_an_explicit_label()
     {
+        // Label() falls back to the key itself, so check the map: a new key without a label must fail here.
         foreach (var key in StatKeys.Basic.Concat(StatKeys.Advanced).Concat(["FG%", "3P%", "FT%"]))
-            Assert.False(string.IsNullOrWhiteSpace(StatFormat.Label(key)));
+        {
+            Assert.True(StatFormat.KnownLabels.ContainsKey(key), $"No label for {key}");
+            Assert.False(string.IsNullOrWhiteSpace(StatFormat.KnownLabels[key]));
+        }
     }
 
     [Fact]

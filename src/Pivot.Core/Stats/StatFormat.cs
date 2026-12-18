@@ -9,7 +9,8 @@ public static class StatFormat
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-    private static readonly Dictionary<string, string> Labels = new()
+    /// <summary>Explicit labels; internal so tests can check every row key has one.</summary>
+    internal static IReadOnlyDictionary<string, string> KnownLabels { get; } = new Dictionary<string, string>
     {
         ["PTS"] = "Points", ["REB"] = "Rebounds", ["AST"] = "Assists", ["STL"] = "Steals", ["BLK"] = "Blocks",
         ["TOV"] = "Turnovers", ["MIN"] = "Minutes", ["FGM"] = "FGM", ["FGA"] = "FGA", ["FG3M"] = "3PM",
@@ -35,7 +36,7 @@ public static class StatFormat
         };
     }
 
-    public static string Label(string key) => Labels.TryGetValue(key, out var label) ? label : key;
+    public static string Label(string key) => KnownLabels.TryGetValue(key, out var label) ? label : key;
 
     /// <summary>
     /// Each bar's length as a fraction of the row's largest absolute value. Null, zero and negative values get 0,

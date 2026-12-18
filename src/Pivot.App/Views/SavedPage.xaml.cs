@@ -24,13 +24,19 @@ public sealed partial class SavedPage : Page
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
         ViewModel.Items.CollectionChanged += (_, _) => UpdateEmptyState();
+        Loaded += (_, _) => Bindings.Initialize(); // re-hooks x:Bind after StopTracking; no-op otherwise
+        Unloaded += (_, _) => Bindings.StopTracking();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         try { ViewModel.Load(); }
-        catch (Exception) { ViewModel.Items.Clear(); } // a database problem shows up in the sync status
+        catch (Exception ex)
+        {
+            ViewModel.Items.Clear();
+            ShowError("Couldn't load saved comparisons", ex);
+        }
         UpdateEmptyState();
     }
 
@@ -55,15 +61,32 @@ public sealed partial class SavedPage : Page
     private void SavedList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SavedItem item) return;
-        SavedComparison? saved;
-        using (var db = _openDb()) saved = db.GetSavedComparisons().FirstOrDefault(s => s.Id == item.Id);
-        if (saved == null) { ViewModel.Load(); return; } // deleted elsewhere: refresh
-        _compare.Load(saved);
+        try
+        {
+            SavedComparison? saved;
+            using (var db = _openDb()) saved = db.GetSavedComparisons().FirstOrDefault(s => s.Id == item.Id);
+            if (saved == null) { ViewModel.Load(); return; } // deleted elsewhere: refresh
+            _compare.Load(saved);
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Couldn't open \u201c{item.Name}\u201d", ex);
+            return;
+        }
         _navigator.Go("Compare");
     }
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: long id }) ViewModel.Delete(id);
+        if (sender is not Button { Tag: long id }) return;
+        try { ViewModel.Delete(id); }
+        catch (Exception ex) { ShowError("Couldn't delete the comparison", ex); }
+    }
+
+    private void ShowError(string title, Exception ex)
+    {
+        ErrorBar.Title = title;
+        ErrorBar.Message = ex.Message;
+        ErrorBar.IsOpen = true;
     }
 }

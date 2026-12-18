@@ -18,12 +18,15 @@
     <Grid Padding="32,24,32,16" RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <TextBlock Text="Saved" Style="{StaticResource TitleTextBlockStyle}" MaxWidth="1040" />
 
-        <ListView x:Name="SavedList" Grid.Row="1" MaxWidth="1040"
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" MaxWidth="1040" Severity="Error" IsClosable="True" IsOpen="False" />
+
+        <ListView x:Name="SavedList" Grid.Row="2" MaxWidth="1040"
                   ItemsSource="{x:Bind ViewModel.Items}"
                   SelectionMode="None" IsItemClickEnabled="True" ItemClick="SavedList_ItemClick"
                   ItemContainerStyle="{StaticResource RowStyle}">
@@ -58,7 +61,7 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <StackPanel x:Name="EmptyState" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+        <StackPanel x:Name="EmptyState" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Spacing="8" Margin="0,0,0,64" Visibility="Collapsed">
             <FontIcon Glyph="&#xE74E;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <TextBlock Text="No saved comparisons yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />

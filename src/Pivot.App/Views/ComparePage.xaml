@@ -55,9 +55,11 @@
                                     <Border Background="{x:Bind Brush}" CornerRadius="4" />
                                 </Grid>
                                 <TextBlock Grid.Column="1" Text="{x:Bind ValueText}" Style="{StaticResource NumberStyle}"
+                                           AutomationProperties.Name="{x:Bind AutomationName}"
                                            Visibility="{x:Bind NormalVisibility}" />
                                 <TextBlock Grid.Column="1" Text="{x:Bind ValueText}" Style="{StaticResource NumberStyle}"
                                            FontWeight="Bold" Foreground="{x:Bind Brush}"
+                                           AutomationProperties.Name="{x:Bind AutomationName}"
                                            Visibility="{x:Bind LeaderVisibility}" />
                             </Grid>
                         </DataTemplate>

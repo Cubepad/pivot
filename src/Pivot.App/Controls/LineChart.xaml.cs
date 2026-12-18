@@ -71,7 +71,7 @@ public sealed partial class LineChart : UserControl
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             item.Children.Add(new Ellipse
             {
-                Width = 10, Height = 10, Fill = PlayerColors.BrushFor(i), VerticalAlignment = VerticalAlignment.Center,
+                Width = 10, Height = 10, Fill = PlayerColors.BrushFor(i, ActualTheme), VerticalAlignment = VerticalAlignment.Center,
             });
             item.Children.Add(new TextBlock { Text = series[i].Name, VerticalAlignment = VerticalAlignment.Center });
             LegendPanel.Children.Add(item);
@@ -127,7 +127,7 @@ public sealed partial class LineChart : UserControl
         {
             var s = series[i];
             if (s.Points.Count == 0) continue;
-            var brush = PlayerColors.BrushFor(i);
+            var brush = PlayerColors.BrushFor(i, ActualTheme);
             var px = ChartLayout.ToPixels(s.Points, xMin, xMax, yMin, yMax, plotW, plotH);
 
             var line = new Polyline { Stroke = brush, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };

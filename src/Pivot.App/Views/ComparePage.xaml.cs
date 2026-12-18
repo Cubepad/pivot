@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
 using Pivot.Core.Stats;
@@ -29,6 +30,7 @@ public sealed partial class ComparePage : Page
         // The view model is a singleton that outlives this page: subscribe only while loaded.
         Loaded += (_, _) =>
         {
+            Bindings.Initialize(); // re-hooks x:Bind after StopTracking when the instance is reused; no-op otherwise
             Unsubscribe(); // Loaded can repeat without an Unloaded in between
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             ViewModel.Players.CollectionChanged += OnPlayersChanged;
@@ -37,7 +39,18 @@ public sealed partial class ComparePage : Page
             Rebuild();
             UpdateMessage();
         };
-        Unloaded += (_, _) => Unsubscribe();
+        Unloaded += (_, _) =>
+        {
+            Unsubscribe();
+            Bindings.StopTracking(); // stop listening to the singleton view model
+        };
+
+        // Player colours differ by theme: redraw chips, bars and game dots in the new palette.
+        ActualThemeChanged += (_, _) =>
+        {
+            RebuildChips();
+            Rebuild();
+        };
     }
 
     private void Unsubscribe()
@@ -135,7 +148,7 @@ public sealed partial class ComparePage : Page
     private void RebuildChips()
     {
         ChipsRepeater.ItemsSource = ViewModel.Players
-            .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, CompareRows.BrushFor(i)))
+            .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
             .ToList();
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
         AddBox.IsEnabled = !full;
@@ -145,11 +158,13 @@ public sealed partial class ComparePage : Page
     private void Rebuild()
     {
         var view = ViewModel.View;
+        var names = ViewModel.Players.Select(p => p.Name).ToList();
+        var theme = ActualTheme;
         IReadOnlyList<RowSection> sections = ViewModel.Mode switch
         {
-            "HeadToHead" when ViewModel.H2HData is { } h => CompareRows.Build(h.Rows, view),
-            "Career" when ViewModel.CareerData is { } c => CompareRows.Build(c.Rows, view),
-            "Season" when ViewModel.SeasonData is { } s => CompareRows.Build(s.Rows, view, s.GamesPlayed),
+            "HeadToHead" when ViewModel.H2HData is { } h => CompareRows.Build(h.Rows, view, names, theme),
+            "Career" when ViewModel.CareerData is { } c => CompareRows.Build(c.Rows, view, names, theme),
+            "Season" when ViewModel.SeasonData is { } s => CompareRows.Build(s.Rows, view, names, theme, s.GamesPlayed),
             _ => [],
         };
         SectionsRepeater.ItemsSource = sections;
@@ -179,7 +194,7 @@ public sealed partial class ComparePage : Page
             g.Date.ToString("d MMM yyyy"),
             g.SeasonType == "Playoffs" ? "Playoffs" : "Regular season",
             string.Join(" vs ", g.TeamIds.Select(t => Team(t, g.Season)).Distinct()),
-            g.Points.Select((p, i) => new PointsItem(StatFormat.Format("PTS", p, StatView.Totals), CompareRows.BrushFor(i))).ToList()
+            g.Points.Select((p, i) => new PointsItem(StatFormat.Format("PTS", p, StatView.Totals), PlayerColors.BrushFor(i, ActualTheme))).ToList()
         )).ToList();
     }
 
@@ -213,14 +228,30 @@ public sealed partial class ComparePage : Page
     private void AddBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        sender.Description = null; // typing clears the last "not added" note
         sender.ItemsSource = Search(sender.Text);
     }
 
     private void AddBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         var player = args.ChosenSuggestion as Player ?? Search(args.QueryText).FirstOrDefault();
-        if (player == null) return;
-        ViewModel.AddPlayer(player.PlayerId);
+        // When nothing is added, keep the text so it can be corrected, and say why.
+        if (player == null)
+        {
+            sender.Description = "No player found";
+            return;
+        }
+        if (ViewModel.Players.Any(p => p.PlayerId == player.PlayerId))
+        {
+            sender.Description = $"{player.Name} is already in this comparison";
+            return;
+        }
+        if (!ViewModel.AddPlayer(player.PlayerId))
+        {
+            sender.Description = $"Couldn't add {player.Name}";
+            return;
+        }
+        sender.Description = null;
         sender.Text = "";
         sender.ItemsSource = null;
     }

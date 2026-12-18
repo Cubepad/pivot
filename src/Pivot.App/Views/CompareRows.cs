@@ -10,7 +10,7 @@ namespace Pivot.App.Views;
 public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush);
 
 /// <summary>One player's bar in a stat row. Exactly one of the two value texts is visible.</summary>
-public sealed record BarItem(string ValueText, GridLength Fill, GridLength Rest, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
+public sealed record BarItem(string ValueText, string AutomationName, GridLength Fill, GridLength Rest, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
 
 public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars);
 
@@ -30,18 +30,22 @@ public static class CompareRows
         ("Advanced", ["TS%", "EFG%", "USG%", "AST/TO"]),
     };
 
-    private static readonly Brush[] PlayerBrushes = Enumerable.Range(0, 4).Select(i => (Brush)PlayerColors.BrushFor(i)).ToArray();
-
-    public static Brush BrushFor(int index) => PlayerBrushes[index % PlayerBrushes.Length];
-
-    /// <summary>Groups rows into sections. <paramref name="gamesPlayed"/>, when given, becomes a "Games" row (no leader).</summary>
-    public static IReadOnlyList<RowSection> Build(IReadOnlyList<StatRow> rows, StatView view, IReadOnlyList<int>? gamesPlayed = null)
+    /// <summary>
+    /// Groups rows into sections. <paramref name="names"/> are the players in slot order (for screen readers);
+    /// <paramref name="gamesPlayed"/>, when given, becomes a "Games" row (no leader).
+    /// </summary>
+    public static IReadOnlyList<RowSection> Build(IReadOnlyList<StatRow> rows, StatView view, IReadOnlyList<string> names,
+        ElementTheme theme, IReadOnlyList<int>? gamesPlayed = null)
     {
+        var brushes = Enumerable.Range(0, Math.Max(names.Count, rows.FirstOrDefault()?.Values.Count ?? 0))
+            .Select(i => (Brush)PlayerColors.BrushFor(i, theme)).ToList();
+        StatRowItem MakeRow(StatRow row) => Row(row, view, names, brushes);
+
         var byKey = rows.ToDictionary(r => r.Key);
         if (gamesPlayed != null)
             byKey["GP"] = new StatRow("GP", gamesPlayed.Select(g => (double?)g).ToList(), []);
 
-        var unplaced = rows.Where(r => !Sections.Any(s => s.Keys.Contains(r.Key))).Select(r => Row(r, view)).ToList();
+        var unplaced = rows.Where(r => !Sections.Any(s => s.Keys.Contains(r.Key))).Select(MakeRow).ToList();
         var result = new List<RowSection>();
         foreach (var (title, keys) in Sections)
         {
@@ -49,7 +53,7 @@ public static class CompareRows
             foreach (var key in keys)
             {
                 if (!byKey.TryGetValue(key, out var row)) continue;
-                items.Add(Row(row, view));
+                items.Add(MakeRow(row));
             }
             // Keys Core adds later still show up, at the end of the first section.
             if (result.Count == 0) items.AddRange(unplaced);
@@ -58,20 +62,22 @@ public static class CompareRows
         return result;
     }
 
-    private static StatRowItem Row(StatRow row, StatView view)
+    private static StatRowItem Row(StatRow row, StatView view, IReadOnlyList<string> names, IReadOnlyList<Brush> brushes)
     {
+        var label = row.Key == "GP" ? "Games" : StatFormat.Label(row.Key);
         var fractions = StatFormat.BarFractions(row.Values);
         var bars = row.Values.Select((v, i) =>
         {
             var leader = row.LeaderIndexes.Contains(i);
             var text = row.Key == "GP" ? StatFormat.Format(row.Key, v, StatView.Totals) : StatFormat.Format(row.Key, v, view);
-            return new BarItem(text,
+            var who = i < names.Count ? names[i] : $"Player {i + 1}";
+            return new BarItem(text, $"{who}: {text}",
                 new GridLength(fractions[i], GridUnitType.Star),
                 new GridLength(1 - fractions[i], GridUnitType.Star),
-                BrushFor(i),
+                brushes[i],
                 leader ? Visibility.Collapsed : Visibility.Visible,
                 leader ? Visibility.Visible : Visibility.Collapsed);
         }).ToList();
-        return new StatRowItem(row.Key == "GP" ? "Games" : StatFormat.Label(row.Key), bars);
+        return new StatRowItem(label, bars);
     }
 }
