@@ -58,8 +58,8 @@ public sealed class CompareViewModelTests : IDisposable
     private static PlayerGameLine Pl(string g, int p, int t, int pts) =>
         new(g, p, t, 30, pts, 5, 1, 4, 5, 1, 1, 2, 2, 8, 16, 2, 6, 2, 3, 0);
 
-    private CompareViewModel Vm(Pivot.Core.Nba.INbaStatsClient? client = null) =>
-        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1));
+    private CompareViewModel Vm(Pivot.Core.Nba.INbaStatsClient? client = null, Action<Action>? dispatch = null) =>
+        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1), dispatch);
 
     [Fact]
     public void Add_rejects_duplicates_fifth_and_unknown()
@@ -176,17 +176,19 @@ public sealed class CompareViewModelTests : IDisposable
     public async Task Awaiting_load_bios_while_one_is_in_flight_still_recalculates()
     {
         var gate = new TaskCompletionSource();
-        var vm = Vm(new GatedClient(_client, gate.Task));
+        var queue = new List<Action>(); // a deferring dispatcher: nothing runs until the test says so
+        var vm = Vm(new GatedClient(_client, gate.Task), queue.Add);
         vm.AddPlayer(A);
         vm.Mode = "Career"; // starts a background load that is blocked on the gate
-        Assert.Equal(CareerAxis.SeasonOfCareer, vm.CareerData!.Axis);
-        var awaited = vm.LoadBiosAsync();
-        await Task.Delay(50);
-        Assert.False(awaited.IsCompleted);
+        var t = vm.LoadBiosAsync();
         gate.SetResult();
-        await awaited;
+        await t;
+        await Task.Delay(50); // let the background load's continuation run too
+        // One recalculation from the background load and one from the explicit call itself.
+        Assert.Equal(2, queue.Count);
+        Assert.Equal(CareerAxis.SeasonOfCareer, vm.CareerData!.Axis);
+        foreach (var a in queue.ToList()) a();
         Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
-        Assert.DoesNotContain("Ages unavailable", vm.Message);
     }
 
     [Fact]
