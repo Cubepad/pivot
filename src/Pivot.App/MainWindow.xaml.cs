@@ -26,6 +26,9 @@ public sealed partial class MainWindow : Window
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is NavigationViewItem { Tag: string name })
-            ContentFrame.Navigate(typeof(PlaceholderPage), name);
+            {
+            if (name == "Standings") ContentFrame.Navigate(typeof(StandingsPage));
+            else ContentFrame.Navigate(typeof(PlaceholderPage), name);
+        }
     }
 }

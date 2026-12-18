@@ -1,0 +1,174 @@
+using Pivot.Core.Data;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class StandingsViewModelTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-standings-{Guid.NewGuid():N}.db");
+    private readonly string _cs;
+
+    public StandingsViewModelTests()
+    {
+        _cs = $"Data Source={_path};Pooling=False";
+        using var db = Open();
+        db.Migrate();
+    }
+
+    public void Dispose()
+    {
+        try { File.Delete(_path); } catch { }
+    }
+
+    private PivotDb Open() => new(_cs);
+
+    private static StandingRow Row(string season, int team, string conf, int rank, int w, int l, double gb = 0, string streak = "W 1") =>
+        new(season, team, conf, rank, w, l, (double)w / (w + l), gb, $"{w / 2}-{l / 2}", $"{w - w / 2}-{l - l / 2}", "5-5", streak);
+
+    private void SeedSeason(string season)
+    {
+        using var db = Open();
+        // Seeded deliberately in reverse rank order.
+        db.ReplaceStandings(season, new[]
+        {
+            Row(season, 4, "West", 2, 50, 32, 2, "L 3"),
+            Row(season, 3, "West", 1, 52, 30, 0, "W 5"),
+            Row(season, 2, "East", 2, 45, 37, 5, "W 1"),
+            Row(season, 1, "East", 1, 50, 32, 0, "L 1"),
+        });
+        db.UpsertTeamSeasons(new[]
+        {
+            new TeamSeason(1, season, "Boston", "Boston Celtics", "BOS"),
+            new TeamSeason(2, season, "New York", "New York Knicks", "NYK"),
+            new TeamSeason(3, season, "Denver", "Denver Nuggets", "DEN"),
+            new TeamSeason(4, season, "Phoenix", "Phoenix Suns", "PHX"),
+        });
+    }
+
+    private StandingsViewModel NewVm() => new(Open, () => new DateOnly(2026, 12, 17));
+
+    [Fact]
+    public void Defaults_to_current_season_and_East_by_rank()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        Assert.Equal("2026-27", vm.SelectedSeason);
+        Assert.Equal("East", vm.View);
+        Assert.True(vm.IsEmpty);
+
+        vm.SelectedSeason = "2025-26";
+        Assert.False(vm.IsEmpty);
+        Assert.Equal(new[] { 1, 2 }, vm.Rows.Select(r => r.Rank));
+        Assert.Equal(new[] { "Boston Celtics", "New York Knicks" }, vm.Rows.Select(r => r.Team));
+        Assert.Equal("BOS", vm.Rows[0].Abbreviation);
+    }
+
+    [Fact]
+    public void League_view_sorts_by_win_pct()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        vm.View = "League";
+        Assert.Equal(new[] { "Denver Nuggets", "Boston Celtics", "Phoenix Suns", "New York Knicks" }, vm.Rows.Select(r => r.Team));
+        Assert.Equal(new[] { 1, 2, 3, 4 }, vm.Rows.Select(r => r.Rank));
+        Assert.Equal(new[] { 0.0, 2.0, 2.0, 7.0 }, vm.Rows.Select(r => r.GamesBack));
+    }
+
+    [Fact]
+    public void SortBy_same_column_twice_flips_direction()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        vm.SortBy("Wins");
+        Assert.True(vm.SortDescending);
+        Assert.Equal("Wins", vm.SortColumn);
+        Assert.Equal(new[] { 50, 45 }, vm.Rows.Select(r => r.Wins));
+        vm.SortBy("Wins");
+        Assert.False(vm.SortDescending);
+        Assert.Equal(new[] { 45, 50 }, vm.Rows.Select(r => r.Wins));
+    }
+
+    [Fact]
+    public void SortBy_streak_orders_win_streaks_above_loss_streaks()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        vm.View = "League";
+        vm.SortBy("Streak");
+        Assert.Equal(new[] { "W 5", "W 1", "L 1", "L 3" }, vm.Rows.Select(r => r.Streak));
+    }
+
+    [Fact]
+    public void Changing_view_resets_sort_to_rank()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        vm.SortBy("Wins");
+        vm.View = "West";
+        Assert.Equal("Rank", vm.SortColumn);
+        Assert.False(vm.SortDescending);
+        Assert.Equal(new[] { 1, 2 }, vm.Rows.Select(r => r.Rank));
+    }
+
+    [Fact]
+    public void Team_names_use_that_seasons_name()
+    {
+        using (var db = Open())
+        {
+            db.ReplaceStandings("2007-08", new[] { Row("2007-08", 1610612760, "West", 1, 20, 62) });
+            db.UpsertTeamSeasons(new[] { new TeamSeason(1610612760, "2007-08", "Seattle", "Seattle SuperSonics", "SEA") });
+        }
+        var vm = NewVm();
+        vm.SelectedSeason = "2007-08";
+        vm.View = "West";
+        Assert.Equal("Seattle SuperSonics", Assert.Single(vm.Rows).Team);
+    }
+
+    [Fact]
+    public void Missing_team_season_falls_back_to_team_id()
+    {
+        using (var db = Open())
+            db.ReplaceStandings("2025-26", new[] { Row("2025-26", 99, "East", 1, 10, 10) });
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        var row = Assert.Single(vm.Rows);
+        Assert.Equal("Team 99", row.Team);
+        Assert.Equal("", row.Abbreviation);
+    }
+
+    [Fact]
+    public void Season_with_no_data_shows_empty_list()
+    {
+        var vm = NewVm();
+        vm.SelectedSeason = "1996-97";
+        Assert.Empty(vm.Rows);
+        Assert.True(vm.IsEmpty);
+    }
+
+    [Fact]
+    public void Load_never_throws_when_db_fails()
+    {
+        var vm = new StandingsViewModel(() => throw new InvalidOperationException("boom"), () => new DateOnly(2026, 12, 17));
+        Assert.Empty(vm.Rows);
+        Assert.True(vm.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(0.75, ".750")]
+    [InlineData(1.0, "1.000")]
+    [InlineData(0.0, ".000")]
+    [InlineData(0.5, ".500")]
+    public void FormatPct_is_nba_style(double v, string expected) =>
+        Assert.Equal(expected, StandingsFormat.Pct(v));
+
+    [Theory]
+    [InlineData(0.0, "—")]
+    [InlineData(2.5, "2.5")]
+    [InlineData(10.0, "10.0")]
+    public void FormatGb(double v, string expected) =>
+        Assert.Equal(expected, StandingsFormat.GamesBack(v));
+}

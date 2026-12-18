@@ -1,0 +1,201 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Pivot.Core.Data;
+
+namespace Pivot.Core.ViewModels;
+
+public record StandingRowVm(
+    int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
+    double GamesBack, string Home, string Road, string Last10, string Streak);
+
+/// <summary>Display formatting for the standings table.</summary>
+public static class StandingsFormat
+{
+    /// <summary>NBA-style win percentage: ".750", "1.000".</summary>
+    public static string Pct(double v)
+    {
+        var s = v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+        return s.StartsWith("0.") ? s[1..] : s;
+    }
+
+    /// <summary>Games behind: "—" for the leader, otherwise one decimal.</summary>
+    public static string GamesBack(double v) =>
+        v == 0 ? "—" : v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>Standings for one season, shown as East, West or the whole league, with sortable columns.</summary>
+public partial class StandingsViewModel : ObservableObject
+{
+    private readonly Func<PivotDb> _openDb;
+
+    public IReadOnlyList<string> SeasonOptions { get; }
+
+    [ObservableProperty]
+    public partial string SelectedSeason { get; set; }
+
+    /// <summary>"East", "West" or "League".</summary>
+    [ObservableProperty]
+    public partial string View { get; set; } = "East";
+
+    [ObservableProperty]
+    public partial string SortColumn { get; set; } = "Rank";
+
+    [ObservableProperty]
+    public partial bool SortDescending { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsEmpty { get; set; } = true;
+
+    public ObservableCollection<StandingRowVm> Rows { get; } = new();
+
+    public StandingsViewModel(Func<PivotDb> openDb, Func<DateOnly> today)
+    {
+        _openDb = openDb;
+        var now = today();
+        SeasonOptions = Seasons.All(now);
+        SelectedSeason = Seasons.Current(now);
+        Load();
+    }
+
+    partial void OnSelectedSeasonChanged(string value) => ResetAndLoad();
+
+    partial void OnViewChanged(string value) => ResetAndLoad();
+
+    private void ResetAndLoad()
+    {
+        SortColumn = "Rank";
+        SortDescending = false;
+        Load();
+    }
+
+    /// <summary>Reads the selected season from the local database. Never throws.</summary>
+    public void Load()
+    {
+        List<StandingRowVm> rows;
+        try
+        {
+            rows = Build();
+        }
+        catch
+        {
+            rows = new();
+        }
+        Apply(rows);
+    }
+
+    private List<StandingRowVm> Build()
+    {
+        IReadOnlyList<StandingRow> standings;
+        var names = new Dictionary<int, TeamSeason?>();
+        using (var db = _openDb())
+        {
+            standings = db.GetStandings(SelectedSeason);
+            foreach (var s in standings)
+                names[s.TeamId] = db.GetTeamSeason(s.TeamId, SelectedSeason);
+        }
+
+        StandingRowVm Make(StandingRow s, int rank, double gb)
+        {
+            var ts = names[s.TeamId];
+            return new StandingRowVm(rank, ts?.Name ?? $"Team {s.TeamId}", ts?.Abbreviation ?? "",
+                s.Wins, s.Losses, s.WinPct, gb, s.Home, s.Road, s.Last10, s.Streak);
+        }
+
+        if (View != "League")
+        {
+            return standings.Where(s => s.Conference == View)
+                .OrderBy(s => s.ConfRank)
+                .Select(s => Make(s, s.ConfRank, s.GamesBack))
+                .ToList();
+        }
+
+        var ordered = standings.OrderByDescending(s => s.WinPct).ThenByDescending(s => s.Wins).ThenBy(s => s.TeamId).ToList();
+        if (ordered.Count == 0) return new();
+        var leader = ordered[0];
+        return ordered
+            .Select((s, i) => Make(s, i + 1, ((leader.Wins - s.Wins) + (s.Losses - leader.Losses)) / 2.0))
+            .ToList();
+    }
+
+    private void Apply(List<StandingRowVm> rows)
+    {
+        Rows.Clear();
+        foreach (var r in Sorted(rows)) Rows.Add(r);
+        IsEmpty = Rows.Count == 0;
+    }
+
+    /// <summary>Sorts by a <see cref="StandingRowVm"/> property name; the same column again flips direction.</summary>
+    public void SortBy(string column)
+    {
+        if (column == SortColumn)
+        {
+            SortDescending = !SortDescending;
+        }
+        else
+        {
+            SortColumn = column;
+            SortDescending = column is not ("Rank" or "Team" or "GamesBack" or "Losses");
+        }
+        var sorted = Sorted(Rows.ToList()).ToList();
+        Rows.Clear();
+        foreach (var r in sorted) Rows.Add(r);
+    }
+
+    private IEnumerable<StandingRowVm> Sorted(List<StandingRowVm> rows)
+    {
+        var ordered = SortDescending
+            ? rows.OrderByDescending(r => Key(r, SortColumn), KeyComparer.Instance)
+            : rows.OrderBy(r => Key(r, SortColumn), KeyComparer.Instance);
+        // OrderBy is stable, but ties must break by Rank regardless of direction.
+        return ordered.ThenBy(r => r.Rank);
+    }
+
+    private static object Key(StandingRowVm r, string column) => column switch
+    {
+        "Rank" => r.Rank,
+        "Team" => r.Team,
+        "Wins" => r.Wins,
+        "Losses" => r.Losses,
+        "WinPct" => r.WinPct,
+        "GamesBack" => r.GamesBack,
+        "Home" => RecordKey(r.Home),
+        "Road" => RecordKey(r.Road),
+        "Last10" => RecordKey(r.Last10),
+        "Streak" => StreakKey(r.Streak),
+        _ => r.Rank,
+    };
+
+    /// <summary>"31-10" → more wins first, then fewer losses. Unparseable sorts lowest.</summary>
+    private static double RecordKey(string s)
+    {
+        var parts = s.Split('-');
+        if (parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var l))
+            return w * 1000.0 - l;
+        return double.MinValue;
+    }
+
+    /// <summary>"W 5" → 5, "L 3" → -3, so W5 &gt; W1 &gt; L1 &gt; L5. Unparseable sorts lowest.</summary>
+    private static double StreakKey(string s)
+    {
+        var parts = s.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2 && int.TryParse(parts[1], out var n))
+        {
+            if (parts[0] == "W") return n;
+            if (parts[0] == "L") return -n;
+        }
+        return double.MinValue;
+    }
+
+    private sealed class KeyComparer : IComparer<object>
+    {
+        public static readonly KeyComparer Instance = new();
+
+        public int Compare(object? a, object? b) => (a, b) switch
+        {
+            (string x, string y) => string.Compare(x, y, StringComparison.OrdinalIgnoreCase),
+            (int x, int y) => x.CompareTo(y),
+            (double x, double y) => x.CompareTo(y),
+            _ => 0,
+        };
+    }
+}

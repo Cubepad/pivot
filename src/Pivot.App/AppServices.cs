@@ -46,6 +46,10 @@ internal static class AppServices
                 a => ui.TryEnqueue(() => a()));
         });
 
+        services.AddTransient(sp => new StandingsViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
+
         return services.BuildServiceProvider();
     }
 }
