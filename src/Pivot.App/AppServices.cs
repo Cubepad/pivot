@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Pivot.Core.Data;
 using Pivot.Core.Nba;
+using Pivot.Core.Players;
 using Pivot.Core.Sync;
 using Pivot.Core.ViewModels;
 
@@ -49,6 +50,21 @@ internal static class AppServices
         services.AddTransient(sp => new StandingsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));
+
+        services.AddSingleton<Navigator>();
+
+        services.AddSingleton(sp => new PlayerBioService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>()));
+
+        // Singleton so the comparison survives navigation.
+        services.AddSingleton(sp => new CompareViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            sp.GetRequiredService<PlayerBioService>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
+
+        services.AddTransient(sp => new SavedViewModel(sp.GetRequiredService<Func<PivotDb>>()));
 
         return services.BuildServiceProvider();
     }
