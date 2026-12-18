@@ -208,4 +208,18 @@ public sealed class StandingsViewModelTests : IDisposable
     [InlineData(10.0, "10.0")]
     public void FormatGb(double v, string expected) =>
         Assert.Equal(expected, StandingsFormat.GamesBack(v));
+
+    [Theory]
+    [InlineData(1, "East", "2025-26", StandingsZone.Playoff)]
+    [InlineData(6, "West", "2020-21", StandingsZone.Playoff)]
+    [InlineData(7, "West", "2020-21", StandingsZone.PlayIn)]
+    [InlineData(10, "East", "2025-26", StandingsZone.PlayIn)]
+    [InlineData(11, "East", "2025-26", StandingsZone.None)]
+    [InlineData(7, "East", "2019-20", StandingsZone.Playoff)]
+    [InlineData(8, "West", "1996-97", StandingsZone.Playoff)]
+    [InlineData(9, "West", "2019-20", StandingsZone.None)]
+    [InlineData(1, "League", "2025-26", StandingsZone.None)]
+    [InlineData(8, "League", "2010-11", StandingsZone.None)]
+    public void Zone_depends_on_rank_view_and_play_in_era(int rank, string view, string season, StandingsZone expected) =>
+        Assert.Equal(expected, StandingsFormat.Zone(rank, view, season));
 }

@@ -76,16 +76,15 @@ public sealed partial class StandingsPage : Page
             ViewModel.View = view;
     }
 
-    /// <summary>Shades playoff (1–6) and play-in (7–10) spots in the conference views.</summary>
+    /// <summary>Shades playoff and play-in spots in the conference views (see <see cref="StandingsFormat.Zone"/>).</summary>
     private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.ItemContainer is not ListViewItem container || args.Item is not StandingRowVm row) return;
-        Brush? brush = null;
-        if (ViewModel.View != "League")
+        container.Background = StandingsFormat.Zone(row.Rank, ViewModel.View, ViewModel.SelectedSeason) switch
         {
-            if (row.Rank <= 6) brush = (Brush)Resources["PlayoffZoneBrush"];
-            else if (row.Rank <= 10) brush = (Brush)Resources["PlayInZoneBrush"];
-        }
-        container.Background = brush;
+            StandingsZone.Playoff => (Brush)Resources["PlayoffZoneBrush"],
+            StandingsZone.PlayIn => (Brush)Resources["PlayInZoneBrush"],
+            _ => null,
+        };
     }
 }

@@ -8,9 +8,27 @@ public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak);
 
+/// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
+public enum StandingsZone { None, Playoff, PlayIn }
+
 /// <summary>Display formatting for the standings table.</summary>
 public static class StandingsFormat
 {
+    /// <summary>First season with the play-in tournament (seeds 7–10).</summary>
+    public const string FirstPlayInSeason = "2020-21";
+
+    /// <summary>
+    /// Conference views only: seeds 1–6 playoff and 7–10 play-in from 2020-21, seeds 1–8 playoff before.
+    /// The league view has no zones.
+    /// </summary>
+    public static StandingsZone Zone(int rank, string view, string season)
+    {
+        if (view == "League" || rank < 1) return StandingsZone.None;
+        if (string.CompareOrdinal(season, FirstPlayInSeason) >= 0)
+            return rank <= 6 ? StandingsZone.Playoff : rank <= 10 ? StandingsZone.PlayIn : StandingsZone.None;
+        return rank <= 8 ? StandingsZone.Playoff : StandingsZone.None;
+    }
+
     /// <summary>NBA-style win percentage: ".750", "1.000".</summary>
     public static string Pct(double v)
     {
