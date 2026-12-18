@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Pivot.App/Pivot.App.csproj" />
+    <Project Path="src/Pivot.Core/Pivot.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Pivot.Core.Tests/Pivot.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Pivot.App (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Pivot.App (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
