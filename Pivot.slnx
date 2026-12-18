@@ -1,6 +1,18 @@
 <Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+    <Platform Name="ARM64" />
+    <Platform Name="Any CPU" />
+  </Configurations>
   <Folder Name="/src/">
-    <Project Path="src/Pivot.App/Pivot.App.csproj" />
+    <Project Path="src/Pivot.App/Pivot.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Solution="*|x64" Project="x64" />
+      <Platform Solution="*|x86" Project="x86" />
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Deploy />
+    </Project>
     <Project Path="src/Pivot.Core/Pivot.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
