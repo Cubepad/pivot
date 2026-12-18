@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Data\Schema.sql" />
+    <EmbeddedResource Include="Data\Migrations\*.sql" />
     <InternalsVisibleTo Include="Pivot.Core.Tests" />
   </ItemGroup>
 

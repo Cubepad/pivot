@@ -13,3 +13,7 @@ public record TeamGameLine(string GameId, int TeamId, bool IsHome, bool Won, int
 public record StandingRow(string Season, int TeamId, string Conference, int ConfRank, int Wins, int Losses, double WinPct, double GamesBack, string Home, string Road, string Last10, string Streak);
 
 public record SeasonSyncState(string Season, string SeasonType, DateTimeOffset? CompletedAt, string? LastError);
+
+public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, string Height, string Weight, string College, string Country, int? DraftYear, int? DraftRound, int? DraftNumber, DateTimeOffset FetchedAt);
+
+public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, string Mode, DateTimeOffset CreatedAt);

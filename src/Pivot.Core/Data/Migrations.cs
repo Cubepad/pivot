@@ -1,0 +1,26 @@
+using System.Reflection;
+
+namespace Pivot.Core.Data;
+
+internal static class Migrations
+{
+    // Steps after version 1 (Schema.sql). Each is an embedded SQL resource under Data/Migrations.
+    public static readonly (int Version, string ResourceName)[] All =
+    {
+        (2, "002_players_compare.sql"),
+    };
+
+    public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";
+
+    public static string ReadResource(string fullName)
+    {
+        var asm = typeof(Migrations).Assembly;
+        using var stream = asm.GetManifestResourceStream(fullName)
+            ?? throw new InvalidOperationException($"Embedded resource not found: {fullName}");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    public static IReadOnlyList<(int Version, string Sql)> Load() =>
+        All.Select(m => (m.Version, ReadResource(ResourcePrefix + m.ResourceName))).ToList();
+}

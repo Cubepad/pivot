@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Reflection;
 using Microsoft.Data.Sqlite;
 
 namespace Pivot.Core.Data;
@@ -21,15 +20,38 @@ public sealed class PivotDb : IDisposable
 
     public void Dispose() => _conn.Dispose();
 
-    public void Migrate()
+    public void Migrate() => Migrate(Migrations.Load());
+
+    // Test seam: runs only the version 1 schema.
+    internal void MigrateBaseOnly() => Migrate(Array.Empty<(int, string)>());
+
+    internal void Migrate(IReadOnlyList<(int Version, string Sql)> steps)
     {
         Exec("PRAGMA journal_mode=WAL");
-        var asm = typeof(PivotDb).Assembly;
-        var name = asm.GetManifestResourceNames().Single(n => n.EndsWith("Schema.sql", StringComparison.Ordinal));
-        using var stream = asm.GetManifestResourceStream(name)!;
-        using var reader = new StreamReader(stream);
-        Exec(reader.ReadToEnd());
+        Exec(Migrations.ReadResource("Pivot.Core.Data.Schema.sql"));
         Exec("INSERT INTO schema_version (version) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version)");
+        foreach (var step in steps.OrderBy(s => s.Version))
+        {
+            if (step.Version <= SchemaVersion) continue;
+            InTransaction<int>(db =>
+            {
+                db.Exec(step.Sql);
+                using var cmd = db.Cmd("UPDATE schema_version SET version = $v");
+                cmd.Set("$v", step.Version);
+                cmd.ExecuteNonQuery();
+                return 0;
+            });
+        }
+    }
+
+    public int SchemaVersion
+    {
+        get
+        {
+            using var cmd = Cmd("SELECT MAX(version) FROM schema_version");
+            var v = cmd.ExecuteScalar();
+            return v is null or DBNull ? 0 : Convert.ToInt32(v, CultureInfo.InvariantCulture);
+        }
     }
 
     public T InTransaction<T>(Func<PivotDb, T> work)
@@ -191,6 +213,89 @@ public sealed class PivotDb : IDisposable
         using var r = cmd.ExecuteReader();
         return r.Read() ? new TeamSeason(teamId, season, r.GetString(0), r.GetString(1), r.GetString(2)) : null;
     }
+
+    public PlayerBio? GetPlayerBio(int playerId)
+    {
+        using var cmd = Cmd(
+            "SELECT birth_date, position, height, weight, college, country, draft_year, draft_round, draft_number, fetched_at " +
+            "FROM player_bios WHERE player_id = $id");
+        cmd.Set("$id", playerId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        DateOnly? birth = r.IsDBNull(0) ? null : DateOnly.ParseExact(r.GetString(0), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new PlayerBio(playerId, birth, r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetString(5),
+            r.IsDBNull(6) ? null : r.GetInt32(6), r.IsDBNull(7) ? null : r.GetInt32(7), r.IsDBNull(8) ? null : r.GetInt32(8),
+            ParseTime(r.GetString(9)));
+    }
+
+    public void UpsertPlayerBio(PlayerBio b)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO player_bios (player_id, birth_date, position, height, weight, college, country, draft_year, draft_round, draft_number, fetched_at) " +
+            "VALUES ($id, $birth, $pos, $ht, $wt, $college, $country, $dy, $dr, $dn, $at) " +
+            "ON CONFLICT(player_id) DO UPDATE SET birth_date=excluded.birth_date, position=excluded.position, height=excluded.height, " +
+            "weight=excluded.weight, college=excluded.college, country=excluded.country, draft_year=excluded.draft_year, " +
+            "draft_round=excluded.draft_round, draft_number=excluded.draft_number, fetched_at=excluded.fetched_at");
+        cmd.Set("$id", b.PlayerId);
+        cmd.Set("$birth", b.BirthDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        cmd.Set("$pos", b.Position); cmd.Set("$ht", b.Height); cmd.Set("$wt", b.Weight);
+        cmd.Set("$college", b.College); cmd.Set("$country", b.Country);
+        cmd.Set("$dy", b.DraftYear); cmd.Set("$dr", b.DraftRound); cmd.Set("$dn", b.DraftNumber);
+        cmd.Set("$at", b.FetchedAt.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
+    public string? GetSetting(string key)
+    {
+        using var cmd = Cmd("SELECT value FROM settings WHERE key = $key");
+        cmd.Set("$key", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void SetSetting(string key, string value)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+        cmd.Set("$key", key);
+        cmd.Set("$value", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    public long SaveComparison(string name, IReadOnlyList<int> playerIds, string mode, DateTimeOffset createdAt)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO saved_comparisons (name, player_ids, mode, created_at) VALUES ($name, $ids, $mode, $at); " +
+            "SELECT last_insert_rowid()");
+        cmd.Set("$name", name);
+        cmd.Set("$ids", string.Join(",", playerIds.Select(i => i.ToString(CultureInfo.InvariantCulture))));
+        cmd.Set("$mode", mode);
+        cmd.Set("$at", createdAt.ToString("O", CultureInfo.InvariantCulture));
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    public IReadOnlyList<SavedComparison> GetSavedComparisons()
+    {
+        using var cmd = Cmd("SELECT id, name, player_ids, mode, created_at FROM saved_comparisons");
+        using var r = cmd.ExecuteReader();
+        var list = new List<SavedComparison>();
+        while (r.Read())
+        {
+            var ids = r.GetString(2).Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
+            list.Add(new SavedComparison(r.GetInt64(0), r.GetString(1), ids, r.GetString(3), ParseTime(r.GetString(4))));
+        }
+        return list.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToList();
+    }
+
+    public void DeleteSavedComparison(long id)
+    {
+        using var cmd = Cmd("DELETE FROM saved_comparisons WHERE id = $id");
+        cmd.Set("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static DateTimeOffset ParseTime(string s) =>
+        DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     private SqliteCommand Cmd(string sql)
     {
