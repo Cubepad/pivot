@@ -8,6 +8,7 @@ public sealed class FakeStatsClient : INbaStatsClient
     public record Call(string Endpoint, IReadOnlyDictionary<string, string> Parameters)
     {
         public string? Season => Parameters.GetValueOrDefault("Season");
+        public string? SeasonType => Parameters.GetValueOrDefault("SeasonType");
     }
 
     private static readonly StatsTable Empty = new("LeagueGameLog", [], []);
@@ -19,6 +20,10 @@ public sealed class FakeStatsClient : INbaStatsClient
     public string? FixtureOnlyForSeason { get; set; }
     public Action<Call>? OnCall { get; set; }
     public Func<string, StatsTable?>? FixtureOverride { get; set; }
+    /// <summary>Returns an exception to throw for a call, or null to answer normally.</summary>
+    public Func<Call, Exception?>? ThrowWhen { get; set; }
+    /// <summary>Calls matching this get a result set with no rows.</summary>
+    public Func<Call, bool>? EmptyWhen { get; set; }
 
     public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
     {
@@ -28,6 +33,9 @@ public sealed class FakeStatsClient : INbaStatsClient
         ct.ThrowIfCancellationRequested();
         if (AlwaysThrow != null) throw AlwaysThrow;
         if (call.Season != null && ThrowForSeason.TryGetValue(call.Season, out var ex)) throw ex;
+        if (ThrowWhen?.Invoke(call) is { } thrown) throw thrown;
+        if (EmptyWhen?.Invoke(call) == true)
+            return Task.FromResult<IReadOnlyList<StatsTable>>([Empty]);
 
         var fixture = endpoint switch
         {

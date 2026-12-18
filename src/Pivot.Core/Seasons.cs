@@ -19,6 +19,13 @@ public static class Seasons
         return seasons;
     }
 
+    /// <summary>
+    /// July 1, 00:00 UTC of the season's end year ("2025-26" → 2026-07-01). Data fetched on or after
+    /// this moment is final for the season and need not be fetched again.
+    /// </summary>
+    public static DateTimeOffset FinalAfter(string season) =>
+        new(StartYear(season) + 1, 7, 1, 0, 0, 0, TimeSpan.Zero);
+
     private static int StartYear(string season) => int.Parse(season[..4]);
 
     private static string Format(int startYear) =>

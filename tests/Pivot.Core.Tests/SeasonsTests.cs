@@ -20,4 +20,10 @@ public class SeasonsTests
         Assert.Equal("1996-97", all[^1]);
         Assert.Equal(31, all.Count);
     }
+
+    [Theory]
+    [InlineData("2025-26", 2026)]
+    [InlineData("1999-00", 2000)]
+    public void Final_after_is_july_1_utc_of_end_year(string season, int year) =>
+        Assert.Equal(new DateTimeOffset(year, 7, 1, 0, 0, 0, TimeSpan.Zero), Seasons.FinalAfter(season));
 }

@@ -43,7 +43,7 @@ public sealed class SyncService
                     ct.ThrowIfCancellationRequested();
                     try
                     {
-                        if (season != current && db.GetSyncState(season, type)?.CompletedAt != null)
+                        if (IsFinal(db.GetSyncState(season, type), current))
                         {
                             done++;
                             continue;
@@ -141,6 +141,10 @@ public sealed class SyncService
             return 0;
         });
     }
+
+    // Current-season data always refreshes; a past season is final once fetched after its offseason began.
+    private static bool IsFinal(SeasonSyncState? state, string current) =>
+        state is { CompletedAt: { } at } && state.Season != current && at >= Seasons.FinalAfter(state.Season);
 
     private static Dictionary<string, string> LogParams(string season, string type, string playerOrTeam) => new()
     {

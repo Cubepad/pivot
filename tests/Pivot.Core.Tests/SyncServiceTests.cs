@@ -7,7 +7,8 @@ namespace Pivot.Core.Tests;
 
 public sealed class SyncServiceTests : IDisposable
 {
-    private static readonly DateOnly Today = new(2026, 12, 17);
+    private DateOnly _today = new(2026, 12, 17);
+    private readonly Clock _clock = new() { Now = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero) };
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-sync-{Guid.NewGuid():N}.db");
     private readonly string _cs;
     private readonly FakeStatsClient _client = new();
@@ -25,7 +26,22 @@ public sealed class SyncServiceTests : IDisposable
             if (File.Exists(f)) File.Delete(f);
     }
 
-    private SyncService Service() => new(_client, () => new PivotDb(_cs), () => Today);
+    private SyncService Service() => new(_client, () => new PivotDb(_cs), () => _today, _clock);
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private void SetState(string season, string type, DateTimeOffset completedAt)
+    {
+        using var db = new PivotDb(_cs);
+        db.SetSyncState(new SeasonSyncState(season, type, completedAt, null));
+    }
+
+    private int LogCalls(string season, string type) =>
+        _client.Calls.Count(c => c.Endpoint == "leaguegamelog" && c.Season == season && c.SeasonType == type);
 
     private Task Run(List<SyncProgress>? reports = null, CancellationToken ct = default) =>
         Service().RunAsync(reports == null ? null : new ListProgress(reports), ct);
@@ -158,7 +174,7 @@ public sealed class SyncServiceTests : IDisposable
     public async Task Never_throws_when_database_cannot_be_opened()
     {
         var reports = new List<SyncProgress>();
-        var svc = new SyncService(_client, () => throw new InvalidOperationException("db locked"), () => Today);
+        var svc = new SyncService(_client, () => throw new InvalidOperationException("db locked"), () => _today);
 
         await svc.RunAsync(new ListProgress(reports), CancellationToken.None);
 
@@ -175,10 +191,59 @@ public sealed class SyncServiceTests : IDisposable
             var db = new PivotDb(_cs);
             if (++n == 1) db.Dispose(); // reads on a disposed connection throw
             return db;
-        }, () => Today);
+        }, () => _today);
 
         await svc.RunAsync(new ListProgress(reports), CancellationToken.None);
 
         Assert.Contains(reports, r => r.Error != null);
+    }
+
+    [Fact]
+    public async Task Past_season_completed_before_its_offseason_is_refetched()
+    {
+        SetState("2024-25", "Regular Season", new DateTimeOffset(2025, 4, 1, 0, 0, 0, TimeSpan.Zero));
+        SetState("2024-25", "Playoffs", new DateTimeOffset(2025, 6, 30, 23, 59, 0, TimeSpan.Zero));
+
+        await Run();
+
+        Assert.Equal(2, LogCalls("2024-25", "Regular Season"));
+        Assert.Equal(2, LogCalls("2024-25", "Playoffs"));
+    }
+
+    [Fact]
+    public async Task Past_season_completed_after_its_offseason_starts_is_skipped()
+    {
+        SetState("2024-25", "Regular Season", new DateTimeOffset(2025, 7, 1, 0, 0, 0, TimeSpan.Zero));
+        SetState("2024-25", "Playoffs", new DateTimeOffset(2025, 8, 15, 0, 0, 0, TimeSpan.Zero));
+
+        await Run();
+
+        Assert.Equal(0, LogCalls("2024-25", "Regular Season"));
+        Assert.Equal(0, LogCalls("2024-25", "Playoffs"));
+    }
+
+    [Fact]
+    public async Task Empty_current_playoffs_complete_with_no_lines_then_refetch_after_rollover()
+    {
+        _today = new DateOnly(2026, 5, 1);
+        _clock.Now = new DateTimeOffset(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
+        _client.FixtureOnlyForSeason = "2025-26";
+        _client.EmptyWhen = c => c.Endpoint == "leaguegamelog" && c.SeasonType == "Playoffs";
+
+        await Run();
+
+        Assert.NotNull(State("2025-26", "Playoffs")?.CompletedAt);
+        using (var db = new PivotDb(_cs))
+            Assert.Equal(0L, (long)db.Scalar("SELECT COUNT(*) FROM games WHERE season_type = 'Playoffs'")!);
+
+        _today = new DateOnly(2026, 12, 17);
+        _clock.Now = new DateTimeOffset(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+        _client.EmptyWhen = null;
+        _client.Calls.Clear();
+
+        await Run();
+
+        Assert.Equal(2, LogCalls("2025-26", "Playoffs"));
+        Assert.Equal(0, LogCalls("2024-25", "Playoffs"));
     }
 }
