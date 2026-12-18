@@ -1,0 +1,51 @@
+using System.Net;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
+using Pivot.Core.Data;
+using Pivot.Core.Nba;
+using Pivot.Core.Sync;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.App;
+
+/// <summary>Composition root. Each consumer opens its own PivotDb (not thread-safe, never shared).</summary>
+internal static class AppServices
+{
+    public static ServiceProvider Build(DispatcherQueue ui)
+    {
+        var services = new ServiceCollection();
+
+        services.AddSingleton(new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All })
+        {
+            Timeout = TimeSpan.FromSeconds(30),
+        });
+        services.AddSingleton<INbaStatsClient>(sp =>
+            new NbaStatsClient(sp.GetRequiredService<HttpClient>(), TimeSpan.FromMilliseconds(700)));
+
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pivot");
+        Directory.CreateDirectory(dir);
+        var cs = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(dir, "pivot.db"),
+            Pooling = false,
+            DefaultTimeout = 30,
+        }.ToString();
+        services.AddSingleton<Func<PivotDb>>(() => new PivotDb(cs));
+
+        services.AddSingleton(sp => new SyncService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
+
+        services.AddSingleton(sp =>
+        {
+            var sync = sp.GetRequiredService<SyncService>();
+            return new ShellViewModel(
+                (p, ct) => Task.Run(() => sync.RunAsync(p, ct), ct),
+                a => ui.TryEnqueue(() => a()));
+        });
+
+        return services.BuildServiceProvider();
+    }
+}

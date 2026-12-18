@@ -1,21 +1,27 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Pivot.App.Views;
+using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
 
 public sealed partial class MainWindow : Window
 {
-    public MainWindow()
+    public ShellViewModel ViewModel { get; }
+
+    public MainWindow(ShellViewModel viewModel)
     {
+        ViewModel = viewModel;
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.SetIcon("Assets/AppIcon.ico");
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
 
         Nav.SelectedItem = Nav.MenuItems[0];
     }
+
+    public bool HasText(string? s) => !string.IsNullOrEmpty(s);
 
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {

@@ -39,7 +39,26 @@
                 <NavigationViewItem Content="Saved" Tag="Saved" Icon="Save" />
             </NavigationView.MenuItems>
 
-            <Frame x:Name="ContentFrame" />
+            <NavigationView.PaneFooter>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="16,8">
+                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" MaxWidth="200" VerticalAlignment="Center" />
+                </StackPanel>
+            </NavigationView.PaneFooter>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <InfoBar Severity="Warning" IsClosable="True" Title="Sync problem"
+                         Message="{x:Bind ViewModel.LastSyncError, Mode=OneWay}"
+                         IsOpen="{x:Bind HasText(ViewModel.LastSyncError), Mode=OneWay}" />
+                <Frame x:Name="ContentFrame" Grid.Row="1" />
+            </Grid>
         </NavigationView>
     </Grid>
 </Window>
