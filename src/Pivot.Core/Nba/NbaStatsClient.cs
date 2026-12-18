@@ -125,8 +125,9 @@ public sealed class NbaStatsClient : INbaStatsClient
 
         try
         {
+            // One clone of the whole document outlives the pooled original; rows reference into it.
             using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
+            var root = doc.RootElement.Clone();
             var tables = new List<StatsTable>();
 
             if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("resultSets", out var sets))
@@ -169,7 +170,7 @@ public sealed class NbaStatsClient : INbaStatsClient
         var headers = hs.EnumerateArray().Select(h => h.GetString() ?? "").ToList();
         var rows = new List<JsonElement[]>();
         foreach (var r in rs.EnumerateArray())
-            rows.Add(r.EnumerateArray().Select(c => c.Clone()).ToArray());
+            rows.Add(r.EnumerateArray().ToArray());
         return new StatsTable(name, headers, rows);
     }
 }
