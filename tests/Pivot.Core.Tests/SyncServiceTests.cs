@@ -153,4 +153,32 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Contains(reports, r => r.Season == "2026-27" && r.Error == s.LastError);
         Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
     }
+
+    [Fact]
+    public async Task Never_throws_when_database_cannot_be_opened()
+    {
+        var reports = new List<SyncProgress>();
+        var svc = new SyncService(_client, () => throw new InvalidOperationException("db locked"), () => Today);
+
+        await svc.RunAsync(new ListProgress(reports), CancellationToken.None);
+
+        Assert.Contains(reports, r => r.Error == "db locked");
+    }
+
+    [Fact]
+    public async Task Never_throws_when_reading_sync_state_fails()
+    {
+        var reports = new List<SyncProgress>();
+        var n = 0;
+        var svc = new SyncService(_client, () =>
+        {
+            var db = new PivotDb(_cs);
+            if (++n == 1) db.Dispose(); // reads on a disposed connection throw
+            return db;
+        }, () => Today);
+
+        await svc.RunAsync(new ListProgress(reports), CancellationToken.None);
+
+        Assert.Contains(reports, r => r.Error != null);
+    }
 }

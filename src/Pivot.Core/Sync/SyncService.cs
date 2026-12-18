@@ -23,48 +23,61 @@ public sealed class SyncService
 
     public async Task RunAsync(IProgress<SyncProgress>? progress, CancellationToken ct)
     {
-        var today = _today();
-        var current = Seasons.Current(today);
-        var seasons = Seasons.All(today);
-        var total = seasons.Count * SeasonTypes.Length;
         var done = 0;
-
-        using var db = _openDb();
-
-        await SyncPlayersAsync(db, progress, total, ct);
-
-        foreach (var season in seasons)
+        var total = 0;
+        try
         {
-            foreach (var type in SeasonTypes)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (season != current && db.GetSyncState(season, type)?.CompletedAt != null)
-                {
-                    done++;
-                    continue;
-                }
+            var today = _today();
+            var current = Seasons.Current(today);
+            var seasons = Seasons.All(today);
+            total = seasons.Count * SeasonTypes.Length;
 
-                progress?.Report(new SyncProgress(season, type, done, total, null));
-                try
+            using var db = _openDb();
+
+            await SyncPlayersAsync(db, progress, total, ct);
+
+            foreach (var season in seasons)
+            {
+                foreach (var type in SeasonTypes)
                 {
-                    await SyncPairAsync(db, season, type, ct);
-                    done++;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    done++;
-                    var message = Describe(ex);
-                    RecordFailure(db, season, type, message);
-                    progress?.Report(new SyncProgress(season, type, done, total, message));
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        if (season != current && db.GetSyncState(season, type)?.CompletedAt != null)
+                        {
+                            done++;
+                            continue;
+                        }
+
+                        progress?.Report(new SyncProgress(season, type, done, total, null));
+                        await SyncPairAsync(db, season, type, ct);
+                        done++;
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        done++;
+                        var message = Describe(ex);
+                        RecordFailure(db, season, type, message);
+                        progress?.Report(new SyncProgress(season, type, done, total, message));
+                    }
                 }
             }
-        }
 
-        progress?.Report(new SyncProgress("", "", total, total, null));
+            progress?.Report(new SyncProgress("", "", total, total, null));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Database could not be opened, or something outside a single pair failed.
+            try { progress?.Report(new SyncProgress("", "", done, total, Describe(ex))); } catch { }
+        }
     }
 
     private async Task SyncPlayersAsync(PivotDb db, IProgress<SyncProgress>? progress, int total, CancellationToken ct)
