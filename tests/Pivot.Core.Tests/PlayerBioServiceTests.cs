@@ -217,6 +217,7 @@ public sealed class PlayerBioServiceTests : IDisposable
 
         var task = service.GetAsync(2544, CancellationToken.None); // must return without waiting on the database
         Assert.False(task.IsCompleted);
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref readThread) != -1, TimeSpan.FromSeconds(5))); // the read started elsewhere
         release.Set();
         Assert.Equal("Old", (await task)!.Position);
         Assert.NotEqual(callerThread, readThread);

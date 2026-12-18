@@ -54,7 +54,7 @@ public sealed partial class MainWindow : Window
     }
 
     // Clicking a suggestion, or Enter on a highlighted one, arrives here with ChosenSuggestion set.
-    // SuggestionChosen alone isn't used: it also fires while arrowing through the list.
+    // SuggestionChosen only sets the text: it also fires while arrowing through the list.
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         var player = args.ChosenSuggestion as Player ?? Search(args.QueryText).FirstOrDefault();

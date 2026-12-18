@@ -154,8 +154,13 @@ public sealed class CompareViewModelTests : IDisposable
         vm.Mode = "Career";
         await vm.LoadBiosAsync();
 
-        Assert.Equal(new[] { A, Old }.OrderBy(i => i), _client.Calls
-            .Where(c => c.Endpoint == "commonplayerinfo").Select(c => int.Parse(c.Parameters["PlayerID"])).OrderBy(i => i));
+        // The fixture always answers with player 2544 (A). Fetches run in parallel, so when Old's lands first it caches
+        // A's bio and A's own fetch is served from that cache: A is requested at most once, Old exactly once.
+        var requested = _client.Calls.Where(c => c.Endpoint == "commonplayerinfo")
+            .Select(c => int.Parse(c.Parameters["PlayerID"])).ToList();
+        Assert.Single(requested, Old);
+        Assert.True(requested.Count(id => id == A) <= 1);
+        Assert.All(requested, id => Assert.Contains(id, new[] { A, Old }));
         using var db = Open();
         Assert.NotNull(db.GetPlayerBio(A));
         Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
