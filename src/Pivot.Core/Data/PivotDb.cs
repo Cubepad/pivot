@@ -1,0 +1,236 @@
+using System.Globalization;
+using System.Reflection;
+using Microsoft.Data.Sqlite;
+
+namespace Pivot.Core.Data;
+
+public sealed class PivotDb : IDisposable
+{
+    private const string StatCols = "pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus";
+    private const string StatParams = "$pts, $reb, $oreb, $dreb, $ast, $stl, $blk, $tov, $pf, $fgm, $fga, $fg3m, $fg3a, $ftm, $fta, $pm";
+    private const string StatUpdate = "pts=excluded.pts, reb=excluded.reb, oreb=excluded.oreb, dreb=excluded.dreb, ast=excluded.ast, stl=excluded.stl, blk=excluded.blk, tov=excluded.tov, pf=excluded.pf, fgm=excluded.fgm, fga=excluded.fga, fg3m=excluded.fg3m, fg3a=excluded.fg3a, ftm=excluded.ftm, fta=excluded.fta, plus_minus=excluded.plus_minus";
+
+    private readonly SqliteConnection _conn;
+    private SqliteTransaction? _tx;
+
+    public PivotDb(string connectionString)
+    {
+        _conn = new SqliteConnection(connectionString);
+        _conn.Open();
+    }
+
+    public void Dispose() => _conn.Dispose();
+
+    public void Migrate()
+    {
+        Exec("PRAGMA journal_mode=WAL");
+        var asm = typeof(PivotDb).Assembly;
+        var name = asm.GetManifestResourceNames().Single(n => n.EndsWith("Schema.sql", StringComparison.Ordinal));
+        using var stream = asm.GetManifestResourceStream(name)!;
+        using var reader = new StreamReader(stream);
+        Exec(reader.ReadToEnd());
+        Exec("INSERT INTO schema_version (version) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version)");
+    }
+
+    public T InTransaction<T>(Func<PivotDb, T> work)
+    {
+        if (_tx != null) throw new InvalidOperationException("Nested transactions are not supported.");
+        _tx = _conn.BeginTransaction();
+        try
+        {
+            var result = work(this);
+            _tx.Commit();
+            return result;
+        }
+        catch
+        {
+            try { _tx.Rollback(); } catch (InvalidOperationException) { }
+            throw;
+        }
+        finally
+        {
+            _tx.Dispose();
+            _tx = null;
+        }
+    }
+
+    // Test helper: single scalar query.
+    internal object? Scalar(string sql)
+    {
+        using var cmd = Cmd(sql);
+        return cmd.ExecuteScalar();
+    }
+
+    public void UpsertTeamSeasons(IEnumerable<TeamSeason> rows) => Batch(
+        "INSERT INTO team_seasons (team_id, season, city, name, abbreviation) VALUES ($id, $season, $city, $name, $abbr) " +
+        "ON CONFLICT(team_id, season) DO UPDATE SET city=excluded.city, name=excluded.name, abbreviation=excluded.abbreviation",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.TeamId); c.Set("$season", r.Season); c.Set("$city", r.City);
+            c.Set("$name", r.Name); c.Set("$abbr", r.Abbreviation);
+        });
+
+    public void UpsertPlayers(IEnumerable<Player> rows) => Batch(
+        "INSERT INTO players (player_id, name, from_year, to_year) VALUES ($id, $name, $from, $to) " +
+        "ON CONFLICT(player_id) DO UPDATE SET name=excluded.name, from_year=excluded.from_year, to_year=excluded.to_year",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.PlayerId); c.Set("$name", r.Name); c.Set("$from", r.FromYear); c.Set("$to", r.ToYear);
+        });
+
+    public void UpsertGames(IEnumerable<Game> rows) => Batch(
+        "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts) " +
+        "VALUES ($id, $season, $type, $date, $home, $away, $hp, $ap) " +
+        "ON CONFLICT(game_id) DO UPDATE SET season=excluded.season, season_type=excluded.season_type, date=excluded.date, " +
+        "home_team_id=excluded.home_team_id, away_team_id=excluded.away_team_id, home_pts=excluded.home_pts, away_pts=excluded.away_pts",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.GameId); c.Set("$season", r.Season); c.Set("$type", r.SeasonType);
+            c.Set("$date", r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId); c.Set("$hp", r.HomePts); c.Set("$ap", r.AwayPts);
+        });
+
+    public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
+        $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
+        $"VALUES ($game, $player, $team, $min, {StatParams}) " +
+        $"ON CONFLICT(game_id, player_id) DO UPDATE SET team_id=excluded.team_id, min=excluded.min, {StatUpdate}",
+        rows, (c, r) =>
+        {
+            c.Set("$game", r.GameId); c.Set("$player", r.PlayerId); c.Set("$team", r.TeamId); c.Set("$min", r.Min);
+            c.Set("$pts", r.Pts); c.Set("$reb", r.Reb); c.Set("$oreb", r.Oreb); c.Set("$dreb", r.Dreb);
+            c.Set("$ast", r.Ast); c.Set("$stl", r.Stl); c.Set("$blk", r.Blk); c.Set("$tov", r.Tov); c.Set("$pf", r.Pf);
+            c.Set("$fgm", r.Fgm); c.Set("$fga", r.Fga); c.Set("$fg3m", r.Fg3m); c.Set("$fg3a", r.Fg3a);
+            c.Set("$ftm", r.Ftm); c.Set("$fta", r.Fta); c.Set("$pm", r.PlusMinus);
+        });
+
+    public void UpsertTeamGameLines(IEnumerable<TeamGameLine> rows) => Batch(
+        $"INSERT INTO team_game_lines (game_id, team_id, is_home, won, {StatCols}) " +
+        $"VALUES ($game, $team, $home, $won, {StatParams}) " +
+        $"ON CONFLICT(game_id, team_id) DO UPDATE SET is_home=excluded.is_home, won=excluded.won, {StatUpdate}",
+        rows, (c, r) =>
+        {
+            c.Set("$game", r.GameId); c.Set("$team", r.TeamId); c.Set("$home", r.IsHome ? 1 : 0); c.Set("$won", r.Won ? 1 : 0);
+            c.Set("$pts", r.Pts); c.Set("$reb", r.Reb); c.Set("$oreb", r.Oreb); c.Set("$dreb", r.Dreb);
+            c.Set("$ast", r.Ast); c.Set("$stl", r.Stl); c.Set("$blk", r.Blk); c.Set("$tov", r.Tov); c.Set("$pf", r.Pf);
+            c.Set("$fgm", r.Fgm); c.Set("$fga", r.Fga); c.Set("$fg3m", r.Fg3m); c.Set("$fg3a", r.Fg3a);
+            c.Set("$ftm", r.Ftm); c.Set("$fta", r.Fta); c.Set("$pm", r.PlusMinus);
+        });
+
+    public void ReplaceStandings(string season, IEnumerable<StandingRow> rows)
+    {
+        Atomic(() =>
+        {
+            using (var del = Cmd("DELETE FROM standings WHERE season = $season"))
+            {
+                del.Set("$season", season);
+                del.ExecuteNonQuery();
+            }
+            InsertStandings(rows);
+        });
+    }
+
+    private void InsertStandings(IEnumerable<StandingRow> rows)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO standings (season, team_id, conference, conf_rank, wins, losses, win_pct, games_back, home, road, last10, streak) " +
+            "VALUES ($season, $team, $conf, $rank, $w, $l, $pct, $gb, $home, $road, $last10, $streak)");
+        foreach (var r in rows)
+        {
+            cmd.Set("$season", r.Season); cmd.Set("$team", r.TeamId); cmd.Set("$conf", r.Conference);
+            cmd.Set("$rank", r.ConfRank); cmd.Set("$w", r.Wins); cmd.Set("$l", r.Losses);
+            cmd.Set("$pct", r.WinPct); cmd.Set("$gb", r.GamesBack); cmd.Set("$home", r.Home);
+            cmd.Set("$road", r.Road); cmd.Set("$last10", r.Last10); cmd.Set("$streak", r.Streak);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public void SetSyncState(SeasonSyncState s)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO sync_state (season, season_type, completed_at, last_error) VALUES ($season, $type, $done, $err) " +
+            "ON CONFLICT(season, season_type) DO UPDATE SET completed_at=excluded.completed_at, last_error=excluded.last_error");
+        cmd.Set("$season", s.Season);
+        cmd.Set("$type", s.SeasonType);
+        cmd.Set("$done", s.CompletedAt?.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Set("$err", s.LastError);
+        cmd.ExecuteNonQuery();
+    }
+
+    public SeasonSyncState? GetSyncState(string season, string seasonType)
+    {
+        using var cmd = Cmd("SELECT completed_at, last_error FROM sync_state WHERE season = $season AND season_type = $type");
+        cmd.Set("$season", season);
+        cmd.Set("$type", seasonType);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        DateTimeOffset? done = r.IsDBNull(0)
+            ? null
+            : DateTimeOffset.Parse(r.GetString(0), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        return new SeasonSyncState(season, seasonType, done, r.IsDBNull(1) ? null : r.GetString(1));
+    }
+
+    public IReadOnlyList<StandingRow> GetStandings(string season)
+    {
+        using var cmd = Cmd(
+            "SELECT team_id, conference, conf_rank, wins, losses, win_pct, games_back, home, road, last10, streak " +
+            "FROM standings WHERE season = $season ORDER BY conference, conf_rank");
+        cmd.Set("$season", season);
+        using var r = cmd.ExecuteReader();
+        var list = new List<StandingRow>();
+        while (r.Read())
+            list.Add(new StandingRow(season, r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4),
+                r.GetDouble(5), r.GetDouble(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10)));
+        return list;
+    }
+
+    public TeamSeason? GetTeamSeason(int teamId, string season)
+    {
+        using var cmd = Cmd("SELECT city, name, abbreviation FROM team_seasons WHERE team_id = $id AND season = $season");
+        cmd.Set("$id", teamId);
+        cmd.Set("$season", season);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? new TeamSeason(teamId, season, r.GetString(0), r.GetString(1), r.GetString(2)) : null;
+    }
+
+    private SqliteCommand Cmd(string sql)
+    {
+        var cmd = _conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Transaction = _tx;
+        return cmd;
+    }
+
+    private void Exec(string sql)
+    {
+        using var cmd = Cmd(sql);
+        cmd.ExecuteNonQuery();
+    }
+
+    // Runs work in the current transaction, or in its own if none is active.
+    private void Atomic(Action work)
+    {
+        if (_tx != null) work();
+        else InTransaction<int>(_ => { work(); return 0; });
+    }
+
+    // One prepared command, parameters reused across rows.
+    private void Batch<T>(string sql, IEnumerable<T> rows, Action<SqliteCommand, T> bind) => Atomic(() =>
+    {
+        using var cmd = Cmd(sql);
+        foreach (var row in rows)
+        {
+            bind(cmd, row);
+            cmd.ExecuteNonQuery();
+        }
+    });
+}
+
+internal static class SqliteCommandExtensions
+{
+    // Adds the parameter on first use, then updates its value on later rows.
+    public static void Set(this SqliteCommand cmd, string name, object? value)
+    {
+        if (cmd.Parameters.Contains(name)) cmd.Parameters[name].Value = value ?? DBNull.Value;
+        else cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+    }
+}

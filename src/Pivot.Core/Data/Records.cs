@@ -1,0 +1,15 @@
+namespace Pivot.Core.Data;
+
+public record TeamSeason(int TeamId, string Season, string City, string Name, string Abbreviation);
+
+public record Player(int PlayerId, string Name, int FromYear, int ToYear);
+
+public record Game(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId, int? HomePts, int? AwayPts);
+
+public record PlayerGameLine(string GameId, int PlayerId, int TeamId, double Min, int Pts, int Reb, int Oreb, int Dreb, int Ast, int Stl, int Blk, int Tov, int Pf, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
+
+public record TeamGameLine(string GameId, int TeamId, bool IsHome, bool Won, int Pts, int Reb, int Oreb, int Dreb, int Ast, int Stl, int Blk, int Tov, int Pf, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
+
+public record StandingRow(string Season, int TeamId, string Conference, int ConfRank, int Wins, int Losses, double WinPct, double GamesBack, string Home, string Road, string Last10, string Streak);
+
+public record SeasonSyncState(string Season, string SeasonType, DateTimeOffset? CompletedAt, string? LastError);
