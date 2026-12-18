@@ -214,6 +214,71 @@ public sealed class PivotDb : IDisposable
         return r.Read() ? new TeamSeason(teamId, season, r.GetString(0), r.GetString(1), r.GetString(2)) : null;
     }
 
+    public IReadOnlyList<Player> SearchPlayers(string text, int limit)
+    {
+        var t = text?.Trim() ?? "";
+        if (t.Length == 0 || limit <= 0) return Array.Empty<Player>();
+        var escaped = t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+        using var cmd = Cmd(
+            "SELECT player_id, name, from_year, to_year FROM players WHERE name LIKE $any ESCAPE '\\' " +
+            "ORDER BY CASE WHEN name LIKE $prefix ESCAPE '\\' THEN 0 ELSE 1 END, to_year DESC, name LIMIT $limit");
+        cmd.Set("$any", "%" + escaped + "%");
+        cmd.Set("$prefix", escaped + "%");
+        cmd.Set("$limit", limit);
+        using var r = cmd.ExecuteReader();
+        var list = new List<Player>();
+        while (r.Read()) list.Add(new Player(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3)));
+        return list;
+    }
+
+    public Player? GetPlayer(int playerId)
+    {
+        using var cmd = Cmd("SELECT name, from_year, to_year FROM players WHERE player_id = $id");
+        cmd.Set("$id", playerId);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? new Player(playerId, r.GetString(0), r.GetInt32(1), r.GetInt32(2)) : null;
+    }
+
+    public IReadOnlyList<PlayerGameRow> GetPlayerGames(int playerId) => QueryPlayerGames(new[] { playerId }, requireAll: false);
+
+    public IReadOnlyList<PlayerGameRow> GetGamesWithAll(IReadOnlyList<int> playerIds) =>
+        QueryPlayerGames(playerIds.Distinct().ToList(), requireAll: true);
+
+    // One query: game, own team line (home/won/team totals), the other team's line (opponent),
+    // and the team's minutes summed from its players' lines.
+    private IReadOnlyList<PlayerGameRow> QueryPlayerGames(IReadOnlyList<int> ids, bool requireAll)
+    {
+        if (ids.Count == 0) return Array.Empty<PlayerGameRow>();
+        var names = ids.Select((_, i) => "$p" + i.ToString(CultureInfo.InvariantCulture)).ToList();
+        var inList = string.Join(", ", names);
+        var shared = requireAll && ids.Count > 1
+            ? $" AND (SELECT COUNT(*) FROM player_game_lines x WHERE x.game_id = p.game_id AND x.player_id IN ({inList})) = {ids.Count}"
+            : "";
+        var cols = string.Join(", ", new[] { "pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus" }.Select(c => "p." + c));
+        using var cmd = Cmd(
+            $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, g.season, g.season_type, g.date, opp.team_id, tl.is_home, tl.won, " +
+            "tl.fga, tl.fta, tl.tov, (SELECT SUM(m.min) FROM player_game_lines m WHERE m.game_id = p.game_id AND m.team_id = p.team_id) " +
+            "FROM player_game_lines p " +
+            "JOIN games g ON g.game_id = p.game_id " +
+            "JOIN team_game_lines tl ON tl.game_id = p.game_id AND tl.team_id = p.team_id " +
+            "JOIN team_game_lines opp ON opp.game_id = p.game_id AND opp.team_id <> p.team_id " +
+            $"WHERE p.player_id IN ({inList}){shared} ORDER BY g.date, p.game_id, p.player_id");
+        for (var i = 0; i < ids.Count; i++) cmd.Set(names[i], ids[i]);
+        using var r = cmd.ExecuteReader();
+        var list = new List<PlayerGameRow>();
+        while (r.Read())
+        {
+            var line = new PlayerGameLine(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3),
+                r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
+                r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16),
+                r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
+            list.Add(new PlayerGameRow(line, r.GetString(20), r.GetString(21),
+                DateOnly.ParseExact(r.GetString(22), "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                r.GetInt32(23), r.GetInt32(24) != 0, r.GetInt32(25) != 0, r.GetInt32(26), r.GetInt32(27), r.GetInt32(28), r.GetDouble(29)));
+        }
+        return list;
+    }
+
     public PlayerBio? GetPlayerBio(int playerId)
     {
         using var cmd = Cmd(
