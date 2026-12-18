@@ -1,0 +1,162 @@
+using Pivot.Core.Data;
+using Pivot.Core.Nba;
+
+namespace Pivot.Core.Sync;
+
+/// <summary>Fills the local database from NBA.com, newest season first. Throws only on cancellation.</summary>
+public sealed class SyncService
+{
+    private static readonly string[] SeasonTypes = ["Regular Season", "Playoffs"];
+
+    private readonly INbaStatsClient _client;
+    private readonly Func<PivotDb> _openDb;
+    private readonly Func<DateOnly> _today;
+    private readonly TimeProvider _time;
+
+    public SyncService(INbaStatsClient client, Func<PivotDb> openDb, Func<DateOnly> today, TimeProvider? time = null)
+    {
+        _client = client;
+        _openDb = openDb;
+        _today = today;
+        _time = time ?? TimeProvider.System;
+    }
+
+    public async Task RunAsync(IProgress<SyncProgress>? progress, CancellationToken ct)
+    {
+        var today = _today();
+        var current = Seasons.Current(today);
+        var seasons = Seasons.All(today);
+        var total = seasons.Count * SeasonTypes.Length;
+        var done = 0;
+
+        using var db = _openDb();
+
+        await SyncPlayersAsync(db, progress, total, ct);
+
+        foreach (var season in seasons)
+        {
+            foreach (var type in SeasonTypes)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (season != current && db.GetSyncState(season, type)?.CompletedAt != null)
+                {
+                    done++;
+                    continue;
+                }
+
+                progress?.Report(new SyncProgress(season, type, done, total, null));
+                try
+                {
+                    await SyncPairAsync(db, season, type, ct);
+                    done++;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    done++;
+                    var message = Describe(ex);
+                    RecordFailure(db, season, type, message);
+                    progress?.Report(new SyncProgress(season, type, done, total, message));
+                }
+            }
+        }
+
+        progress?.Report(new SyncProgress("", "", total, total, null));
+    }
+
+    private async Task SyncPlayersAsync(PivotDb db, IProgress<SyncProgress>? progress, int total, CancellationToken ct)
+    {
+        try
+        {
+            var tables = await _client.GetAsync("commonallplayers", new Dictionary<string, string>
+            {
+                ["IsOnlyCurrentSeason"] = "0",
+                ["LeagueID"] = "00",
+                ["Season"] = Seasons.Current(_today()),
+            }, ct);
+            var table = Pick(tables, "CommonAllPlayers");
+            var players = table == null ? [] : Mappers.FromCommonAllPlayers(table);
+            db.InTransaction(d => { d.UpsertPlayers(players); return 0; });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            progress?.Report(new SyncProgress("players", "", 0, total, Describe(ex)));
+        }
+    }
+
+    private async Task SyncPairAsync(PivotDb db, string season, string type, CancellationToken ct)
+    {
+        var teamTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "T"), ct);
+        var playerTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "P"), ct);
+        var regular = type == "Regular Season";
+        IReadOnlyList<StatsTable>? standingsTables = regular
+            ? await _client.GetAsync("leaguestandingsv3", new Dictionary<string, string>
+            {
+                ["LeagueID"] = "00",
+                ["Season"] = season,
+                ["SeasonType"] = "Regular Season",
+            }, ct)
+            : null;
+
+        var teamLog = Pick(teamTables, "LeagueGameLog");
+        var playerLog = Pick(playerTables, "LeagueGameLog");
+        var standingsTable = standingsTables == null ? null : Pick(standingsTables, "Standings");
+
+        IReadOnlyList<Game> games = [];
+        IReadOnlyList<TeamGameLine> teamLines = [];
+        IReadOnlyList<TeamSeason> teams = [];
+        if (teamLog != null) (games, teamLines, teams) = Mappers.FromTeamGameLog(teamLog, season, type);
+        var playerLines = playerLog == null ? [] : Mappers.FromPlayerGameLog(playerLog);
+        var standings = standingsTable == null ? [] : Mappers.FromStandings(standingsTable, season);
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.UpsertTeamSeasons(teams);
+            d.UpsertGames(games);
+            d.UpsertTeamGameLines(teamLines);
+            d.UpsertPlayerGameLines(playerLines);
+            if (regular) d.ReplaceStandings(season, standings);
+            d.SetSyncState(new SeasonSyncState(season, type, now, null));
+            return 0;
+        });
+    }
+
+    private static Dictionary<string, string> LogParams(string season, string type, string playerOrTeam) => new()
+    {
+        ["Counter"] = "0",
+        ["Direction"] = "ASC",
+        ["LeagueID"] = "00",
+        ["PlayerOrTeam"] = playerOrTeam,
+        ["Season"] = season,
+        ["SeasonType"] = type,
+        ["Sorter"] = "DATE",
+    };
+
+    private static StatsTable? Pick(IReadOnlyList<StatsTable> tables, string name) =>
+        tables.FirstOrDefault(t => t.Name == name) ?? tables.FirstOrDefault();
+
+    private static string Describe(Exception ex) =>
+        ex is NbaApiException { StatusCode: { } code } ? $"HTTP {code}" : ex.Message;
+
+    // Keeps any earlier CompletedAt so previously good data stays "complete". Never throws.
+    private static void RecordFailure(PivotDb db, string season, string type, string message)
+    {
+        try
+        {
+            var existing = db.GetSyncState(season, type);
+            db.SetSyncState(new SeasonSyncState(season, type, existing?.CompletedAt, message));
+        }
+        catch
+        {
+            // The failure is still reported through progress.
+        }
+    }
+}
