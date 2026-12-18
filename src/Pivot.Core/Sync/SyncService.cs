@@ -7,6 +7,8 @@ namespace Pivot.Core.Sync;
 public sealed class SyncService
 {
     private static readonly string[] SeasonTypes = ["Regular Season", "Playoffs"];
+    // sync_state season type for a season's standings, fetched after its Regular Season logs.
+    private const string StandingsType = "Standings";
 
     private readonly INbaStatsClient _client;
     private readonly Func<PivotDb> _openDb;
@@ -43,14 +45,11 @@ public sealed class SyncService
                     ct.ThrowIfCancellationRequested();
                     try
                     {
-                        if (IsFinal(db.GetSyncState(season, type), current))
+                        if (!IsFinal(db.GetSyncState(season, type), current))
                         {
-                            done++;
-                            continue;
+                            progress?.Report(new SyncProgress(season, type, done, total, null));
+                            await SyncLogsAsync(db, season, type, ct);
                         }
-
-                        progress?.Report(new SyncProgress(season, type, done, total, null));
-                        await SyncPairAsync(db, season, type, ct);
                         done++;
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -63,6 +62,23 @@ public sealed class SyncService
                         var message = Describe(ex);
                         RecordFailure(db, season, type, message);
                         progress?.Report(new SyncProgress(season, type, done, total, message));
+                    }
+
+                    if (type != "Regular Season") continue;
+                    try
+                    {
+                        if (!IsFinal(db.GetSyncState(season, StandingsType), current))
+                            await SyncStandingsAsync(db, season, ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        var message = Describe(ex);
+                        RecordFailure(db, season, StandingsType, message);
+                        progress?.Report(new SyncProgress(season, StandingsType, done, total, message));
                     }
                 }
             }
@@ -104,30 +120,19 @@ public sealed class SyncService
         }
     }
 
-    private async Task SyncPairAsync(PivotDb db, string season, string type, CancellationToken ct)
+    private async Task SyncLogsAsync(PivotDb db, string season, string type, CancellationToken ct)
     {
         var teamTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "T"), ct);
         var playerTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "P"), ct);
-        var regular = type == "Regular Season";
-        IReadOnlyList<StatsTable>? standingsTables = regular
-            ? await _client.GetAsync("leaguestandingsv3", new Dictionary<string, string>
-            {
-                ["LeagueID"] = "00",
-                ["Season"] = season,
-                ["SeasonType"] = "Regular Season",
-            }, ct)
-            : null;
 
         var teamLog = Pick(teamTables, "LeagueGameLog");
         var playerLog = Pick(playerTables, "LeagueGameLog");
-        var standingsTable = standingsTables == null ? null : Pick(standingsTables, "Standings");
 
         IReadOnlyList<Game> games = [];
         IReadOnlyList<TeamGameLine> teamLines = [];
         IReadOnlyList<TeamSeason> teams = [];
         if (teamLog != null) (games, teamLines, teams) = Mappers.FromTeamGameLog(teamLog, season, type);
         var playerLines = playerLog == null ? [] : Mappers.FromPlayerGameLog(playerLog);
-        var standings = standingsTable == null ? [] : Mappers.FromStandings(standingsTable, season);
 
         var now = _time.GetUtcNow();
         db.InTransaction(d =>
@@ -136,8 +141,28 @@ public sealed class SyncService
             d.UpsertGames(games);
             d.UpsertTeamGameLines(teamLines);
             d.UpsertPlayerGameLines(playerLines);
-            if (regular) d.ReplaceStandings(season, standings);
             d.SetSyncState(new SeasonSyncState(season, type, now, null));
+            return 0;
+        });
+    }
+
+    // Standings are their own unit so a standings failure never rolls back a season's game logs.
+    private async Task SyncStandingsAsync(PivotDb db, string season, CancellationToken ct)
+    {
+        var tables = await _client.GetAsync("leaguestandingsv3", new Dictionary<string, string>
+        {
+            ["LeagueID"] = "00",
+            ["Season"] = season,
+            ["SeasonType"] = "Regular Season",
+        }, ct);
+        var table = Pick(tables, "Standings");
+        var standings = table == null ? [] : Mappers.FromStandings(table, season);
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.ReplaceStandings(season, standings);
+            d.SetSyncState(new SeasonSyncState(season, StandingsType, now, null));
             return 0;
         });
     }

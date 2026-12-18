@@ -246,4 +246,63 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Equal(2, LogCalls("2025-26", "Playoffs"));
         Assert.Equal(0, LogCalls("2024-25", "Playoffs"));
     }
+
+    private int StandingsCalls(string season) =>
+        _client.Calls.Count(c => c.Endpoint == "leaguestandingsv3" && c.Season == season);
+
+    [Fact]
+    public async Task Standings_failure_keeps_the_seasons_game_lines()
+    {
+        await Run();
+        var standingsBefore = State("2026-27", "Standings")!.CompletedAt;
+        Assert.NotNull(standingsBefore);
+        _client.ThrowWhen = c => c.Endpoint == "leaguestandingsv3" && c.Season == "2026-27"
+            ? new NbaApiException("Server error", 500) : null;
+        _clock.Now = _clock.Now.AddHours(1);
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Equal(_clock.Now, State("2026-27", "Regular Season")!.CompletedAt);
+        Assert.Null(State("2026-27", "Regular Season")!.LastError);
+        var standings = State("2026-27", "Standings")!;
+        Assert.Equal(standingsBefore, standings.CompletedAt);
+        Assert.Contains("500", standings.LastError);
+        Assert.True(Count("team_game_lines") > 0);
+        Assert.True(Count("player_game_lines") > 0);
+        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Standings", 1, 62, "HTTP 500"));
+        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+    }
+
+    [Fact]
+    public async Task First_standings_failure_leaves_logs_committed()
+    {
+        _client.ThrowWhen = c => c.Endpoint == "leaguestandingsv3" && c.Season == "2026-27"
+            ? new FormatException("bad standings") : null;
+
+        await Run();
+
+        Assert.NotNull(State("2026-27", "Regular Season")!.CompletedAt);
+        Assert.Null(State("2026-27", "Standings")!.CompletedAt);
+        Assert.True(Count("team_game_lines") > 0);
+    }
+
+    [Fact]
+    public async Task Standings_have_their_own_skip_state()
+    {
+        var final = new DateTimeOffset(2025, 8, 1, 0, 0, 0, TimeSpan.Zero);
+        SetState("2024-25", "Regular Season", final);
+        SetState("2024-25", "Playoffs", final);
+        SetState("2023-24", "Regular Season", final);
+        SetState("2023-24", "Playoffs", final);
+        SetState("2023-24", "Standings", final);
+
+        await Run();
+
+        Assert.Equal(0, LogCalls("2024-25", "Regular Season"));
+        Assert.Equal(1, StandingsCalls("2024-25"));
+        Assert.Equal(0, StandingsCalls("2023-24"));
+        Assert.NotNull(State("2024-25", "Standings")?.CompletedAt);
+        Assert.Equal(1, StandingsCalls("2026-27"));
+    }
 }
