@@ -28,7 +28,7 @@ public sealed class FakeStatsClient : INbaStatsClient
     public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
     {
         var call = new Call(endpoint, new Dictionary<string, string>(parameters));
-        Calls.Add(call);
+        lock (Calls) Calls.Add(call); // bio fetches run in parallel on the thread pool
         OnCall?.Invoke(call);
         ct.ThrowIfCancellationRequested();
         if (AlwaysThrow != null) throw AlwaysThrow;

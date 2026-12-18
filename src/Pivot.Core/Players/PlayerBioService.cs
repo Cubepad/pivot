@@ -21,14 +21,14 @@ public sealed class PlayerBioService(INbaStatsClient client, Func<PivotDb> openD
         // Only the entry that wins GetOrAdd is ever evaluated, so only one request starts. The shared work
         // ignores caller tokens; each caller just stops waiting on cancellation.
         Lazy<Task<PlayerBio?>>? mine = null;
-        mine = new Lazy<Task<PlayerBio?>>(() => SharedAsync(playerId, mine!));
+        mine = new Lazy<Task<PlayerBio?>>(() => Task.Run(() => SharedAsync(playerId, mine!)));
         var entry = _inFlight.GetOrAdd(playerId, mine);
         return entry.Value.WaitAsync(ct);
     }
 
     private async Task<PlayerBio?> SharedAsync(int playerId, Lazy<Task<PlayerBio?>> entry)
     {
-        try { return await RunAsync(playerId); }
+        try { return await RunAsync(playerId).ConfigureAwait(false); }
         finally { _inFlight.TryRemove(KeyValuePair.Create(playerId, entry)); } // only ever our own entry
     }
 
@@ -42,7 +42,7 @@ public sealed class PlayerBioService(INbaStatsClient client, Func<PivotDb> openD
 
             var tables = await client.GetAsync("commonplayerinfo",
                 new Dictionary<string, string> { ["LeagueID"] = "00", ["PlayerID"] = playerId.ToString() },
-                CancellationToken.None);
+                CancellationToken.None).ConfigureAwait(false);
             var table = tables.FirstOrDefault(t => t.Name == "CommonPlayerInfo");
             var bio = table == null ? null : Mappers.FromCommonPlayerInfo(table, _time.GetUtcNow());
             if (bio == null) return cached;

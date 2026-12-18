@@ -200,4 +200,25 @@ public sealed class PlayerBioServiceTests : IDisposable
         }, _clock);
         Assert.Equal("Forward", (await service.GetAsync(2544, CancellationToken.None))!.Position);
     }
+
+    [Fact]
+    public async Task Cache_read_runs_off_the_calling_thread()
+    {
+        Seed(_clock.Now);
+        using var release = new ManualResetEventSlim();
+        var callerThread = Environment.CurrentManagedThreadId;
+        var readThread = -1;
+        var service = new PlayerBioService(_client, () =>
+        {
+            readThread = Environment.CurrentManagedThreadId;
+            release.Wait(TimeSpan.FromSeconds(5)); // a database busy behind sync's write transaction
+            return new PivotDb(_cs);
+        }, _clock);
+
+        var task = service.GetAsync(2544, CancellationToken.None); // must return without waiting on the database
+        Assert.False(task.IsCompleted);
+        release.Set();
+        Assert.Equal("Old", (await task)!.Position);
+        Assert.NotEqual(callerThread, readThread);
+    }
 }
