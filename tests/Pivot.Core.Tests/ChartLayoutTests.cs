@@ -58,4 +58,22 @@ public class ChartLayoutTests
         var px = ChartLayout.ToPixels(new List<(double X, double Y)> { (3, 4) }, 3, 3, 4, 4, 200, 100);
         Assert.Equal((100.0, 50.0), px[0]);
     }
+
+    [Fact]
+    public void Negative_range_straddles_zero()
+    {
+        var (min, max, ticks) = ChartLayout.NiceAxis(-5, 5, 5);
+        Assert.Equal(-5, min);
+        Assert.Equal(5, max);
+        Assert.Equal(new double[] { -5, 0, 5 }, ticks);
+    }
+
+    [Fact]
+    public void Tiny_tick_budget_terminates()
+    {
+        var (min, max, ticks) = ChartLayout.NiceAxis(-5, 5, 1);
+        Assert.True(double.IsFinite(min) && double.IsFinite(max));
+        Assert.All(ticks, t => Assert.True(double.IsFinite(t)));
+        Assert.Equal(new double[] { -5, 0, 5 }, ticks);
+    }
 }

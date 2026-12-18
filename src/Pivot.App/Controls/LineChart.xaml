@@ -10,6 +10,9 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <StackPanel x:Name="LegendPanel" Orientation="Horizontal" Spacing="16" />
+        <!-- Probes: ThemeResource keeps these in step with the control's theme; Redraw reads their brushes. -->
+        <Border x:Name="TextProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Border x:Name="GridProbe" Visibility="Collapsed" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
         <Canvas x:Name="Plot" Grid.Row="1" MinHeight="160" SizeChanged="Plot_SizeChanged" />
     </Grid>
 </UserControl>

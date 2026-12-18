@@ -14,7 +14,7 @@ public static class ChartLayout
             throw new ArgumentException("Axis range must be finite.");
         if (min > max) (min, max) = (max, min);
         if (min == max) { min -= 1; max += 1; }
-        if (maxTicks < 1) maxTicks = 1;
+        if (maxTicks < 2) maxTicks = 2;
 
         var step = ChooseStep(min, max, maxTicks, minStep);
         var lo = Math.Floor(min / step) * step;

@@ -26,7 +26,12 @@ public sealed partial class LineChart : UserControl
         nameof(YTitle), typeof(string), typeof(LineChart),
         new PropertyMetadata("", (d, _) => ((LineChart)d).Redraw()));
 
-    public LineChart() => InitializeComponent();
+    public LineChart()
+    {
+        InitializeComponent();
+        // Enqueue so the ThemeResource probes have picked up the new theme before we read them.
+        ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Redraw);
+    }
 
     public IReadOnlyList<Series>? Series
     {
@@ -48,9 +53,6 @@ public sealed partial class LineChart : UserControl
 
     private void Plot_SizeChanged(object sender, SizeChangedEventArgs e) => Redraw();
 
-    private static Brush ThemeBrush(string key, Brush fallback) =>
-        Application.Current.Resources.TryGetValue(key, out var b) && b is Brush brush ? brush : fallback;
-
     private void Redraw()
     {
         Plot.Children.Clear();
@@ -61,8 +63,8 @@ public sealed partial class LineChart : UserControl
         var all = series.SelectMany(s => s.Points).ToList();
         if (all.Count == 0) return;
 
-        var textBrush = ThemeBrush("TextFillColorSecondaryBrush", new SolidColorBrush(Microsoft.UI.Colors.Gray));
-        var gridBrush = ThemeBrush("DividerStrokeColorDefaultBrush", new SolidColorBrush(Microsoft.UI.Colors.DimGray));
+        var textBrush = TextProbe.Background ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
+        var gridBrush = GridProbe.Background ?? new SolidColorBrush(Microsoft.UI.Colors.DimGray);
 
         for (var i = 0; i < series.Count; i++)
         {
