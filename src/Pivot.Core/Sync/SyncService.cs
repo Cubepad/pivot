@@ -9,6 +9,8 @@ public sealed class SyncService
     private static readonly string[] SeasonTypes = ["Regular Season", "Playoffs"];
     // sync_state season type for a season's standings, fetched after its Regular Season logs.
     private const string StandingsType = "Standings";
+    private const int MaxTransportFailures = 3;
+    private const string Unreachable = "NBA.com unreachable — will retry next launch";
 
     private readonly INbaStatsClient _client;
     private readonly Func<PivotDb> _openDb;
@@ -35,8 +37,10 @@ public sealed class SyncService
             total = seasons.Count * SeasonTypes.Length;
 
             using var db = _openDb();
+            var streak = new Streak();
 
-            await SyncPlayersAsync(db, progress, total, ct);
+            progress?.Report(new SyncProgress("players", "", 0, total, null));
+            await SyncPlayersAsync(db, streak, progress, total, ct);
 
             foreach (var season in seasons)
             {
@@ -48,7 +52,7 @@ public sealed class SyncService
                         if (!IsFinal(db.GetSyncState(season, type), current))
                         {
                             progress?.Report(new SyncProgress(season, type, done, total, null));
-                            await SyncLogsAsync(db, season, type, ct);
+                            await SyncLogsAsync(db, streak, season, type, ct);
                         }
                         done++;
                     }
@@ -59,16 +63,14 @@ public sealed class SyncService
                     catch (Exception ex)
                     {
                         done++;
-                        var message = Describe(ex);
-                        RecordFailure(db, season, type, message);
-                        progress?.Report(new SyncProgress(season, type, done, total, message));
+                        if (Fail(season, type, ex)) return;
                     }
 
                     if (type != "Regular Season") continue;
                     try
                     {
                         if (!IsFinal(db.GetSyncState(season, StandingsType), current))
-                            await SyncStandingsAsync(db, season, ct);
+                            await SyncStandingsAsync(db, streak, season, ct);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {
@@ -76,14 +78,23 @@ public sealed class SyncService
                     }
                     catch (Exception ex)
                     {
-                        var message = Describe(ex);
-                        RecordFailure(db, season, StandingsType, message);
-                        progress?.Report(new SyncProgress(season, StandingsType, done, total, message));
+                        if (Fail(season, StandingsType, ex)) return;
                     }
                 }
             }
 
             progress?.Report(new SyncProgress("", "", total, total, null));
+
+            // Records and reports a failed unit. True when NBA.com looks unreachable and the run should stop.
+            bool Fail(string season, string type, Exception ex)
+            {
+                var message = Describe(ex);
+                RecordFailure(db, season, type, message);
+                progress?.Report(new SyncProgress(season, type, done, total, message));
+                if (!GiveUp(streak, ex)) return false;
+                progress?.Report(new SyncProgress("", "", done, total, Unreachable));
+                return true;
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -96,11 +107,11 @@ public sealed class SyncService
         }
     }
 
-    private async Task SyncPlayersAsync(PivotDb db, IProgress<SyncProgress>? progress, int total, CancellationToken ct)
+    private async Task SyncPlayersAsync(PivotDb db, Streak streak, IProgress<SyncProgress>? progress, int total, CancellationToken ct)
     {
         try
         {
-            var tables = await _client.GetAsync("commonallplayers", new Dictionary<string, string>
+            var tables = await FetchAsync(streak, "commonallplayers", new Dictionary<string, string>
             {
                 ["IsOnlyCurrentSeason"] = "0",
                 ["LeagueID"] = "00",
@@ -117,13 +128,14 @@ public sealed class SyncService
         catch (Exception ex)
         {
             progress?.Report(new SyncProgress("players", "", 0, total, Describe(ex)));
+            GiveUp(streak, ex); // the first unit can't reach the limit alone; it only starts the count
         }
     }
 
-    private async Task SyncLogsAsync(PivotDb db, string season, string type, CancellationToken ct)
+    private async Task SyncLogsAsync(PivotDb db, Streak streak, string season, string type, CancellationToken ct)
     {
-        var teamTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "T"), ct);
-        var playerTables = await _client.GetAsync("leaguegamelog", LogParams(season, type, "P"), ct);
+        var teamTables = await FetchAsync(streak, "leaguegamelog", LogParams(season, type, "T"), ct);
+        var playerTables = await FetchAsync(streak, "leaguegamelog", LogParams(season, type, "P"), ct);
 
         var teamLog = Pick(teamTables, "LeagueGameLog");
         var playerLog = Pick(playerTables, "LeagueGameLog");
@@ -147,9 +159,9 @@ public sealed class SyncService
     }
 
     // Standings are their own unit so a standings failure never rolls back a season's game logs.
-    private async Task SyncStandingsAsync(PivotDb db, string season, CancellationToken ct)
+    private async Task SyncStandingsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
     {
-        var tables = await _client.GetAsync("leaguestandingsv3", new Dictionary<string, string>
+        var tables = await FetchAsync(streak, "leaguestandingsv3", new Dictionary<string, string>
         {
             ["LeagueID"] = "00",
             ["Season"] = season,
@@ -184,6 +196,36 @@ public sealed class SyncService
 
     private static StatsTable? Pick(IReadOnlyList<StatsTable> tables, string name) =>
         tables.FirstOrDefault(t => t.Name == name) ?? tables.FirstOrDefault();
+
+    /// <summary>Consecutive unit failures that suggest NBA.com can't be reached at all.</summary>
+    private sealed class Streak
+    {
+        public int TransportFailures;
+    }
+
+    private async Task<IReadOnlyList<StatsTable>> FetchAsync(Streak streak, string endpoint,
+        IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+    {
+        var tables = await _client.GetAsync(endpoint, parameters, ct);
+        streak.TransportFailures = 0;
+        return tables;
+    }
+
+    // Counts a failed unit. True once enough transport failures came in a row that the run should stop.
+    private static bool GiveUp(Streak streak, Exception ex) =>
+        IsTransport(ex) && ++streak.TransportFailures >= MaxTransportFailures;
+
+    /// <summary>
+    /// True for failures to reach NBA.com (network errors, timeouts, 403, 429, 5xx) as opposed to bad data
+    /// or database errors. The client wraps network errors and timeouts in an NbaApiException with no status.
+    /// </summary>
+    internal static bool IsTransport(Exception ex) => ex switch
+    {
+        HttpRequestException or OperationCanceledException => true,
+        NbaApiException { StatusCode: { } code } => code is 403 or 429 or >= 500,
+        NbaApiException { InnerException: HttpRequestException or OperationCanceledException } => true,
+        _ => false,
+    };
 
     private static string Describe(Exception ex) =>
         ex is NbaApiException { StatusCode: { } code } ? $"HTTP {code}" : ex.Message;

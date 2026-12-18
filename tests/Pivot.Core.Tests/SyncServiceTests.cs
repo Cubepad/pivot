@@ -91,7 +91,9 @@ public sealed class SyncServiceTests : IDisposable
     [Fact]
     public async Task Failure_in_one_season_does_not_stop_others()
     {
-        _client.ThrowForSeason["2010-11"] = new NbaApiException("Forbidden", 403);
+        // Logs only: standings succeed between the two failures, so the run never sees 3 in a row.
+        _client.ThrowWhen = c => c.Endpoint == "leaguegamelog" && c.Season == "2010-11"
+            ? new NbaApiException("Forbidden", 403) : null;
         var reports = new List<SyncProgress>();
 
         await Run(reports);
@@ -136,6 +138,85 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Contains(reports, r => r.Season == "players" && r.Error == "offline");
         Assert.Contains(reports, r => r.Season == "2026-27" && r.Error == "offline");
         Assert.Equal(0, Count("games"));
+        // players, 2026-27 logs, 2026-27 standings: three units, one call each, then give up.
+        Assert.Equal(3, _client.Calls.Count);
+        Assert.Equal(new SyncProgress("", "", 1, 62, Unreachable), reports[^1]);
+        Assert.DoesNotContain(reports, r => r.Season == "" && r.Error == null);
+    }
+
+    private const string Unreachable = "NBA.com unreachable — will retry next launch";
+
+    [Fact]
+    public async Task Reports_players_step_before_fetching_players()
+    {
+        var reports = new List<SyncProgress>();
+        var reportedBeforeFetch = -1;
+        _client.OnCall = c => { if (c.Endpoint == "commonallplayers") reportedBeforeFetch = reports.Count; };
+
+        await Run(reports);
+
+        Assert.Equal(1, reportedBeforeFetch);
+        Assert.Equal(new SyncProgress("players", "", 0, 62, null), reports[0]);
+    }
+
+    [Fact]
+    public async Task Two_transport_failures_then_success_keeps_going()
+    {
+        var n = 0;
+        _client.ThrowWhen = _ => ++n <= 2 ? new NbaApiException("HTTP 503 from x", 503) : null;
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.NotNull(State("1996-97", "Playoffs")?.CompletedAt);
+    }
+
+    [Fact]
+    public async Task Transport_failures_separated_by_successes_never_stop_the_run()
+    {
+        _client.ThrowWhen = c => c.Endpoint == "leaguegamelog" && c.SeasonType == "Regular Season"
+            ? new HttpRequestException("reset") : null;
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.Equal(31, reports.Count(r => r.SeasonType == "Regular Season" && r.Error == "reset"));
+    }
+
+    [Fact]
+    public async Task Data_errors_never_stop_the_run()
+    {
+        _client.ThrowWhen = c => c.Endpoint != "commonallplayers" ? new FormatException("bad number") : null;
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.DoesNotContain(reports, r => r.Error == Unreachable);
+    }
+
+    [Theory]
+    [InlineData(429, true)]
+    [InlineData(403, true)]
+    [InlineData(500, true)]
+    [InlineData(503, true)]
+    [InlineData(404, false)]
+    public void Http_status_transport_classification(int status, bool expected) =>
+        Assert.Equal(expected, SyncService.IsTransport(new NbaApiException($"HTTP {status}", status)));
+
+    [Fact]
+    public void Network_errors_and_timeouts_are_transport_but_bad_data_is_not()
+    {
+        Assert.True(SyncService.IsTransport(new HttpRequestException("offline")));
+        Assert.True(SyncService.IsTransport(new NbaApiException("network", null, new HttpRequestException("x"))));
+        Assert.True(SyncService.IsTransport(new NbaApiException("timed out", null, new TaskCanceledException())));
+        Assert.True(SyncService.IsTransport(new TaskCanceledException("timeout")));
+        Assert.False(SyncService.IsTransport(new NbaApiException("Column 'PTS' not found in LeagueGameLog")));
+        Assert.False(SyncService.IsTransport(new NbaApiException("x returned invalid JSON", null, new System.Text.Json.JsonException())));
+        Assert.False(SyncService.IsTransport(new FormatException("bad")));
+        Assert.False(SyncService.IsTransport(new InvalidOperationException("db locked")));
     }
 
     [Fact]
