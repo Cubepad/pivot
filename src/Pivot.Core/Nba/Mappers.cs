@@ -89,6 +89,23 @@ public static class Mappers
 
     private static string S(StatsTable t, JsonElement[] r, string col) => t.Get<string?>(r, col)?.Trim() ?? "";
 
+    public static PlayerBio? FromCommonPlayerInfo(StatsTable t, DateTimeOffset fetchedAt)
+    {
+        if (t.Rows.Count == 0) return null;
+        var r = t.Rows[0];
+        var birth = t.Get<string?>(r, "BIRTHDATE");
+        DateOnly? birthDate = birth is { Length: >= 10 }
+            && DateOnly.TryParseExact(birth[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? d : null;
+        return new PlayerBio(t.Get<int>(r, "PERSON_ID"), birthDate,
+            t.Get<string?>(r, "POSITION") ?? "", t.Get<string?>(r, "HEIGHT") ?? "", t.Get<string?>(r, "WEIGHT") ?? "",
+            t.Get<string?>(r, "SCHOOL") ?? "", t.Get<string?>(r, "COUNTRY") ?? "",
+            DraftPart(t, r, "DRAFT_YEAR"), DraftPart(t, r, "DRAFT_ROUND"), DraftPart(t, r, "DRAFT_NUMBER"), fetchedAt);
+    }
+
+    private static int? DraftPart(StatsTable t, JsonElement[] row, string column) =>
+        int.TryParse(t.Get<string?>(row, column), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
     private static DateOnly ParseDate(string s)
     {
         var date = s.Length >= 10 ? s[..10] : s;

@@ -42,6 +42,7 @@ public sealed class FakeStatsClient : INbaStatsClient
             "leaguegamelog" => parameters["PlayerOrTeam"] == "T" ? "leaguegamelog_team.json" : "leaguegamelog_player.json",
             "commonallplayers" => "commonallplayers.json",
             "leaguestandingsv3" => "leaguestandingsv3.json",
+            "commonplayerinfo" => "commonplayerinfo.json",
             _ => "empty_resultset.json",
         };
         if (endpoint != "commonallplayers" && FixtureOnlyForSeason != null && call.Season != FixtureOnlyForSeason)

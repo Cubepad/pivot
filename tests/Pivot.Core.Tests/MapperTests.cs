@@ -132,4 +132,52 @@ public class MapperTests
         Assert.Empty(Mappers.FromCommonAllPlayers(t));
         Assert.Empty(Mappers.FromStandings(t, "2025-26"));
     }
+
+    private static readonly string[] BioHeaders = ["PERSON_ID", "BIRTHDATE", "SCHOOL", "COUNTRY", "HEIGHT", "WEIGHT", "POSITION", "DRAFT_YEAR", "DRAFT_ROUND", "DRAFT_NUMBER"];
+
+    [Fact]
+    public void Common_player_info_maps_the_fixture()
+    {
+        var at = new DateTimeOffset(2026, 12, 18, 0, 0, 0, TimeSpan.Zero);
+        var bio = Mappers.FromCommonPlayerInfo(Load("commonplayerinfo.json"), at)!;
+        Assert.Equal(2544, bio.PlayerId);
+        Assert.Equal(new DateOnly(1984, 12, 30), bio.BirthDate);
+        Assert.Equal("Forward", bio.Position);
+        Assert.Equal("6-9", bio.Height);
+        Assert.Equal("250", bio.Weight);
+        Assert.Equal("St. Vincent-St. Mary HS (OH)", bio.College);
+        Assert.Equal("USA", bio.Country);
+        Assert.Equal(2003, bio.DraftYear);
+        Assert.Equal(1, bio.DraftRound);
+        Assert.Equal(1, bio.DraftNumber);
+        Assert.Equal(at, bio.FetchedAt);
+    }
+
+    [Fact]
+    public void Bad_birthdate_becomes_null()
+    {
+        foreach (var bad in new object?[] { "not a date", "", null })
+        {
+            var t = Table(BioHeaders, [1, bad, "X", "USA", "6-0", "200", "Guard", "2010", "1", "5"]);
+            var bio = Mappers.FromCommonPlayerInfo(t, DateTimeOffset.UnixEpoch)!;
+            Assert.Null(bio.BirthDate);
+            Assert.Equal("Guard", bio.Position);
+        }
+    }
+
+    [Fact]
+    public void Undrafted_is_null()
+    {
+        var t = Table(BioHeaders, [1, "1990-01-01T00:00:00", "", "USA", null, "", "Guard", "Undrafted", "Undrafted", "Undrafted"]);
+        var bio = Mappers.FromCommonPlayerInfo(t, DateTimeOffset.UnixEpoch)!;
+        Assert.Null(bio.DraftYear);
+        Assert.Null(bio.DraftRound);
+        Assert.Null(bio.DraftNumber);
+        Assert.Equal("", bio.Height);
+        Assert.Equal("", bio.Weight);
+    }
+
+    [Fact]
+    public void Common_player_info_with_no_rows_is_null() =>
+        Assert.Null(Mappers.FromCommonPlayerInfo(Load("empty_resultset.json"), DateTimeOffset.UnixEpoch));
 }
