@@ -153,4 +153,24 @@ public class ComparisonsTests
         var r = Comparisons.Career([old, young], StatView.PerGame, Reg, "PTS");
         Assert.Equal([1], r.PartialCareerPlayerIds);
     }
+
+    [Fact]
+    public void Last_ten_accepts_percentage_stat_and_skips_null_points()
+    {
+        var withFga = Row(1, 10, "g1", "2024-11-01", 5);
+        var noFga = Row(1, 10, "g2", "2024-11-02", 5) with { Line = Row(1, 10, "g2", "2024-11-02", 5).Line with { Fga = 0 } };
+        var withFga3 = Row(1, 10, "g3", "2024-11-03", 5);
+        var r = Comparisons.ThisSeason([P(1, 2015, null, withFga, noFga, withFga3)], "2024-25", StatView.PerGame, "FG%");
+        Assert.Equal([(1.0, 0.0), (3.0, 0.0)], r.LastTen[0].Points);
+    }
+
+    [Fact]
+    public void Career_age_axis_skips_season_without_age()
+    {
+        var a = P(1, 2015, new DateOnly(1995, 6, 1),
+            Row(1, 10, "g1", "2023-11-01", 10, season: "bad"), Row(1, 10, "g2", "2024-11-01", 20));
+        var r = Comparisons.Career([a], StatView.PerGame, Reg, "PTS");
+        Assert.Equal(CareerAxis.Age, r.Axis);
+        Assert.Equal([(29.0, 20.0)], r.BySeason[0].Points);
+    }
 }

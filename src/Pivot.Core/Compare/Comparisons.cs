@@ -20,12 +20,17 @@ public static class Comparisons
 
         var lastTen = players.Select(p =>
         {
-            var last = p.Games
+            var games = p.Games
                 .Where(g => g.Season == season && g.Line.Min > 0)
                 .OrderBy(g => g.Date).ThenBy(g => g.Line.GameId, StringComparer.Ordinal)
                 .TakeLast(10)
-                .Select((g, i) => ((double)(i + 1), StatTotals.From([g]).Value(trendStat, StatView.Totals) ?? 0))
                 .ToList();
+            var last = new List<(double X, double Y)>();
+            for (var i = 0; i < games.Count; i++)
+            {
+                var y = RowValue(StatTotals.From([games[i]]), trendStat, StatView.Totals);
+                if (y is not null) last.Add((i + 1, y.Value));
+            }
             return new Series(p.PlayerId, p.Name, last);
         }).ToList();
 
@@ -63,6 +68,7 @@ public static class Comparisons
         var typed = players.Select(p => p.Games.Where(g => g.SeasonType == seasonType).ToList()).ToList();
         var totals = typed.Select(StatTotals.From).ToList();
 
+        // Players without games are deliberately ignored: they have no points, so they must not force the fallback.
         var useAge = players.Select((p, i) => (p, i)).Where(x => typed[x.i].Count > 0).All(x => x.p.BirthDate is not null);
 
         var series = players.Select((p, i) =>
@@ -73,8 +79,12 @@ public static class Comparisons
             {
                 var y = RowValue(StatTotals.From(seasons[n]), chartStat, StatView.PerGame);
                 if (y is null) continue;
-                var x = useAge ? Ages.AgeInSeason(p.BirthDate, seasons[n].Key) ?? n + 1 : n + 1;
-                points.Add((x, y.Value));
+                if (useAge)
+                {
+                    // An unparseable season has no age; skip it rather than plot an index among ages.
+                    if (Ages.AgeInSeason(p.BirthDate, seasons[n].Key) is { } age) points.Add((age, y.Value));
+                }
+                else points.Add((n + 1, y.Value));
             }
             return new Series(p.PlayerId, p.Name, points);
         }).ToList();
