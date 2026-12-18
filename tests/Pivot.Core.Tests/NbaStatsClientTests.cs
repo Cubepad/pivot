@@ -22,6 +22,7 @@ public class NbaStatsClientTests
         public FakeHandler Handler { get; } = new();
         public FakeTime Time { get; } = new();
         public List<TimeSpan> Delays { get; } = new();
+        public bool AdvanceOnDelay { get; set; } = true;
         public NbaStatsClient Client { get; }
 
         public Rig()
@@ -29,7 +30,7 @@ public class NbaStatsClientTests
             Client = new NbaStatsClient(new HttpClient(Handler), TimeSpan.FromMilliseconds(700), (t, ct) =>
             {
                 Delays.Add(t);
-                Time.Advance(t);
+                if (AdvanceOnDelay) Time.Advance(t);
                 return Task.CompletedTask;
             }, Time);
         }
@@ -120,8 +121,7 @@ public class NbaStatsClientTests
 
         Assert.Equal(112, tables[0].Get<int>(tables[0].Rows[0], "PTS"));
         Assert.Equal(3, rig.Handler.Requests.Count);
-        Assert.Contains(TimeSpan.FromSeconds(2), rig.Delays);
-        Assert.Contains(TimeSpan.FromSeconds(4), rig.Delays);
+        Assert.Equal(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4) }, rig.Delays);
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class NbaStatsClientTests
 
         Assert.Equal(503, ex.StatusCode);
         Assert.Equal(4, rig.Handler.Requests.Count);
-        Assert.Contains(TimeSpan.FromSeconds(8), rig.Delays);
+        Assert.Equal(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8) }, rig.Delays);
     }
 
     [Fact]
@@ -183,5 +183,86 @@ public class NbaStatsClientTests
 
         Assert.Equal(2, rig.Handler.Requests.Count);
         Assert.Contains(rig.Delays, d => d >= TimeSpan.FromMilliseconds(700));
+    }
+
+    [Fact]
+    public async Task Retries_HttpRequestException_then_throws_with_null_status()
+    {
+        var rig = new Rig();
+        for (var i = 0; i < 4; i++) rig.Handler.EnqueueException(new HttpRequestException("boom"));
+
+        var ex = await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None));
+
+        Assert.Null(ex.StatusCode);
+        Assert.IsType<HttpRequestException>(ex.InnerException);
+        Assert.Equal(4, rig.Handler.Requests.Count);
+        Assert.Equal(3, rig.Delays.Count);
+    }
+
+    [Fact]
+    public async Task Retries_timeout_when_caller_not_cancelled()
+    {
+        var rig = new Rig();
+        rig.Handler.EnqueueException(new TaskCanceledException("timeout")).Enqueue(HttpStatusCode.OK, OneTable);
+
+        var tables = await rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None);
+
+        Assert.Single(tables);
+        Assert.Equal(2, rig.Handler.Requests.Count);
+        Assert.Equal(new[] { TimeSpan.FromSeconds(2) }, rig.Delays);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_propagates_unwrapped_and_is_not_retried()
+    {
+        var rig = new Rig();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        rig.Handler.EnqueueException(new OperationCanceledException(cts.Token));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            rig.Client.GetAsync("leaguegamelog", NoParams, cts.Token));
+
+        Assert.True(rig.Handler.Requests.Count <= 1);
+        Assert.Empty(rig.Delays);
+    }
+
+    [Fact]
+    public async Task Gate_is_released_after_a_failure()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.Forbidden, "").Enqueue(HttpStatusCode.OK, OneTable);
+
+        await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetAsync("a", NoParams, CancellationToken.None));
+        var tables = await rig.Client.GetAsync("b", NoParams, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Single(tables);
+    }
+
+    [Fact]
+    public async Task Pacing_waits_only_the_remaining_interval()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable).Enqueue(HttpStatusCode.OK, OneTable);
+
+        await rig.Client.GetAsync("a", NoParams, CancellationToken.None);
+        rig.Time.Advance(TimeSpan.FromMilliseconds(500));
+        await rig.Client.GetAsync("b", NoParams, CancellationToken.None);
+
+        Assert.Equal(new[] { TimeSpan.FromMilliseconds(200) }, rig.Delays);
+    }
+
+    [Fact]
+    public async Task Pacing_applies_to_retry_attempts()
+    {
+        var rig = new Rig { AdvanceOnDelay = false };
+        rig.Handler.Enqueue(HttpStatusCode.ServiceUnavailable, "").Enqueue(HttpStatusCode.OK, OneTable);
+
+        await rig.Client.GetAsync("a", NoParams, CancellationToken.None);
+
+        // backoff, then the pacing wait before the retry attempt (clock never moved)
+        Assert.Equal(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(700) }, rig.Delays);
     }
 }
