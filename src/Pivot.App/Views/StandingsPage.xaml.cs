@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -74,17 +73,5 @@ public sealed partial class StandingsPage : Page
     {
         if (sender.SelectedItem?.Tag is string view)
             ViewModel.View = view;
-    }
-
-    /// <summary>Shades playoff and play-in spots in the conference views (see <see cref="StandingsFormat.Zone"/>).</summary>
-    private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-    {
-        if (args.ItemContainer is not ListViewItem container || args.Item is not StandingRowVm row) return;
-        container.Background = StandingsFormat.Zone(row.Rank, ViewModel.View, ViewModel.SelectedSeason) switch
-        {
-            StandingsZone.Playoff => (Brush)Resources["PlayoffZoneBrush"],
-            StandingsZone.PlayIn => (Brush)Resources["PlayInZoneBrush"],
-            _ => null,
-        };
     }
 }

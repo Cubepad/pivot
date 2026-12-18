@@ -3,7 +3,8 @@
     x:Class="Pivot.App.Views.StandingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:Pivot.Core.ViewModels">
+    xmlns:vm="using:Pivot.Core.ViewModels"
+    xmlns:views="using:Pivot.App.Views">
 
     <Page.Resources>
         <!-- Column widths, defined once and shared by the header row and the item template. -->
@@ -12,9 +13,6 @@
         <GridLength x:Key="ColPct">72</GridLength>
         <GridLength x:Key="ColRecord">80</GridLength>
         <GridLength x:Key="ColStreak">72</GridLength>
-
-        <SolidColorBrush x:Key="PlayoffZoneBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.14" />
-        <SolidColorBrush x:Key="PlayInZoneBrush" Color="{ThemeResource SystemFillColorCaution}" Opacity="0.14" />
 
         <Style x:Key="HeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Background" Value="Transparent" />
@@ -91,11 +89,10 @@
                   ItemsSource="{x:Bind ViewModel.Rows}"
                   SelectionMode="None"
                   ItemContainerStyle="{StaticResource RowStyle}"
-                  ContainerContentChanging="RowsList_ContainerContentChanging"
                   Visibility="{x:Bind ShowWhenLoaded(ViewModel.IsEmpty), Mode=OneWay}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:StandingRowVm">
-                    <Grid Padding="12,0">
+                    <Grid Padding="12,0" MinHeight="40" CornerRadius="4" Background="{x:Bind views:ZoneBrushes.For(Zone)}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="{StaticResource ColRank}" />
                             <ColumnDefinition Width="*" />

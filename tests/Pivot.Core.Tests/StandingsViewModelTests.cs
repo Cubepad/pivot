@@ -76,6 +76,18 @@ public sealed class StandingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Rows_carry_their_zone_for_shading()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        Assert.All(vm.Rows, r => Assert.Equal(StandingsZone.Playoff, r.Zone));
+
+        vm.View = "League";
+        Assert.All(vm.Rows, r => Assert.Equal(StandingsZone.None, r.Zone));
+    }
+
+    [Fact]
     public void SortBy_same_column_twice_flips_direction()
     {
         SeedSeason("2025-26");
