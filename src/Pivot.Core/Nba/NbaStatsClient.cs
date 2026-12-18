@@ -118,7 +118,7 @@ public sealed class NbaStatsClient : INbaStatsClient
         return r;
     }
 
-    private static IReadOnlyList<StatsTable> Parse(string endpoint, string? mediaType, string body)
+    internal static IReadOnlyList<StatsTable> Parse(string endpoint, string? mediaType, string body)
     {
         if (mediaType == null || !mediaType.Contains("json", StringComparison.OrdinalIgnoreCase))
             throw new NbaApiException($"{endpoint} returned HTML instead of JSON");

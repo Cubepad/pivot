@@ -1,0 +1,105 @@
+{
+ "resource": "commonallplayers",
+ "parameters": {
+  "LeagueID": "00",
+  "Season": "2025-26",
+  "IsOnlyCurrentSeason": 0
+ },
+ "resultSets": [
+  {
+   "name": "CommonAllPlayers",
+   "headers": [
+    "PERSON_ID",
+    "DISPLAY_LAST_COMMA_FIRST",
+    "DISPLAY_FIRST_LAST",
+    "ROSTERSTATUS",
+    "FROM_YEAR",
+    "TO_YEAR",
+    "PLAYERCODE",
+    "PLAYER_SLUG",
+    "TEAM_ID",
+    "TEAM_CITY",
+    "TEAM_NAME",
+    "TEAM_ABBREVIATION",
+    "TEAM_CODE",
+    "TEAM_SLUG",
+    "GAMES_PLAYED_FLAG",
+    "OTHERLEAGUEEXPERIENCE_CHAR"
+   ],
+   "rowSet": [
+    [
+     2544,
+     "James, LeBron",
+     "LeBron James",
+     1,
+     "2003",
+     "2025",
+     "lebron_james",
+     "lebron-james",
+     1610612747,
+     "Los Angeles",
+     "Lakers",
+     "LAL",
+     "lakers",
+     "lakers",
+     "Y",
+     "00"
+    ],
+    [
+     1628983,
+     "Gilgeous-Alexander, Shai",
+     "Shai Gilgeous-Alexander",
+     1,
+     "2018",
+     "2025",
+     "shai_gilgeous-alexander",
+     "shai-gilgeous-alexander",
+     1610612760,
+     "Oklahoma City",
+     "Thunder",
+     "OKC",
+     "thunder",
+     "thunder",
+     "Y",
+     "00"
+    ],
+    [
+     76001,
+     "Abdul-Jabbar, Kareem",
+     "Kareem Abdul-Jabbar",
+     0,
+     "1969",
+     "1988",
+     "kareem_abdul-jabbar",
+     "kareem-abdul-jabbar",
+     0,
+     "",
+     "",
+     "",
+     "",
+     "",
+     "Y",
+     "00"
+    ],
+    [
+     1642999,
+     "Unsigned, Draftee",
+     "Draftee Unsigned",
+     0,
+     null,
+     null,
+     "draftee_unsigned",
+     "draftee-unsigned",
+     0,
+     "",
+     "",
+     "",
+     "",
+     "",
+     "N",
+     "00"
+    ]
+   ]
+  }
+ ]
+}

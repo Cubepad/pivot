@@ -1,0 +1,113 @@
+using System.Globalization;
+using System.Text.Json;
+using Pivot.Core.Data;
+
+namespace Pivot.Core.Nba;
+
+/// <summary>Turns NBA.com result tables into Pivot records.</summary>
+public static class Mappers
+{
+    public static (IReadOnlyList<Game> Games, IReadOnlyList<TeamGameLine> Lines, IReadOnlyList<TeamSeason> Teams)
+        FromTeamGameLog(StatsTable t, string season, string seasonType)
+    {
+        var games = new List<Game>();
+        var lines = new List<TeamGameLine>();
+        var teams = new Dictionary<int, TeamSeason>();
+
+        foreach (var group in t.Rows.GroupBy(r => t.Get<string>(r, "GAME_ID")))
+        {
+            JsonElement[]? home = null, away = null;
+            foreach (var row in group)
+            {
+                var matchup = t.Get<string?>(row, "MATCHUP") ?? "";
+                if (matchup.Contains(" vs. ", StringComparison.Ordinal)) home ??= row;
+                else if (matchup.Contains(" @ ", StringComparison.Ordinal)) away ??= row;
+            }
+            if (home == null || away == null) continue; // incomplete game: skip it entirely
+
+            var gameId = group.Key;
+            var homeId = t.Get<int>(home, "TEAM_ID");
+            var awayId = t.Get<int>(away, "TEAM_ID");
+            games.Add(new Game(gameId, season, seasonType, ParseDate(t.Get<string>(home, "GAME_DATE")),
+                homeId, awayId, t.Get<int?>(home, "PTS"), t.Get<int?>(away, "PTS")));
+
+            foreach (var (row, isHome) in new[] { (home, true), (away, false) })
+            {
+                var teamId = t.Get<int>(row, "TEAM_ID");
+                lines.Add(new TeamGameLine(gameId, teamId, isHome, t.Get<string?>(row, "WL") == "W",
+                    I(t, row, "PTS"), I(t, row, "REB"), I(t, row, "OREB"), I(t, row, "DREB"), I(t, row, "AST"),
+                    I(t, row, "STL"), I(t, row, "BLK"), I(t, row, "TOV"), I(t, row, "PF"), I(t, row, "FGM"),
+                    I(t, row, "FGA"), I(t, row, "FG3M"), I(t, row, "FG3A"), I(t, row, "FTM"), I(t, row, "FTA"),
+                    I(t, row, "PLUS_MINUS")));
+                teams.TryAdd(teamId, new TeamSeason(teamId, season, "",
+                    t.Get<string?>(row, "TEAM_NAME") ?? "", t.Get<string?>(row, "TEAM_ABBREVIATION") ?? ""));
+            }
+        }
+        return (games, lines, teams.Values.ToList());
+    }
+
+    public static IReadOnlyList<PlayerGameLine> FromPlayerGameLog(StatsTable t)
+    {
+        var result = new List<PlayerGameLine>();
+        foreach (var r in t.Rows)
+        {
+            result.Add(new PlayerGameLine(t.Get<string>(r, "GAME_ID"), t.Get<int>(r, "PLAYER_ID"), t.Get<int>(r, "TEAM_ID"),
+                ParseMinutes(t, r), I(t, r, "PTS"), I(t, r, "REB"), I(t, r, "OREB"), I(t, r, "DREB"), I(t, r, "AST"),
+                I(t, r, "STL"), I(t, r, "BLK"), I(t, r, "TOV"), I(t, r, "PF"), I(t, r, "FGM"), I(t, r, "FGA"),
+                I(t, r, "FG3M"), I(t, r, "FG3A"), I(t, r, "FTM"), I(t, r, "FTA"), I(t, r, "PLUS_MINUS")));
+        }
+        return result;
+    }
+
+    public static IReadOnlyList<Player> FromCommonAllPlayers(StatsTable t)
+    {
+        var result = new List<Player>();
+        foreach (var r in t.Rows)
+        {
+            var from = t.Get<int?>(r, "FROM_YEAR");
+            var to = t.Get<int?>(r, "TO_YEAR");
+            if (from == null || to == null) continue;
+            result.Add(new Player(t.Get<int>(r, "PERSON_ID"), t.Get<string?>(r, "DISPLAY_FIRST_LAST") ?? "", from.Value, to.Value));
+        }
+        return result;
+    }
+
+    public static IReadOnlyList<StandingRow> FromStandings(StatsTable t, string season)
+    {
+        var result = new List<StandingRow>();
+        foreach (var r in t.Rows)
+        {
+            result.Add(new StandingRow(season, t.Get<int>(r, "TeamID"), t.Get<string?>(r, "Conference")?.Trim() ?? "",
+                t.Get<int>(r, "PlayoffRank"), t.Get<int>(r, "WINS"), t.Get<int>(r, "LOSSES"), t.Get<double>(r, "WinPCT"),
+                t.Get<double?>(r, "ConferenceGamesBack") ?? 0,
+                S(t, r, "HOME"), S(t, r, "ROAD"), S(t, r, "L10"), S(t, r, "strCurrentStreak")));
+        }
+        return result;
+    }
+
+    private static int I(StatsTable t, JsonElement[] r, string col) => t.Get<int?>(r, col) ?? 0;
+
+    private static string S(StatsTable t, JsonElement[] r, string col) => t.Get<string?>(r, col)?.Trim() ?? "";
+
+    private static DateOnly ParseDate(string s)
+    {
+        var date = s.Length >= 10 ? s[..10] : s;
+        return DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>MIN is a JSON number, a numeric string, "MM:SS", or null.</summary>
+    private static double ParseMinutes(StatsTable t, JsonElement[] row)
+    {
+        var s = t.Get<string?>(row, "MIN")?.Trim();
+        if (string.IsNullOrEmpty(s)) return 0;
+        var colon = s.IndexOf(':');
+        if (colon >= 0)
+        {
+            return double.TryParse(s[..colon], NumberStyles.Float, CultureInfo.InvariantCulture, out var m)
+                   && double.TryParse(s[(colon + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out var sec)
+                ? m + sec / 60
+                : throw new NbaApiException($"Column 'MIN' in {t.Name} has an unreadable value '{s}'");
+        }
+        return t.Get<double>(row, "MIN");
+    }
+}
