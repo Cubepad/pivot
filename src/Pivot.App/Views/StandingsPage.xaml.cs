@@ -15,18 +15,35 @@ public sealed partial class StandingsPage : Page
         ("GamesBack", "GB"), ("Home", "Home"), ("Road", "Road"), ("Last10", "L10"), ("Streak", "Streak"),
     };
 
+    private readonly ShellViewModel _shell;
+
     public StandingsViewModel ViewModel { get; }
 
     public StandingsPage()
     {
-        ViewModel = ((App)Application.Current).Services.GetRequiredService<StandingsViewModel>();
+        var services = ((App)Application.Current).Services;
+        ViewModel = services.GetRequiredService<StandingsViewModel>();
+        _shell = services.GetRequiredService<ShellViewModel>();
         InitializeComponent();
 
         ViewBar.SelectedItem = ViewBar.Items.First(i => (string)i.Tag == ViewModel.View);
         UpdateHeaders();
-        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Unloaded += (_, _) => ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        Loaded += (_, _) =>
+        {
+            Unsubscribe(); // Loaded can repeat without an Unloaded in between
+            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _shell.SyncDataChanged += OnSyncDataChanged;
+        };
+        Unloaded += (_, _) => Unsubscribe();
     }
+
+    private void Unsubscribe()
+    {
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _shell.SyncDataChanged -= OnSyncDataChanged;
+    }
+
+    private void OnSyncDataChanged(object? sender, EventArgs e) => ViewModel.Refresh();
 
     public Visibility ShowWhenEmpty(bool isEmpty) => isEmpty ? Visibility.Visible : Visibility.Collapsed;
 

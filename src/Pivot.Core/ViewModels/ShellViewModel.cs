@@ -18,6 +18,9 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial string? LastSyncError { get; set; }
 
+    /// <summary>Raised on the UI thread whenever sync may have written new data, and once when a run ends.</summary>
+    public event EventHandler? SyncDataChanged;
+
     /// <param name="dispatch">Runs an action on the UI thread. Defaults to running inline.</param>
     public ShellViewModel(Func<IProgress<SyncProgress>, CancellationToken, Task> runSync, Action<Action>? dispatch = null)
     {
@@ -34,9 +37,14 @@ public partial class ShellViewModel : ObservableObject
         {
             await _runSync(new DispatchingProgress(this), CancellationToken.None);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // Sync failure must never reach the UI.
+            // Cancelling is not a failure.
+        }
+        catch (Exception ex)
+        {
+            // Sync failure must never reach the UI as an exception, but it must not read as "Up to date".
+            _dispatch(() => LastSyncError = ex.Message);
         }
         finally
         {
@@ -44,6 +52,7 @@ public partial class ShellViewModel : ObservableObject
             {
                 IsSyncing = false;
                 SyncStatusText = FinalText();
+                SyncDataChanged?.Invoke(this, EventArgs.Empty);
             });
         }
     }
@@ -55,15 +64,11 @@ public partial class ShellViewModel : ObservableObject
             LastSyncError = p.Season is ""
                 ? p.Error
                 : $"{p.Season} {p.SeasonType}".TrimEnd() + ": " + p.Error;
+            return;
         }
-        else if (p.Season is "")
-        {
-            SyncStatusText = FinalText();
-        }
-        else
-        {
-            SyncStatusText = $"Syncing {p.Season} · {p.Done} of {p.Total}";
-        }
+
+        SyncStatusText = p.Season is "" ? FinalText() : $"Syncing {p.Season} · {p.Done} of {p.Total}";
+        SyncDataChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private string FinalText() => LastSyncError is null ? "Up to date" : "Synced with errors";

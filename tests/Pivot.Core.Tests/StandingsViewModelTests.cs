@@ -157,6 +157,43 @@ public sealed class StandingsViewModelTests : IDisposable
         Assert.True(vm.IsEmpty);
     }
 
+    [Fact]
+    public void Construction_loads_current_season_exactly_once()
+    {
+        SeedSeason("2026-27");
+        var opens = 0;
+        var vm = new StandingsViewModel(() => { opens++; return Open(); }, () => new DateOnly(2026, 12, 17));
+        Assert.Equal(1, opens);
+        Assert.Equal(new[] { "Boston Celtics", "New York Knicks" }, vm.Rows.Select(r => r.Team));
+    }
+
+    [Fact]
+    public void Refresh_picks_up_new_rows_and_keeps_season_view_and_sort()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        vm.SortBy("Wins");
+        using (var db = Open())
+        {
+            db.ReplaceStandings("2025-26", new[]
+            {
+                Row("2025-26", 1, "East", 2, 50, 32, 5, "L 1"),
+                Row("2025-26", 2, "East", 3, 45, 37, 10, "W 1"),
+                Row("2025-26", 5, "East", 1, 55, 27, 0, "W 2"),
+            });
+            db.UpsertTeamSeasons(new[] { new TeamSeason(5, "2025-26", "Milwaukee", "Milwaukee Bucks", "MIL") });
+        }
+
+        vm.Refresh();
+
+        Assert.Equal("2025-26", vm.SelectedSeason);
+        Assert.Equal("East", vm.View);
+        Assert.Equal("Wins", vm.SortColumn);
+        Assert.True(vm.SortDescending);
+        Assert.Equal(new[] { 55, 50, 45 }, vm.Rows.Select(r => r.Wins));
+    }
+
     [Theory]
     [InlineData(0.75, ".750")]
     [InlineData(1.0, "1.000")]

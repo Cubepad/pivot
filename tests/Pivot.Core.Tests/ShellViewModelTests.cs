@@ -49,6 +49,16 @@ public class ShellViewModelTests
         var vm = Make((_, _) => throw new InvalidOperationException("boom"));
         await vm.StartSyncAsync();
         Assert.False(vm.IsSyncing);
+        Assert.Equal("boom", vm.LastSyncError);
+        Assert.Equal("Synced with errors", vm.SyncStatusText);
+    }
+
+    [Fact]
+    public async Task Cancelled_run_is_not_an_error()
+    {
+        var vm = Make((_, _) => throw new OperationCanceledException());
+        await vm.StartSyncAsync();
+        Assert.Null(vm.LastSyncError);
     }
 
     [Fact]
@@ -77,5 +87,25 @@ public class ShellViewModelTests
         });
         await vm.StartSyncAsync();
         Assert.Equal("Synced with errors", vm.SyncStatusText);
+    }
+
+    [Fact]
+    public async Task SyncDataChanged_fires_on_progress_and_when_the_run_ends_but_not_on_errors()
+    {
+        var events = new List<string>();
+        ShellViewModel? vm = null;
+        vm = Make((p, _) =>
+        {
+            p.Report(new("2019-20", "Regular Season", 0, 2, null));
+            events.Add("after progress");
+            p.Report(new("2019-20", "Playoffs", 1, 2, "HTTP 500"));
+            events.Add("after error");
+            return Task.CompletedTask;
+        });
+        vm.SyncDataChanged += (_, _) => events.Add("changed");
+
+        await vm.StartSyncAsync();
+
+        Assert.Equal(new[] { "changed", "after progress", "after error", "changed" }, events);
     }
 }

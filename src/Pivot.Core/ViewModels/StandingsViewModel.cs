@@ -53,8 +53,7 @@ public partial class StandingsViewModel : ObservableObject
         _openDb = openDb;
         var now = today();
         SeasonOptions = Seasons.All(now);
-        SelectedSeason = Seasons.Current(now);
-        Load();
+        SelectedSeason = Seasons.Current(now); // loads the rows
     }
 
     partial void OnSelectedSeasonChanged(string value) => ResetAndLoad();
@@ -67,6 +66,9 @@ public partial class StandingsViewModel : ObservableObject
         SortDescending = false;
         Load();
     }
+
+    /// <summary>Reloads after new data was synced, keeping the season, view and sort. Never throws.</summary>
+    public void Refresh() => Load();
 
     /// <summary>Reads the selected season from the local database. Never throws.</summary>
     public void Load()
