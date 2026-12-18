@@ -243,6 +243,12 @@ public sealed partial class ComparePage : Page
         sender.ItemsSource = Search(sender.Text);
     }
 
+    // No TextMemberPath (reflection binding, unsafe when trimmed): show the highlighted player's name ourselves.
+    private void AddBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is Player player) sender.Text = player.Name;
+    }
+
     private void AddBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         var player = args.ChosenSuggestion as Player ?? Search(args.QueryText).FirstOrDefault();

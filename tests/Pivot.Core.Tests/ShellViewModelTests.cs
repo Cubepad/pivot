@@ -108,4 +108,24 @@ public class ShellViewModelTests
 
         Assert.Equal(new[] { "changed", "after progress", "after error", "changed" }, events);
     }
+
+    [Fact]
+    public async Task SyncCompleted_fires_once_per_run_after_status_is_final()
+    {
+        var events = new List<string>();
+        ShellViewModel? vm = null;
+        vm = Make((p, _) =>
+        {
+            p.Report(new("2019-20", "Regular Season", 0, 2, null));
+            p.Report(new("2019-20", "Regular Season", 1, 2, null));
+            return Task.CompletedTask;
+        });
+        vm.SyncCompleted += (_, _) => events.Add($"completed {vm.IsSyncing}");
+
+        await vm.StartSyncAsync();
+        Assert.Equal(new[] { "completed False" }, events);
+
+        await vm.StartSyncAsync();
+        Assert.Equal(2, events.Count);
+    }
 }

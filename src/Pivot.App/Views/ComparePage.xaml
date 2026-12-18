@@ -133,9 +133,10 @@
             </ItemsRepeater>
             <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="280" HorizontalAlignment="Left"
                             VerticalAlignment="Center"
-                            PlaceholderText="Add player" QueryIcon="Add" TextMemberPath="Name"
+                            PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
                             AutomationProperties.Name="Add player"
                             TextChanged="AddBox_TextChanged"
+                            SuggestionChosen="AddBox_SuggestionChosen"
                             QuerySubmitted="AddBox_QuerySubmitted">
                 <AutoSuggestBox.ItemTemplate>
                     <DataTemplate x:DataType="data:Player">

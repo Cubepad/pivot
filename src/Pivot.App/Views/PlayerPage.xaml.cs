@@ -69,7 +69,7 @@ public sealed partial class PlayerPage : Page
         switch (e.PropertyName)
         {
             case nameof(PlayerViewModel.Bio):
-            case nameof(PlayerViewModel.Age):
+            case nameof(PlayerViewModel.AgeText):
             case nameof(PlayerViewModel.Team):
                 RenderHeader();
                 break;
@@ -95,7 +95,7 @@ public sealed partial class PlayerPage : Page
         if (!string.IsNullOrEmpty(ViewModel.Team)) parts.Add(ViewModel.Team);
         if (!string.IsNullOrWhiteSpace(bio?.Position)) parts.Add(bio!.Position);
         if (HeightText(bio?.Height) is { } height) parts.Add(height);
-        if (ViewModel.Age is { } age) parts.Add($"Age {age}");
+        if (ViewModel.AgeText is { Length: > 0 } ageText) parts.Add(ageText);
         if (Draft(bio) is { } draft) parts.Add(draft);
         DetailsText.Text = string.Join(" · ", parts);
         DetailsText.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

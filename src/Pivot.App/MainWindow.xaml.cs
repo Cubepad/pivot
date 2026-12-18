@@ -29,6 +29,13 @@ public sealed partial class MainWindow : Window
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
 
+    /// <summary>Shows an unexpected error that the app survived. Safe to call before or during layout.</summary>
+    public void ShowAppError(string message)
+    {
+        AppErrorBar.Message = message;
+        AppErrorBar.IsOpen = true;
+    }
+
     public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";
 
     // ---- Player search ----
@@ -38,6 +45,12 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         sender.Description = null; // typing clears the last "No player found"
         sender.ItemsSource = Search(sender.Text);
+    }
+
+    // No TextMemberPath (reflection binding, unsafe when trimmed): show the highlighted player's name ourselves.
+    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is Player player) sender.Text = player.Name;
     }
 
     // Clicking a suggestion, or Enter on a highlighted one, arrives here with ChosenSuggestion set.

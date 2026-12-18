@@ -76,11 +76,30 @@ public sealed partial class SavedPage : Page
         _navigator.Go("Compare");
     }
 
+    /// <summary>Deleting can't be undone, so it asks first in a flyout on the button.</summary>
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: long id }) return;
-        try { ViewModel.Delete(id); }
-        catch (Exception ex) { ShowError("Couldn't delete the comparison", ex); }
+        if (sender is not Button { Tag: long id } button) return;
+        var flyout = new Flyout();
+        var delete = new Button { Content = "Delete", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var cancel = new Button { Content = "Cancel" };
+        delete.Click += (_, _) =>
+        {
+            flyout.Hide();
+            try { ViewModel.Delete(id); }
+            catch (Exception ex) { ShowError("Couldn't delete the comparison", ex); }
+        };
+        cancel.Click += (_, _) => flyout.Hide();
+        flyout.Content = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Delete this comparison?", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { delete, cancel } },
+            },
+        };
+        flyout.ShowAt(button);
     }
 
     private void ShowError(string title, Exception ex)

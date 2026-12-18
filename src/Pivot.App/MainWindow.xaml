@@ -29,8 +29,9 @@
                         IsSettingsVisible="False">
             <NavigationView.AutoSuggestBox>
                 <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players" QueryIcon="Find"
-                                TextMemberPath="Name" AutomationProperties.Name="Search players"
+                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players"
                                 TextChanged="SearchBox_TextChanged"
+                                SuggestionChosen="SearchBox_SuggestionChosen"
                                 QuerySubmitted="SearchBox_QuerySubmitted">
                     <AutoSuggestBox.ItemTemplate>
                         <DataTemplate x:DataType="data:Player">
@@ -69,9 +70,13 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <InfoBar Severity="Warning" IsClosable="True" Title="Sync problem"
-                         Message="{x:Bind ViewModel.LastSyncError, Mode=OneWay}"
-                         IsOpen="{x:Bind HasText(ViewModel.LastSyncError), Mode=OneWay}" />
+                <StackPanel>
+                    <InfoBar Severity="Warning" IsClosable="True" Title="Sync problem"
+                             Message="{x:Bind ViewModel.LastSyncError, Mode=OneWay}"
+                             IsOpen="{x:Bind HasText(ViewModel.LastSyncError), Mode=OneWay}" />
+                    <InfoBar x:Name="AppErrorBar" Severity="Error" IsClosable="True" IsOpen="False"
+                             Title="Something went wrong" />
+                </StackPanel>
                 <Frame x:Name="ContentFrame" Grid.Row="1" />
             </Grid>
         </NavigationView>

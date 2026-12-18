@@ -26,6 +26,7 @@ public partial class PlayerViewModel : ObservableObject
     private Dictionary<(int, string), TeamSeason?> _teams = new();
     private int _loadVersion;
     private bool _suppress;
+    private bool _playsThisSeason;
 
     public int PlayerId { get; private set; }
 
@@ -41,11 +42,22 @@ public partial class PlayerViewModel : ObservableObject
     public partial string Team { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AgeText))]
     public partial PlayerBio? Bio { get; set; }
 
     /// <summary>Age today, from the bio's birth date; null without one.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AgeText))]
     public partial int? Age { get; set; }
+
+    /// <summary>
+    /// Ruling R17: "Age 41" only for a player with games this season; otherwise "Born 1978", so retired players
+    /// don't show an age they never reached on court. Empty without a birth date.
+    /// </summary>
+    public string AgeText =>
+        Bio?.BirthDate is not { } born ? ""
+        : _playsThisSeason && Age is { } age ? $"Age {age}"
+        : $"Born {born.Year}";
 
     /// <summary>Regular Season totals for the current season; null when the player hasn't played in it.</summary>
     [ObservableProperty]
@@ -86,6 +98,7 @@ public partial class PlayerViewModel : ObservableObject
     {
         _loadVersion++;
         PlayerId = playerId;
+        _playsThisSeason = false;
         Bio = null;
         Age = null;
 
@@ -111,6 +124,7 @@ public partial class PlayerViewModel : ObservableObject
         var last = _games.Count == 0 ? null : _games[^1];
         Team = last == null ? "" : TeamName(last.Line.TeamId, last.Season);
 
+        _playsThisSeason = _games.Any(g => g.Season == CurrentSeasonId);
         var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
         var totals = StatTotals.From(current);
         CurrentSeason = totals.Games == 0 ? null : totals;
@@ -186,7 +200,7 @@ public partial class PlayerViewModel : ObservableObject
         var version = _loadVersion;
         var playerId = PlayerId;
         PlayerBio? bio = null;
-        try { bio = await _bios.GetAsync(playerId, CancellationToken.None); }
+        try { bio = await _bios.GetAsync(playerId, CancellationToken.None).ConfigureAwait(false); }
         catch (Exception) { /* the service never throws for us; stay safe anyway */ }
         if (bio == null || bio.PlayerId != playerId) return;
         _dispatch(() =>
@@ -199,7 +213,7 @@ public partial class PlayerViewModel : ObservableObject
 
     private async Task LoadBioQuietlyAsync()
     {
-        try { await LoadBioAsync(); }
+        try { await LoadBioAsync().ConfigureAwait(false); }
         catch (Exception) { /* fire-and-forget must never leave an unobserved exception */ }
     }
 }

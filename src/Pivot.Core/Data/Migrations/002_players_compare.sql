@@ -24,5 +24,3 @@ CREATE TABLE IF NOT EXISTS saved_comparisons (
     mode TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
-
-CREATE INDEX IF NOT EXISTS ix_player_game_lines_game ON player_game_lines(game_id);

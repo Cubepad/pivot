@@ -219,4 +219,37 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.False(vm.PartialCareer);
         Assert.DoesNotContain(_client.Calls, c => c.Parameters.GetValueOrDefault("PlayerID") == "123456");
     }
+
+    [Fact]
+    public async Task Age_text_shows_age_for_a_current_player()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal("", vm.AgeText);
+        await vm.LoadBioAsync();
+        Assert.Equal("Age 41", vm.AgeText);
+    }
+
+    [Fact]
+    public async Task Age_text_shows_birth_year_for_a_player_without_games_this_season()
+    {
+        using (var db = Open())
+            db.UpsertPlayerBio(new PlayerBio(Old, new DateOnly(1978, 8, 23), "Guard", "6-6", "212", "", "USA", 1996, 1, 13, DateTimeOffset.UtcNow));
+        var vm = Vm();
+        vm.Load(Old);
+        await vm.LoadBioAsync();
+        Assert.Equal(48, vm.Age);
+        Assert.Equal("Born 1978", vm.AgeText);
+    }
+
+    [Fact]
+    public async Task Age_text_is_empty_without_a_birth_date()
+    {
+        using (var db = Open())
+            db.UpsertPlayerBio(new PlayerBio(Old, null, "Guard", "", "", "", "", null, null, null, DateTimeOffset.UtcNow));
+        var vm = Vm();
+        vm.Load(Old);
+        await vm.LoadBioAsync();
+        Assert.Equal("", vm.AgeText);
+    }
 }
