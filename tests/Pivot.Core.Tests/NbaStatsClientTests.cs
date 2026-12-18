@@ -1,0 +1,187 @@
+using System.Net;
+using Pivot.Core.Nba;
+using Pivot.Core.Tests.Fakes;
+
+namespace Pivot.Core.Tests;
+
+public class NbaStatsClientTests
+{
+    private const string OneTable =
+        """{"resultSets":[{"name":"LeagueGameLog","headers":["GAME_ID","PTS"],"rowSet":[["0022500001",112]]}]}""";
+
+    private sealed class FakeTime : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public void Advance(TimeSpan t) => _ticks += t.Ticks;
+    }
+
+    private sealed class Rig
+    {
+        public FakeHandler Handler { get; } = new();
+        public FakeTime Time { get; } = new();
+        public List<TimeSpan> Delays { get; } = new();
+        public NbaStatsClient Client { get; }
+
+        public Rig()
+        {
+            Client = new NbaStatsClient(new HttpClient(Handler), TimeSpan.FromMilliseconds(700), (t, ct) =>
+            {
+                Delays.Add(t);
+                Time.Advance(t);
+                return Task.CompletedTask;
+            }, Time);
+        }
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> NoParams = new Dictionary<string, string>();
+
+    [Fact]
+    public async Task Sends_browser_like_headers()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable);
+        var p = new Dictionary<string, string>
+        {
+            ["Season"] = "2025-26",
+            ["SeasonType"] = "Regular Season",
+            ["LeagueID"] = "00",
+        };
+
+        await rig.Client.GetAsync("leaguegamelog", p, CancellationToken.None);
+
+        var req = Assert.Single(rig.Handler.Requests);
+        Assert.Equal("https://stats.nba.com/stats/leaguegamelog?Season=2025-26&SeasonType=Regular%20Season&LeagueID=00",
+            req.Url.AbsoluteUri);
+        Assert.Contains("Chrome", req.Headers["User-Agent"]);
+        Assert.Equal("https://www.nba.com/", req.Headers["Referer"]);
+        Assert.Equal("https://www.nba.com", req.Headers["Origin"]);
+        Assert.Contains("application/json", req.Headers["Accept"]);
+    }
+
+    [Fact]
+    public async Task Parses_resultSets_into_tables()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable);
+
+        var tables = await rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None);
+
+        var t = Assert.Single(tables);
+        Assert.Equal("LeagueGameLog", t.Name);
+        Assert.Equal(new[] { "GAME_ID", "PTS" }, t.Headers);
+        var row = Assert.Single(t.Rows);
+        Assert.Equal(112, t.Get<int>(row, "PTS"));
+        Assert.Equal("0022500001", t.Get<string>(row, "GAME_ID"));
+    }
+
+    [Fact]
+    public async Task Parses_single_resultSet_object_form()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK,
+            """{"resultSet":{"name":"CommonAllPlayers","headers":["FROM_YEAR","X"],"rowSet":[["1996",null]]}}""");
+
+        var tables = await rig.Client.GetAsync("commonallplayers", NoParams, CancellationToken.None);
+
+        var t = Assert.Single(tables);
+        Assert.Equal("CommonAllPlayers", t.Name);
+        var row = t.Rows[0];
+        Assert.Equal(1996, t.Get<int>(row, "FROM_YEAR"));
+        Assert.Null(t.Get<int?>(row, "X"));
+        Assert.Throws<NbaApiException>(() => t.Get<int>(row, "X"));
+    }
+
+    [Fact]
+    public async Task Get_converts_numbers_between_types()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK,
+            """{"resultSets":[{"name":"T","headers":["A","B","C"],"rowSet":[[112.0,3.5,1]]}]}""");
+        var t = (await rig.Client.GetAsync("t", NoParams, CancellationToken.None))[0];
+        var row = t.Rows[0];
+
+        Assert.Equal(112, t.Get<int>(row, "A"));
+        Assert.Equal(112L, t.Get<long>(row, "A"));
+        Assert.Equal(3.5, t.Get<double>(row, "B"));
+        Assert.Equal("3.5", t.Get<string>(row, "B"));
+        Assert.True(t.Get<bool>(row, "C"));
+        Assert.Throws<NbaApiException>(() => t.Get<int>(row, "B"));
+    }
+
+    [Fact]
+    public async Task Retries_429_with_backoff_then_succeeds()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue((HttpStatusCode)429, "").Enqueue((HttpStatusCode)429, "").Enqueue(HttpStatusCode.OK, OneTable);
+
+        var tables = await rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None);
+
+        Assert.Equal(112, tables[0].Get<int>(tables[0].Rows[0], "PTS"));
+        Assert.Equal(3, rig.Handler.Requests.Count);
+        Assert.Contains(TimeSpan.FromSeconds(2), rig.Delays);
+        Assert.Contains(TimeSpan.FromSeconds(4), rig.Delays);
+    }
+
+    [Fact]
+    public async Task Throws_after_three_retries()
+    {
+        var rig = new Rig();
+        for (var i = 0; i < 4; i++) rig.Handler.Enqueue(HttpStatusCode.ServiceUnavailable, "");
+
+        var ex = await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None));
+
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(4, rig.Handler.Requests.Count);
+        Assert.Contains(TimeSpan.FromSeconds(8), rig.Delays);
+    }
+
+    [Fact]
+    public async Task Forbidden_is_not_retried()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.Forbidden, "denied");
+
+        var ex = await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None));
+
+        Assert.Equal(403, ex.StatusCode);
+        Assert.Single(rig.Handler.Requests);
+    }
+
+    [Fact]
+    public async Task Html_response_throws_NbaApiException()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, "<html>", "text/html");
+
+        await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Missing_column_names_the_column()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable);
+        var t = (await rig.Client.GetAsync("leaguegamelog", NoParams, CancellationToken.None))[0];
+
+        var ex = Assert.Throws<NbaApiException>(() => t.Get<int>(t.Rows[0], "REB"));
+        Assert.Contains("REB", ex.Message);
+    }
+
+    [Fact]
+    public async Task Paces_requests()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable).Enqueue(HttpStatusCode.OK, OneTable);
+
+        await rig.Client.GetAsync("a", NoParams, CancellationToken.None);
+        await rig.Client.GetAsync("b", NoParams, CancellationToken.None);
+
+        Assert.Equal(2, rig.Handler.Requests.Count);
+        Assert.Contains(rig.Delays, d => d >= TimeSpan.FromMilliseconds(700));
+    }
+}
