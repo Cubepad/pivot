@@ -218,13 +218,18 @@ public class NbaStatsClientTests
     {
         var rig = new Rig();
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        rig.Handler.EnqueueException(new OperationCanceledException(cts.Token));
+        // The gate is acquired; the caller cancels while the request is in flight.
+        rig.Handler.EnqueueFactory(() =>
+        {
+            cts.Cancel();
+            throw new OperationCanceledException(cts.Token);
+        });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            rig.Client.GetAsync("leaguegamelog", NoParams, cts.Token));
+        var ex = await Record.ExceptionAsync(() => rig.Client.GetAsync("leaguegamelog", NoParams, cts.Token));
 
-        Assert.True(rig.Handler.Requests.Count <= 1);
+        Assert.IsAssignableFrom<OperationCanceledException>(ex);
+        Assert.IsNotType<NbaApiException>(ex);
+        Assert.Single(rig.Handler.Requests);
         Assert.Empty(rig.Delays);
     }
 

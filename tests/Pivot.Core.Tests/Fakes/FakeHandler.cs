@@ -20,6 +20,12 @@ public sealed class FakeHandler : HttpMessageHandler
         return this;
     }
 
+    public FakeHandler EnqueueFactory(Func<HttpResponseMessage> factory)
+    {
+        _queue.Enqueue(factory);
+        return this;
+    }
+
     public FakeHandler EnqueueException(Exception ex)
     {
         _queue.Enqueue(() => throw ex);
