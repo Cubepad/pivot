@@ -295,18 +295,18 @@ public sealed partial class ComparePage : Page
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-        try
-        {
-            if (ViewModel.Save(name.Text) == 0) return;
-            SavedBar.Severity = InfoBarSeverity.Success;
-            SavedBar.Title = "Saved";
-            SavedBar.Message = "Find it under Saved.";
-        }
-        catch (Exception ex)
+        if (ViewModel.Players.Count == 0) return;
+        if (ViewModel.Save(name.Text) == 0) // never throws: a database failure is in Message
         {
             SavedBar.Severity = InfoBarSeverity.Error;
             SavedBar.Title = "Couldn't save";
-            SavedBar.Message = ex.Message;
+            SavedBar.Message = ViewModel.Message ?? "";
+        }
+        else
+        {
+            SavedBar.Severity = InfoBarSeverity.Success;
+            SavedBar.Title = "Saved";
+            SavedBar.Message = "Find it under Saved.";
         }
         SavedBar.IsOpen = true;
     }

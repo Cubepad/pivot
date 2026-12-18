@@ -258,6 +258,138 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.Empty(db.GetSavedComparisons());
     }
 
+    private CompareViewModel CountingVm(Func<PivotDb> openDb, Pivot.Core.Nba.INbaStatsClient? client = null) =>
+        new(openDb, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1));
+
+    [Fact]
+    public async Task Toggles_compute_from_memory_without_reading_the_database()
+    {
+        var opens = 0;
+        var vm = CountingVm(() => { Interlocked.Increment(ref opens); return Open(); });
+        vm.AddPlayer(A);
+        vm.AddPlayer(B);
+        var before = vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values.ToList();
+        opens = 0;
+
+        vm.View = StatView.Totals;
+        vm.View = StatView.Per36;
+        vm.View = StatView.PerGame;
+        vm.ChartStat = "REB";
+        vm.Season = "2023-24";
+        vm.Season = "2024-25";
+        vm.CareerSeasonType = "Playoffs";
+        vm.CareerSeasonType = "Regular Season";
+        Assert.Equal(0, opens);
+        Assert.Equal(before, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values.ToList());
+
+        vm.Mode = "HeadToHead";
+        vm.Mode = "Career";
+        await vm.LoadBiosAsync();
+        vm.Mode = "Season";
+        Assert.Equal(3, opens); // only the remembered-mode setting is written, once per switch
+        Assert.Equal(before, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values.ToList());
+    }
+
+    [Fact]
+    public void Refresh_rereads_games_that_synced_since()
+    {
+        var vm = Vm();
+        vm.AddPlayer(A);
+        using (var db = Open())
+        {
+            db.UpsertGames(new[] { new Game("G3", "2024-25", "Regular Season", new DateOnly(2025, 2, 1), T1, T2, 120, 100) });
+            db.UpsertTeamGameLines(new[] { Team("G3", T1, true), Team("G3", T2, false) });
+            db.UpsertPlayerGameLines(new[] { Pl("G3", A, T1, 40) });
+        }
+        vm.View = StatView.Totals;
+        Assert.Equal(62, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values[0]);
+        vm.Refresh();
+        Assert.Equal(102, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values[0]);
+    }
+
+    [Fact]
+    public void Database_failures_set_a_message_and_never_throw()
+    {
+        var broken = false;
+        PivotDb OpenOrFail() => broken ? throw new Microsoft.Data.Sqlite.SqliteException("disk I/O error", 10) : Open();
+
+        var vm = CountingVm(OpenOrFail);
+        vm.AddPlayer(A);
+        broken = true;
+
+        vm.Refresh();
+        Assert.Equal("Couldn't read the database: disk I/O error", vm.Message);
+        Assert.False(vm.IsEmpty);
+        Assert.Null(vm.SeasonData);
+        Assert.Null(vm.H2HData);
+        Assert.Null(vm.CareerData);
+
+        Assert.False(vm.AddPlayer(B));
+        Assert.Equal("Couldn't read the database: disk I/O error", vm.Message);
+        Assert.Equal(0, vm.Save("x"));
+        Assert.Equal("Couldn't save: disk I/O error", vm.Message);
+        vm.Mode = "HeadToHead";
+        Assert.Null(vm.H2HData);
+        vm.Load(new SavedComparison(1, "x", new[] { A, B }, "Career", DateTimeOffset.UtcNow));
+        Assert.Equal("Couldn't read the database: disk I/O error", vm.Message);
+
+        var fresh = CountingVm(OpenOrFail); // constructing with a broken database doesn't throw either
+        Assert.True(fresh.IsEmpty);
+
+        broken = false;
+        vm.Refresh();
+        Assert.Equal(new[] { A }, vm.Players.Select(p => p.PlayerId)); // the failed load kept the comparison
+        Assert.DoesNotContain("database", vm.Message ?? "");
+    }
+
+    [Fact]
+    public async Task Career_says_loading_ages_while_bios_are_in_flight()
+    {
+        var gate = new TaskCompletionSource();
+        var vm = Vm(new GatedClient(new FakeStatsClient { AlwaysThrow = new HttpRequestException("offline") }, gate.Task));
+        vm.AddPlayer(A);
+        vm.Mode = "Career";
+        Assert.Equal("Loading ages…", vm.Message);
+        var t = vm.LoadBiosAsync();
+        gate.SetResult();
+        await t;
+        Assert.Equal("Ages unavailable — showing season of career", vm.Message);
+    }
+
+    [Fact]
+    public async Task Failed_bios_are_retried_on_the_next_trigger_and_successes_are_not()
+    {
+        var failures = 1;
+        var client = new FakeStatsClient { ThrowWhen = _ => failures-- > 0 ? new HttpRequestException("offline") : null };
+        var vm = Vm(client);
+        vm.AddPlayer(A);
+        vm.Mode = "Career";
+        await vm.LoadBiosAsync(); // waits for the failed background fetch
+        Assert.Equal(CareerAxis.SeasonOfCareer, vm.CareerData!.Axis);
+        await vm.LoadBiosAsync(); // the next trigger retries it
+        Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
+        await vm.LoadBiosAsync();
+        Assert.Equal(2, client.Calls.Count(c => c.Endpoint == "commonplayerinfo"));
+    }
+
+    [Fact]
+    public void Default_name_skips_name_suffixes()
+    {
+        using (var db = Open())
+            db.UpsertPlayers(new[]
+            {
+                new Player(910001, "Jaren Jackson Jr.", 2018, 2025),
+                new Player(910002, "Gary Payton II", 2016, 2025),
+                new Player(910003, "Tim Hardaway Sr", 1989, 2002),
+                new Player(910004, "Nene", 2002, 2019),
+            });
+        var vm = Vm();
+        foreach (var id in new[] { 910001, 910002, 910003, 910004 }) vm.AddPlayer(id);
+        vm.Save(null);
+        using var check = Open();
+        Assert.Equal("Jackson vs Payton vs Hardaway vs Nene", check.GetSavedComparisons().Single().Name);
+    }
+
     [Fact]
     public void Seasons_lists_all_seasons_newest_first()
     {
