@@ -7,10 +7,15 @@ public static class Ages
     {
         if (birthDate is null || season.Length < 4 || !int.TryParse(season.AsSpan(0, 4), out var startYear))
             return null;
-        var ref1 = new DateOnly(startYear + 1, 2, 1);
-        var b = birthDate.Value;
-        var age = ref1.Year - b.Year;
-        if (ref1 < b.AddYears(age)) age--;
+        return AgeOn(birthDate, new DateOnly(startYear + 1, 2, 1));
+    }
+
+    /// <summary>Age in whole years on <paramref name="day"/>; null without a birth date.</summary>
+    public static int? AgeOn(DateOnly? birthDate, DateOnly day)
+    {
+        if (birthDate is not { } b) return null;
+        var age = day.Year - b.Year;
+        if (day < b.AddYears(age)) age--;
         return age;
     }
 }

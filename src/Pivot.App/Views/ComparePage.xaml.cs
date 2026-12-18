@@ -14,6 +14,7 @@ namespace Pivot.App.Views;
 public sealed partial class ComparePage : Page
 {
     private readonly Func<PivotDb> _openDb;
+    private readonly Navigator _navigator;
     private bool _rebuildQueued;
 
     public CompareViewModel ViewModel { get; }
@@ -23,6 +24,7 @@ public sealed partial class ComparePage : Page
         var services = ((App)Application.Current).Services;
         ViewModel = services.GetRequiredService<CompareViewModel>();
         _openDb = services.GetRequiredService<Func<PivotDb>>();
+        _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
 
         SyncSelectors(); // before first layout, so no selector bar falls back to its first item
@@ -64,6 +66,8 @@ public sealed partial class ComparePage : Page
     public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";
 
     public static string RemoveLabel(string name) => $"Remove {name}";
+
+    public static string OpenLabel(string name) => $"Open {name}";
 
     public bool Not(bool value) => !value;
 
@@ -147,13 +151,15 @@ public sealed partial class ComparePage : Page
 
     private void RebuildChips()
     {
-        ChipsRepeater.ItemsSource = ViewModel.Players
-            .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
-            .ToList();
+        ChipsRepeater.ItemsSource = ChipItems();
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
         AddBox.IsEnabled = !full;
         AddBox.PlaceholderText = full ? "Four players at most" : "Add player";
     }
+
+    private List<ChipItem> ChipItems() => ViewModel.Players
+        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
+        .ToList();
 
     private void Rebuild()
     {
@@ -168,9 +174,9 @@ public sealed partial class ComparePage : Page
             _ => [],
         };
         SectionsRepeater.ItemsSource = sections;
-        GamesRepeater.ItemsSource = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { } h2h
-            ? GameItems(h2h.Games)
-            : null;
+        var showGames = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+        GamesRepeater.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
+        LegendRepeater.ItemsSource = showGames ? ChipItems() : null;
     }
 
     private List<H2HGameItem> GameItems(IReadOnlyList<H2HGame> games)
@@ -218,6 +224,11 @@ public sealed partial class ComparePage : Page
     private void ChartBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (sender.SelectedItem?.Tag is string stat) ViewModel.ChartStat = stat;
+    }
+
+    private void PlayerLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id }) _navigator.Go("Player", id);
     }
 
     private void RemovePlayer_Click(object sender, RoutedEventArgs e)

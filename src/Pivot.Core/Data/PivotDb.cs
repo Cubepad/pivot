@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.Data.Sqlite;
 
 namespace Pivot.Core.Data;
@@ -16,6 +17,18 @@ public sealed class PivotDb : IDisposable
     {
         _conn = new SqliteConnection(connectionString);
         _conn.Open();
+        _conn.CreateFunction<string?, string?>("fold", Fold, isDeterministic: true);
+    }
+
+    /// <summary>Accent- and case-insensitive form for search: "Dončić" → "doncic".</summary>
+    internal static string? Fold(string? text)
+    {
+        if (text == null) return null;
+        var decomposed = text.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var c in decomposed)
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
+        return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
 
     public void Dispose() => _conn.Dispose();
@@ -220,8 +233,8 @@ public sealed class PivotDb : IDisposable
         if (t.Length == 0 || limit <= 0) return Array.Empty<Player>();
         var escaped = t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
         using var cmd = Cmd(
-            "SELECT player_id, name, from_year, to_year FROM players WHERE name LIKE $any ESCAPE '\\' " +
-            "ORDER BY CASE WHEN name LIKE $prefix ESCAPE '\\' THEN 0 ELSE 1 END, to_year DESC, name LIMIT $limit");
+            "SELECT player_id, name, from_year, to_year FROM players WHERE fold(name) LIKE fold($any) ESCAPE '\\' " +
+            "ORDER BY CASE WHEN fold(name) LIKE fold($prefix) ESCAPE '\\' THEN 0 ELSE 1 END, to_year DESC, name LIMIT $limit");
         cmd.Set("$any", "%" + escaped + "%");
         cmd.Set("$prefix", escaped + "%");
         cmd.Set("$limit", limit);

@@ -1,0 +1,219 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.Data;
+using Pivot.Core.Stats;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.App.Views;
+
+/// <summary>A career table row, formatted for display.</summary>
+public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
+    string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName);
+
+/// <summary>A game log row, formatted for display.</summary>
+public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
+    string PlusMinus, string AutomationName);
+
+public sealed partial class PlayerPage : Page
+{
+    private readonly CompareViewModel _compare;
+    private readonly Navigator _navigator;
+    private bool _syncingSeasons;
+
+    public PlayerViewModel ViewModel { get; }
+
+    public PlayerPage()
+    {
+        var services = ((App)Application.Current).Services;
+        // Transient and owned by this page, so the subscription below dies with it.
+        ViewModel = services.GetRequiredService<PlayerViewModel>();
+        _compare = services.GetRequiredService<CompareViewModel>();
+        _navigator = services.GetRequiredService<Navigator>();
+        InitializeComponent();
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        try
+        {
+            ViewModel.Load(e.Parameter is int id ? id : 0);
+        }
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't load the player";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+        }
+        RenderAll();
+    }
+
+    // ---- x:Bind helpers ----
+
+    public Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
+
+    public string CompareLabel(string name) => $"Compare {name}";
+
+    // ---- View model → UI ----
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(PlayerViewModel.Bio):
+            case nameof(PlayerViewModel.Age):
+            case nameof(PlayerViewModel.Team):
+                RenderHeader();
+                break;
+            case nameof(PlayerViewModel.GameLog):
+                RenderGameLog();
+                break;
+        }
+    }
+
+    private void RenderAll()
+    {
+        RenderHeader();
+        RenderSeason();
+        RenderCareer();
+        RenderSeasonPicker();
+        RenderGameLog();
+    }
+
+    private void RenderHeader()
+    {
+        var bio = ViewModel.Bio;
+        var parts = new List<string>();
+        if (!string.IsNullOrEmpty(ViewModel.Team)) parts.Add(ViewModel.Team);
+        if (!string.IsNullOrWhiteSpace(bio?.Position)) parts.Add(bio!.Position);
+        if (HeightText(bio?.Height) is { } height) parts.Add(height);
+        if (ViewModel.Age is { } age) parts.Add($"Age {age}");
+        if (Draft(bio) is { } draft) parts.Add(draft);
+        DetailsText.Text = string.Join(" · ", parts);
+        DetailsText.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>"6-9" → "6′9″"; anything else as given.</summary>
+    private static string? HeightText(string? height)
+    {
+        if (string.IsNullOrWhiteSpace(height)) return null;
+        var m = Regex.Match(height, @"^(\d+)-(\d+)$");
+        return m.Success ? $"{m.Groups[1].Value}′{m.Groups[2].Value}″" : height;
+    }
+
+    private static string? Draft(PlayerBio? bio)
+    {
+        if (bio?.DraftYear is not { } year) return null;
+        if (bio.DraftRound is { } round && bio.DraftNumber is { } pick) return $"{year} draft, round {round}, pick {pick}";
+        return $"{year} draft";
+    }
+
+    private void RenderSeason()
+    {
+        var season = ViewModel.CurrentSeasonId;
+        var totals = ViewModel.CurrentSeason;
+        SeasonTitle.Text = totals == null
+            ? $"{season} regular season"
+            : $"{season} regular season · {totals.Games} {(totals.Games == 1 ? "game" : "games")}";
+        NoSeasonText.Visibility = Visible(totals == null);
+        TilesGrid.Visibility = Collapsed(totals == null);
+        PtsTile.Text = StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame);
+        RebTile.Text = StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame);
+        AstTile.Text = StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame);
+        TsTile.Text = StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame);
+    }
+
+    private void RenderCareer()
+    {
+        var items = ViewModel.Career.Select(r =>
+        {
+            string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
+            var item = new CareerItem(r.Season, r.Teams, r.Games.ToString(CultureInfo.InvariantCulture),
+                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), "");
+            return item with
+            {
+                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
+                    $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}",
+            };
+        }).ToList();
+        CareerList.ItemsSource = items;
+        CareerList.Visibility = Collapsed(items.Count == 0);
+        NoCareerText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
+    }
+
+    private void RenderSeasonPicker()
+    {
+        _syncingSeasons = true;
+        try
+        {
+            LogSeasonBox.ItemsSource = ViewModel.LogSeasons;
+            LogSeasonBox.SelectedItem = ViewModel.LogSeasons.Contains(ViewModel.LogSeason) ? ViewModel.LogSeason : null;
+            LogSeasonBox.Visibility = Collapsed(ViewModel.LogSeasons.Count == 0);
+        }
+        finally { _syncingSeasons = false; }
+    }
+
+    private void RenderGameLog()
+    {
+        var items = ViewModel.GameLog.Select(g =>
+        {
+            var date = g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+            var min = StatFormat.Format("MIN", g.Min, StatView.Totals);
+            var pm = PlusMinus(g.PlusMinus);
+            var result = g.Result == "W" ? "win" : "loss";
+            return new GameLogItem(date, g.Matchup, g.Result, min,
+                g.Pts.ToString(CultureInfo.InvariantCulture), g.Reb.ToString(CultureInfo.InvariantCulture),
+                g.Ast.ToString(CultureInfo.InvariantCulture), pm,
+                $"{date}, {g.Matchup}, {result}: {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}");
+        }).ToList();
+        LogList.ItemsSource = items;
+        LogList.Visibility = Collapsed(items.Count == 0);
+        NoLogText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
+    }
+
+    private static string PlusMinus(int v) => v switch
+    {
+        > 0 => "+" + v.ToString(CultureInfo.InvariantCulture),
+        < 0 => "−" + (-v).ToString(CultureInfo.InvariantCulture),
+        _ => "0",
+    };
+
+    // ---- UI → view model ----
+
+    private void LogSeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSeasons || LogSeasonBox.SelectedItem is not string season) return;
+        try { ViewModel.LogSeason = season; }
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't show the game log";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+        }
+    }
+
+    private void Compare_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            // False when Compare is full or already has this player: going there is still what was asked for.
+            _compare.AddPlayer(ViewModel.PlayerId);
+        }
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't add the player to Compare";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+            return;
+        }
+        _navigator.Go("Compare");
+    }
+}

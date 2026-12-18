@@ -35,7 +35,7 @@ public partial class App : Application
             shell.SyncStatusText = "Sync unavailable";
         }
 
-        _window = new MainWindow(shell, Services.GetRequiredService<Navigator>());
+        _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>());
         _window.Activate();
 
         if (migrated)

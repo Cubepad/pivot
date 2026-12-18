@@ -44,8 +44,7 @@ public sealed class Navigator
             "Compare" => (typeof(ComparePage), parameter),
             "Saved" => (typeof(SavedPage), parameter),
             "Standings" => (typeof(StandingsPage), parameter),
-            // Task 9 replaces this with PlayerPage, which takes the int player id.
-            "Player" => (typeof(PlaceholderPage), (object?)"Player"),
+            "Player" => (typeof(PlayerPage), parameter), // the int player id
             _ => (typeof(PlaceholderPage), (object?)tag),
         };
 

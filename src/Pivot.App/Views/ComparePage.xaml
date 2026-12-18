@@ -110,7 +110,11 @@
                                     <PersonPicture DisplayName="{x:Bind Name}" Width="32" Height="32" />
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <HyperlinkButton Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
+                                                     ToolTipService.ToolTip="Open player page"
+                                                     AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}">
+                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    </HyperlinkButton>
                                     <TextBlock Text="{x:Bind Years}" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                Typography.NumeralAlignment="Tabular" />
@@ -234,6 +238,23 @@
                         Visibility="{x:Bind GamesVisible(ViewModel.Mode, ViewModel.H2HData), Mode=OneWay}">
                     <StackPanel>
                         <TextBlock Text="{x:Bind GamesTitle(ViewModel.H2HData), Mode=OneWay}" Style="{StaticResource SectionTitleStyle}" />
+                        <!-- Which dot is whom; each name opens the player page. -->
+                        <ItemsRepeater x:Name="LegendRepeater" Margin="0,0,0,8">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="16" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="views:ChipItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
+                                        <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
+                                                         Padding="0" VerticalAlignment="Center"
+                                                         ToolTipService.ToolTip="Open player page"
+                                                         AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
                         <ItemsRepeater x:Name="GamesRepeater">
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="views:H2HGameItem">

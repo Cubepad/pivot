@@ -19,6 +19,8 @@ public class PlayerQueryTests
             new Player(Other, "Olive Other", 2020, 2025),
             new Player(900003, "Jamal Old", 1990, 2001),
             new Player(900004, "100%_Real", 2000, 2010),
+            new Player(1629029, "Luka Dončić", 2018, 2025),
+            new Player(203999, "Nikola Jokić", 2015, 2025),
         });
         db.UpsertGames(new[]
         {
@@ -69,6 +71,26 @@ public class PlayerQueryTests
         Assert.Single(db.SearchPlayers("%", 10));
         Assert.Equal("100%_Real", Assert.Single(db.SearchPlayers("100%_", 10)).Name);
         Assert.Empty(db.SearchPlayers("j_m", 10));
+    }
+
+    [Fact]
+    public void Search_ignores_accents_and_case_on_both_sides()
+    {
+        using var db = Seed();
+        Assert.Equal("Luka Dončić", Assert.Single(db.SearchPlayers("doncic", 10)).Name);
+        Assert.Equal("Nikola Jokić", Assert.Single(db.SearchPlayers("jokic", 10)).Name);
+        Assert.Equal("Nikola Jokić", Assert.Single(db.SearchPlayers("JOKIĆ", 10)).Name);
+        Assert.Equal("Luka Dončić", Assert.Single(db.SearchPlayers("Dončić", 10)).Name);
+        Assert.Equal("Luka Dončić", Assert.Single(db.SearchPlayers("ČIĆ", 10)).Name);
+    }
+
+    [Fact]
+    public void Accent_insensitive_search_keeps_prefix_first()
+    {
+        using var db = Seed();
+        db.UpsertPlayers(new[] { new Player(900010, "Dejan Nikolić", 2000, 2026) });
+        // "Nikolić" matches later in the name and played more recently, but the prefix match comes first.
+        Assert.Equal(new[] { "Nikola Jokić", "Dejan Nikolić" }, db.SearchPlayers("nikol", 10).Select(p => p.Name));
     }
 
     [Fact]

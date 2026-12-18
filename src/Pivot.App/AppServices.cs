@@ -66,6 +66,12 @@ internal static class AppServices
 
         services.AddTransient(sp => new SavedViewModel(sp.GetRequiredService<Func<PivotDb>>()));
 
+        services.AddTransient(sp => new PlayerViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            sp.GetRequiredService<PlayerBioService>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
+
         return services.BuildServiceProvider();
     }
 }
