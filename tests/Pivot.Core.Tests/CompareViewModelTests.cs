@@ -177,18 +177,23 @@ public sealed class CompareViewModelTests : IDisposable
     {
         var gate = new TaskCompletionSource();
         var queue = new List<Action>(); // a deferring dispatcher: nothing runs until the test says so
-        var vm = Vm(new GatedClient(_client, gate.Task), queue.Add);
+        var twoQueued = new TaskCompletionSource();
+        var vm = Vm(new GatedClient(_client, gate.Task), a =>
+        {
+            lock (queue) { queue.Add(a); if (queue.Count >= 2) twoQueued.TrySetResult(); }
+        });
         vm.AddPlayer(A);
         vm.Mode = "Career"; // starts a background load that is blocked on the gate
         var t = vm.LoadBiosAsync();
         gate.SetResult();
         await t;
-        await Task.Delay(50); // let the background load's continuation run too
+        await twoQueued.Task.WaitAsync(TimeSpan.FromSeconds(5)); // the timeout only bounds a failure
         // One recalculation from the background load and one from the explicit call itself.
         Assert.Equal(2, queue.Count);
         Assert.Equal(CareerAxis.SeasonOfCareer, vm.CareerData!.Axis);
         foreach (var a in queue.ToList()) a();
         Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
+        Assert.DoesNotContain("Ages unavailable", vm.Message);
     }
 
     [Fact]
