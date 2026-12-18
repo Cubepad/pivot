@@ -23,6 +23,7 @@ public partial class CompareViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private readonly Dictionary<int, Task> _attemptedBios = new();
     private bool _suppress;
+    private string _validMode = "Season";
 
     public IReadOnlyList<string> Seasons { get; }
 
@@ -71,10 +72,10 @@ public partial class CompareViewModel : ObservableObject
         string? saved = null;
         try { using var db = openDb(); saved = db.GetSetting(ModeSetting); }
         catch (Exception) { /* a missing setting is not worth failing for */ }
-        if (saved is "Season" or "HeadToHead" or "Career")
+        if (IsMode(saved))
         {
             _suppress = true;
-            Mode = saved;
+            Mode = saved!;
             _suppress = false;
         }
 
@@ -82,8 +83,20 @@ public partial class CompareViewModel : ObservableObject
         Recalculate();
     }
 
+    private static bool IsMode(string? m) => m is "Season" or "HeadToHead" or "Career";
+
     partial void OnModeChanged(string value)
     {
+        if (!IsMode(value))
+        {
+            // Ignore an unknown mode: put the previous one back without persisting or recalculating.
+            var wasSuppressed = _suppress;
+            _suppress = true;
+            Mode = _validMode;
+            _suppress = wasSuppressed;
+            return;
+        }
+        _validMode = value;
         if (_suppress) return;
         try { using var db = _openDb(); db.SetSetting(ModeSetting, value); }
         catch (Exception) { /* remembering the mode is best effort */ }
@@ -180,12 +193,11 @@ public partial class CompareViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Fetches the bio of every player not yet tried, waits for them, and recalculates through the dispatcher.
+    /// Fetches the bio of every player not yet tried, waits for all in-flight fetches, and always recalculates through the dispatcher.
     /// Never throws: a failed bio just leaves that player without a birth date.
     /// </summary>
     public async Task LoadBiosAsync()
     {
-        var started = false;
         var waits = new List<Task>();
         foreach (var chip in Players.ToList())
         {
@@ -193,12 +205,11 @@ public partial class CompareViewModel : ObservableObject
             {
                 task = FetchBioAsync(chip.PlayerId);
                 _attemptedBios[chip.PlayerId] = task;
-                started = true;
             }
             waits.Add(task);
         }
         await Task.WhenAll(waits);
-        if (started) _dispatch(Recalculate);
+        _dispatch(Recalculate); // always: awaiting this guarantees the VM reflects the bios
     }
 
     private async Task FetchBioAsync(int playerId)
@@ -242,7 +253,7 @@ public partial class CompareViewModel : ObservableObject
                     if (p != null) Players.Add(Chip(p));
                 }
             }
-            if (saved.Mode is "Season" or "HeadToHead" or "Career") Mode = saved.Mode;
+            if (IsMode(saved.Mode)) Mode = saved.Mode;
         }
         finally { _suppress = false; }
 

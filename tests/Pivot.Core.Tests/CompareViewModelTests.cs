@@ -58,7 +58,7 @@ public sealed class CompareViewModelTests : IDisposable
     private static PlayerGameLine Pl(string g, int p, int t, int pts) =>
         new(g, p, t, 30, pts, 5, 1, 4, 5, 1, 1, 2, 2, 8, 16, 2, 6, 2, 3, 0);
 
-    private CompareViewModel Vm(FakeStatsClient? client = null) =>
+    private CompareViewModel Vm(Pivot.Core.Nba.INbaStatsClient? client = null) =>
         new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1));
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.NotNull(vm.H2HData);
         Assert.Null(vm.SeasonData);
         Assert.Null(vm.CareerData);
-        Assert.Single(vm.H2HData!.Games.Take(1));
+        Assert.Equal(new[] { "G1", "G2" }, vm.H2HData!.Games.Select(g => g.GameId));
         Assert.Null(vm.Message);
     }
 
@@ -161,6 +161,51 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
         Assert.Contains("Career stats from 1996-97 on", vm.Message);
         Assert.DoesNotContain("Ages unavailable", vm.Message);
+    }
+
+    private sealed class GatedClient(FakeStatsClient inner, Task gate) : Pivot.Core.Nba.INbaStatsClient
+    {
+        public async Task<IReadOnlyList<Pivot.Core.Nba.StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        {
+            await gate;
+            return await inner.GetAsync(endpoint, parameters, ct);
+        }
+    }
+
+    [Fact]
+    public async Task Awaiting_load_bios_while_one_is_in_flight_still_recalculates()
+    {
+        var gate = new TaskCompletionSource();
+        var vm = Vm(new GatedClient(_client, gate.Task));
+        vm.AddPlayer(A);
+        vm.Mode = "Career"; // starts a background load that is blocked on the gate
+        Assert.Equal(CareerAxis.SeasonOfCareer, vm.CareerData!.Axis);
+        var awaited = vm.LoadBiosAsync();
+        await Task.Delay(50);
+        Assert.False(awaited.IsCompleted);
+        gate.SetResult();
+        await awaited;
+        Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
+        Assert.DoesNotContain("Ages unavailable", vm.Message);
+    }
+
+    [Fact]
+    public void Unknown_mode_is_ignored_and_not_persisted()
+    {
+        var vm = Vm();
+        vm.Mode = "HeadToHead";
+        vm.Mode = "Bogus";
+        Assert.Equal("HeadToHead", vm.Mode);
+        using var db = Open();
+        Assert.Equal("HeadToHead", db.GetSetting("compare.mode"));
+        Assert.Equal("HeadToHead", Vm().Mode);
+    }
+
+    [Fact]
+    public void Invalid_stored_mode_falls_back_to_season()
+    {
+        using (var db = Open()) db.SetSetting("compare.mode", "Nonsense");
+        Assert.Equal("Season", Vm().Mode);
     }
 
     [Fact]
