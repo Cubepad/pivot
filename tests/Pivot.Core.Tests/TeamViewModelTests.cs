@@ -22,11 +22,11 @@ public sealed class TeamViewModelTests : IDisposable
         db.Migrate();
         db.UpsertTeamSeasons(new[]
         {
-            new TeamSeason(Sea, "2005-06", "Seattle", "SuperSonics", "SEA"),
-            new TeamSeason(Sea, "2007-08", "Seattle", "SuperSonics", "SEA"),
-            new TeamSeason(Sea, "2008-09", "Oklahoma City", "Thunder", "OKC"),
-            new TeamSeason(Lal, "2005-06", "Los Angeles", "Lakers", "LAL"),
-            new TeamSeason(Lal, "2008-09", "Los Angeles", "Lakers", "LAL"),
+            new TeamSeason(Sea, "2005-06", "", "Seattle SuperSonics", "SEA"),
+            new TeamSeason(Sea, "2007-08", "", "Seattle SuperSonics", "SEA"),
+            new TeamSeason(Sea, "2008-09", "", "Oklahoma City Thunder", "OKC"),
+            new TeamSeason(Lal, "2005-06", "", "Los Angeles Lakers", "LAL"),
+            new TeamSeason(Lal, "2008-09", "", "Los Angeles Lakers", "LAL"),
         });
         db.UpsertPlayers(new[] { new Player(1, "Ray Allen", 1996, 2014), new Player(2, "Rashard Lewis", 1998, 2015) });
         db.UpsertGames(new[]
@@ -138,9 +138,9 @@ public sealed class TeamViewModelTests : IDisposable
         var vm = await Loaded(new TeamRef(Sea, "2005-06"));
         Assert.Equal("Seattle SuperSonics", vm.Title);
         Assert.Equal(2, vm.History.Count);
-        Assert.Equal(("Seattle", "SuperSonics", "2005-06", "2007-08"),
+        Assert.Equal(("", "Seattle SuperSonics", "2005-06", "2007-08"),
             (vm.History[0].City, vm.History[0].Name, vm.History[0].FirstSeason, vm.History[0].LastSeason));
-        Assert.Equal("Oklahoma City", vm.History[1].City);
+        Assert.Equal("Oklahoma City Thunder", TeamNames.Display(vm.History[1].City, vm.History[1].Name));
 
         var later = await Loaded(new TeamRef(Sea, null));
         Assert.Equal("2008-09", later.Season);
@@ -245,7 +245,11 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal("Couldn't load this team", vm.Message);
         Assert.Equal("2005-06", vm.Season); // the season picker stays usable
         Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
-        Assert.Equal("", vm.Title);
+        Assert.Equal("Seattle SuperSonics", vm.Title); // the header stays too
+        Assert.Equal("SEA", vm.Abbr);
+        Assert.Equal(Sea, vm.TeamId);
+        Assert.Equal("", vm.RecordText);
+        Assert.Empty(vm.History);
         Assert.Empty(vm.Stats);
         Assert.Empty(vm.Schedule);
         Assert.Empty(vm.Splits);

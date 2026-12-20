@@ -88,14 +88,18 @@ public partial class TeamViewModel : ObservableObject
 
     private void Apply(TeamRef team, TeamData? d)
     {
-        TeamId = team.TeamId;
         Loading = false;
         if (d == null)
         {
             NotFound = false;
-            // Season and SeasonOptions stay so the season picker remains usable.
-            Title = "";
-            Abbr = "";
+            // Season, SeasonOptions and the header (title, abbreviation, accent team) stay so the page keeps its
+            // identity and the season picker remains usable. A different team's header would be wrong, so clear it.
+            if (TeamId != team.TeamId)
+            {
+                TeamId = team.TeamId;
+                Title = "";
+                Abbr = "";
+            }
             RecordText = "";
             History = [];
             Record = null;
@@ -108,6 +112,7 @@ public partial class TeamViewModel : ObservableObject
             Message = FailedMessage;
             return;
         }
+        TeamId = team.TeamId;
         NotFound = d.NotFound;
         Message = d.Message;
         Season = d.Season;

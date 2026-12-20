@@ -19,8 +19,8 @@ public sealed class TeamCompareViewModelTests : IDisposable
         db.Migrate();
         db.UpsertTeamSeasons(new[]
         {
-            new TeamSeason(Bos, "2024-25", "Boston", "Celtics", "BOS"),
-            new TeamSeason(Lal, "2024-25", "Los Angeles", "Lakers", "LAL"),
+            new TeamSeason(Bos, "2024-25", "", "Boston Celtics", "BOS"),
+            new TeamSeason(Lal, "2024-25", "", "Los Angeles Lakers", "LAL"),
         });
         db.UpsertGames(new[]
         {
@@ -131,7 +131,7 @@ public sealed class TeamCompareViewModelTests : IDisposable
         {
             db.UpsertTeamSeasons(new[]
             {
-                new TeamSeason(Bos, "2010-11", "Boston", "Celtics", "BOS"), new TeamSeason(Lal, "2010-11", "Los Angeles", "Lakers", "LAL"),
+                new TeamSeason(Bos, "2010-11", "", "Boston Celtics", "BOS"), new TeamSeason(Lal, "2010-11", "", "Los Angeles Lakers", "LAL"),
             });
             // Bos scores 100, 101, 104 (avg 101.67); Lal scores 101, 102, 102 (avg 101.67): both show 101.7.
             db.UpsertGames(new[]

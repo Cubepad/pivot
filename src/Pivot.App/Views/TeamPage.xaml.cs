@@ -48,7 +48,7 @@ public sealed record RosterItem(int PlayerId, string Name, string Games, string 
 /// <summary>An entry of the "Compare with…" picker.</summary>
 public sealed record CompareTeamItem(TeamSeason Team)
 {
-    public override string ToString() => $"{Team.City} {Team.Name}";
+    public override string ToString() => TeamNames.Display(Team);
 }
 
 public sealed partial class TeamPage : Page
@@ -267,9 +267,9 @@ public sealed partial class TeamPage : Page
 
         StatsList.ItemsSource = ViewModel.Stats.Select(s => new TeamStatItem(s.Label, s.Value, s.Rank)).ToList();
 
-        var history = ViewModel.History;
+        var history = TeamNames.MergeSpans(ViewModel.History);
         HistoryText.Text = history.Count > 1
-            ? "Franchise: " + string.Join(" · ", history.Select(h => $"{h.City} {h.Name} {h.FirstSeason} – {h.LastSeason}"))
+            ? "Franchise: " + string.Join(" · ", history.Select(h => $"{TeamNames.Display(h.City, h.Name)} {h.FirstSeason} – {h.LastSeason}"))
             : "";
         HistoryText.Visibility = Visible(history.Count > 1);
     }
@@ -323,7 +323,7 @@ public sealed partial class TeamPage : Page
             $"{r.Name}: {r.Games} games, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
             $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}")).ToList();
         RosterList.ItemsSource = items;
-        RosterList.Visibility = Visible(items.Count > 0);
+        RosterScroll.Visibility = Visible(items.Count > 0);
         NoRosterText.Visibility = Visible(items.Count == 0);
     }
 
@@ -382,6 +382,10 @@ public sealed partial class TeamPage : Page
     {
         if (e.ClickedItem is ScheduleRowItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
     }
+
+    /// <summary>The horizontal scroller measures its content with infinite width, which would make each row size its
+    /// "*" name column on its own; a viewport-wide list keeps the columns aligned (MinWidth keeps them whole).</summary>
+    private void RosterScroll_SizeChanged(object sender, SizeChangedEventArgs e) => RosterList.Width = e.NewSize.Width;
 
     private void PlayerLink_Click(object sender, RoutedEventArgs e)
     {

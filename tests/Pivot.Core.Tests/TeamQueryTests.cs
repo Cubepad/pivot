@@ -86,15 +86,19 @@ public class TeamQueryTests
     }
 
     [Fact]
-    public void Team_minutes_sum_players_or_default_240()
+    public void Team_minutes_sum_players_with_a_240_floor()
     {
         using var db = Seed();
+        // G3: Sea 40 + 60 = 100 (incomplete lines) → floored to 240. G1: Lal 10 + 255 = 265 (overtime) → kept.
+        db.UpsertPlayerGameLines(new[] { Pl("G3", 3, Sea, 60), Pl("G1", 6, Lal, 255) });
         var rows = db.GetTeamGames(Sea, "2007-08");
-        Assert.Equal(115, rows.Single(r => r.GameId == "G1").TeamMinutes); // 30+35+30+20
-        Assert.Equal(40, rows.Single(r => r.GameId == "G3").TeamMinutes);  // only Sea's player counted
-        Assert.Equal(240, rows.Single(r => r.GameId == "G5").TeamMinutes);
+        Assert.Equal(240, rows.Single(r => r.GameId == "G1").TeamMinutes); // 30+35+30+20 = 115
+        Assert.Equal(240, rows.Single(r => r.GameId == "G3").TeamMinutes); // only Sea's players counted: 100
+        Assert.Equal(240, rows.Single(r => r.GameId == "G5").TeamMinutes); // no lines
         var lal = db.GetSeasonTeamGames("2007-08", Reg).Single(r => r.GameId == "G1" && !r.IsHome);
-        Assert.Equal(10, lal.TeamMinutes);
+        Assert.Equal(265, lal.TeamMinutes);
+        var lalG3 = db.GetSeasonTeamGames("2007-08", Reg).Single(r => r.GameId == "G3" && r.IsHome);
+        Assert.Equal(240, lalG3.TeamMinutes); // 25
     }
 
     [Fact]

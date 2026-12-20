@@ -22,6 +22,10 @@ public sealed partial class TeamsPage : Page
     private readonly Navigator _navigator;
     private bool _renderQueued;
 
+    // What the groups grid was last built from; Loading/Message changes alone don't rebuild it (keeps focus and scroll).
+    private IReadOnlyList<TeamGroup>? _renderedGroups;
+    private string? _renderedSeason;
+
     public TeamsViewModel ViewModel { get; }
 
     public TeamsPage()
@@ -90,11 +94,13 @@ public sealed partial class TeamsPage : Page
         MessageText.Visibility = Visible(!loading && !string.IsNullOrEmpty(message));
         LoadingPanel.Visibility = Visible(loading && ViewModel.Groups.Count == 0); // a refresh keeps the list in view
         ContentScroll.Visibility = Visible(ViewModel.Groups.Count > 0 && string.IsNullOrEmpty(message));
-        RenderGroups();
+        if (!ReferenceEquals(_renderedGroups, ViewModel.Groups) || _renderedSeason != ViewModel.Season) RenderGroups();
     }
 
     private void RenderGroups()
     {
+        _renderedGroups = ViewModel.Groups;
+        _renderedSeason = ViewModel.Season;
         GroupsGrid.Children.Clear();
         GroupsGrid.ColumnDefinitions.Clear();
         var groups = ViewModel.Groups;

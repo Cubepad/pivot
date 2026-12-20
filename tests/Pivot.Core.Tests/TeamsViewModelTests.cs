@@ -27,10 +27,10 @@ public sealed class TeamsViewModelTests : IDisposable
         db.Migrate();
         db.UpsertTeamSeasons(new[]
         {
-            new TeamSeason(Bos, "2024-25", "Boston", "Celtics", "BOS"),
-            new TeamSeason(Nyk, "2024-25", "New York", "Knicks", "NYK"),
-            new TeamSeason(Lal, "2024-25", "Los Angeles", "Lakers", "LAL"),
-            new TeamSeason(Mia, "2024-25", "Miami", "Heat", "MIA"),
+            new TeamSeason(Bos, "2024-25", "", "Boston Celtics", "BOS"),
+            new TeamSeason(Nyk, "2024-25", "", "New York Knicks", "NYK"),
+            new TeamSeason(Lal, "2024-25", "", "Los Angeles Lakers", "LAL"),
+            new TeamSeason(Mia, "2024-25", "", "Miami Heat", "MIA"),
         });
         db.UpsertGames(new[]
         {
@@ -109,7 +109,7 @@ public sealed class TeamsViewModelTests : IDisposable
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate();
         Assert.Null(db.LatestSeasonWithGames());
-        db.UpsertTeamSeasons(new[] { new TeamSeason(Bos, "1999-00", "Boston", "Celtics", "BOS"), new TeamSeason(Lal, "1999-00", "Los Angeles", "Lakers", "LAL") });
+        db.UpsertTeamSeasons(new[] { new TeamSeason(Bos, "1999-00", "", "Boston Celtics", "BOS"), new TeamSeason(Lal, "1999-00", "", "Los Angeles Lakers", "LAL") });
         db.UpsertGames(new[]
         {
             new Game("A", "1999-00", Reg, new DateOnly(2000, 1, 1), Bos, Lal, 1, 2),

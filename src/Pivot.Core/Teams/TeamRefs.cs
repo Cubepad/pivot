@@ -55,7 +55,7 @@ internal static class TeamStatText
         return n + suffix;
     }
 
-    public static string Title(TeamSeason? t, int teamId) => t == null ? $"Team {teamId}" : $"{t.City} {t.Name}";
+    public static string Title(TeamSeason? t, int teamId) => t == null ? $"Team {teamId}" : TeamNames.Display(t);
 
     /// <summary>"East" or "West" from the standings' conference text, else null.</summary>
     public static string? Conference(string text) =>

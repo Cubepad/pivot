@@ -336,7 +336,13 @@
                                 <TextBlock Text="Roster · regular season, per game" Style="{StaticResource SectionTitleStyle}" />
                                 <TextBlock x:Name="NoRosterText" Text="No player stats for this season"
                                            Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
-                                <ListView x:Name="RosterList" SelectionMode="None" IsItemClickEnabled="False"
+                                <!-- Narrow windows scroll the table sideways (as the Game page's box score does) instead of
+                                     clipping it. The list is sized to the viewport in code, never below the columns' total. -->
+                                <ScrollViewer x:Name="RosterScroll" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                                              SizeChanged="RosterScroll_SizeChanged">
+                                <ListView x:Name="RosterList" SelectionMode="None" IsItemClickEnabled="False" MinWidth="740"
+                                          HorizontalAlignment="Left" Padding="0,0,0,12"
                                           ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Roster">
                                     <ListView.Header>
                                         <Grid Padding="12,0,12,4" ColumnSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
@@ -397,6 +403,7 @@
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
                                 </ListView>
+                                </ScrollViewer>
                             </StackPanel>
                         </Border>
                     </Grid>

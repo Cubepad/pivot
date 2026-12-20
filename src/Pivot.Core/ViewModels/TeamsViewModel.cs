@@ -82,7 +82,7 @@ public partial class TeamsViewModel : ObservableObject
         TeamListItem Item(TeamSeason t)
         {
             var r = records.GetValueOrDefault(t.TeamId);
-            return new TeamListItem(t.TeamId, $"{t.City} {t.Name}", t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}");
+            return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}");
         }
 
         string? ConferenceOf(TeamSeason t) =>
@@ -92,10 +92,10 @@ public partial class TeamsViewModel : ObservableObject
         foreach (var conf in new[] { "East", "West" })
         {
             var members = teams.Where(t => ConferenceOf(t) == conf).OrderBy(t => standings[t.TeamId].ConfRank)
-                .ThenBy(t => t.City, StringComparer.Ordinal).Select(Item).ToList();
+                .ThenBy(TeamNames.Display, StringComparer.Ordinal).Select(Item).ToList();
             if (members.Count > 0) groups.Add(new TeamGroup(conf, members));
         }
-        var rest = teams.Where(t => ConferenceOf(t) == null).OrderBy(t => $"{t.City} {t.Name}", StringComparer.Ordinal).Select(Item).ToList();
+        var rest = teams.Where(t => ConferenceOf(t) == null).OrderBy(TeamNames.Display, StringComparer.Ordinal).Select(Item).ToList();
         if (rest.Count > 0) groups.Add(new TeamGroup("Teams", rest));
         return (season, groups);
     }
