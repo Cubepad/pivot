@@ -1,0 +1,216 @@
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Teams;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class TeamViewModelTests : IDisposable
+{
+    private const int Sea = 1610612760, Lal = 1610612747;
+    private const string Reg = "Regular Season";
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-tvm-{Guid.NewGuid():N}.db");
+    private readonly string _cs;
+    private readonly List<Action> _pending = [];
+    private readonly List<int> _openThreads = [];
+
+    public TeamViewModelTests()
+    {
+        _cs = $"Data Source={_path};Pooling=False";
+        using var db = new PivotDb(_cs);
+        db.Migrate();
+        db.UpsertTeamSeasons(new[]
+        {
+            new TeamSeason(Sea, "2005-06", "Seattle", "SuperSonics", "SEA"),
+            new TeamSeason(Sea, "2007-08", "Seattle", "SuperSonics", "SEA"),
+            new TeamSeason(Sea, "2008-09", "Oklahoma City", "Thunder", "OKC"),
+            new TeamSeason(Lal, "2005-06", "Los Angeles", "Lakers", "LAL"),
+            new TeamSeason(Lal, "2008-09", "Los Angeles", "Lakers", "LAL"),
+        });
+        db.UpsertPlayers(new[] { new Player(1, "Ray Allen", 1996, 2014), new Player(2, "Rashard Lewis", 1998, 2015) });
+        db.UpsertGames(new[]
+        {
+            new Game("G1", "2005-06", Reg, new DateOnly(2006, 1, 5), Sea, Lal, 100, 98),
+            new Game("G2", "2005-06", Reg, new DateOnly(2006, 1, 7), Lal, Sea, 90, 95),
+            new Game("G3", "2005-06", Reg, new DateOnly(2006, 1, 9), Lal, Sea, null, null),
+            new Game("G4", "2005-06", "Playoffs", new DateOnly(2006, 4, 20), Sea, Lal, 95, 101),
+            new Game("H1", "2008-09", Reg, new DateOnly(2009, 1, 5), Lal, Sea, 110, 100),
+        });
+        db.UpsertTeamGameLines(new[]
+        {
+            Team("G1", Sea, true, 100), Team("G1", Lal, false, 98), Team("G2", Lal, true, 90), Team("G2", Sea, false, 95),
+        });
+        db.UpsertPlayerGameLines(new[]
+        {
+            Pl("G1", 1, Sea, 30), Pl("G2", 1, Sea, 34), Pl("G1", 2, Sea, 20),
+        });
+        db.ReplaceStandings("2005-06", new[]
+        {
+            new StandingRow("2005-06", Sea, "West", 3, 2, 0, 1, 0, "1-0", "1-0", "2-0", "W2"),
+            new StandingRow("2005-06", Lal, "West", 4, 0, 2, 0, 1, "0-1", "0-1", "0-2", "L2"),
+        });
+        // G1 has a cached flow; G2 doesn't.
+        var pts = new List<ScorePoint> { new(1, 0, "12:00", 0, 0), new(1, 100, "10:20", 2, 0), new(4, 2880, "0:00", 100, 98) };
+        db.SaveFlowJson("G1", GameFlowJson.Serialize(new GameFlow(pts, 4)), DateTimeOffset.UtcNow);
+    }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
+            if (File.Exists(f)) File.Delete(f);
+    }
+
+    private PivotDb Open()
+    {
+        lock (_openThreads) _openThreads.Add(Environment.CurrentManagedThreadId);
+        return new PivotDb(_cs);
+    }
+
+    private static TeamGameLine Team(string g, int t, bool home, int pts) =>
+        new(g, t, home, home, pts, 40, 10, 30, 20, 7, 5, 12, 18, 38, 80, 10, 25, 14, 20, 0);
+
+    private static PlayerGameLine Pl(string g, int p, int t, double min) =>
+        new(g, p, t, min, 20, 5, 1, 4, 5, 1, 1, 2, 2, 8, 16, 2, 6, 2, 3, 4);
+
+    private TeamViewModel Vm() => new(Open, a => _pending.Add(a));
+
+    private void Flush() { var items = _pending.ToArray(); _pending.Clear(); foreach (var a in items) a(); }
+
+    private async Task<TeamViewModel> Loaded(TeamRef team)
+    {
+        var vm = Vm();
+        vm.Load(team);
+        await vm.LastLoad!;
+        Flush();
+        return vm;
+    }
+
+    [Fact]
+    public async Task Loads_header_record_and_stats_off_the_ui_thread()
+    {
+        var vm = Vm();
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        Assert.True(vm.Loading);
+        await vm.LastLoad!;
+        Assert.Equal("", vm.Title); // nothing applied until the dispatch runs
+        Assert.True(vm.Loading);
+        Assert.DoesNotContain(Environment.CurrentManagedThreadId, _openThreads);
+        Flush();
+
+        Assert.False(vm.Loading);
+        Assert.Null(vm.Message);
+        Assert.Equal(Sea, vm.TeamId);
+        Assert.Equal("2005-06", vm.Season);
+        Assert.Equal("Seattle SuperSonics", vm.Title);
+        Assert.Equal("SEA", vm.Abbr);
+        Assert.Equal("2-0 · 3rd in West · W2", vm.RecordText);
+        Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
+        Assert.Equal(2, vm.Record!.Wins);
+        Assert.Equal(2, vm.Trend.Count);
+        Assert.Equal(13, vm.Stats.Count);
+        var pts = vm.Stats[0];
+        Assert.Equal(("pts", "Points", "97.5"), (pts.Key, pts.Label, pts.Value));
+        Assert.Equal("1st of 2", pts.Rank);
+        Assert.Equal("Opp points", vm.Stats[1].Label);
+        Assert.Equal("Net rating", vm.Stats[11].Label);
+        Assert.StartsWith("+", vm.Stats[11].Value);
+        Assert.Equal(2, vm.Splits.Count(s => s.Group == "Location"));
+        Assert.Equal(new[] { Lal }, vm.OtherTeams.Select(t => t.TeamId));
+        var allen = vm.Roster.Single(r => r.PlayerId == 1);
+        Assert.Equal(("Ray Allen", 2, "32.0", "20.0", "50.0%"), (allen.Name, allen.Games, allen.Min, allen.Pts, allen.FgPct));
+        Assert.Equal("+4.0", allen.PlusMinus);
+        Assert.Equal("33.3%", allen.Fg3Pct);
+    }
+
+    [Fact]
+    public async Task Seattle_season_uses_supersonics_name_and_history()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2005-06"));
+        Assert.Equal("Seattle SuperSonics", vm.Title);
+        Assert.Equal(2, vm.History.Count);
+        Assert.Equal(("Seattle", "SuperSonics", "2005-06", "2007-08"),
+            (vm.History[0].City, vm.History[0].Name, vm.History[0].FirstSeason, vm.History[0].LastSeason));
+        Assert.Equal("Oklahoma City", vm.History[1].City);
+
+        var later = await Loaded(new TeamRef(Sea, null));
+        Assert.Equal("2008-09", later.Season);
+        Assert.Equal("Oklahoma City Thunder", later.Title);
+        Assert.Equal("OKC", later.Abbr);
+        Assert.Equal("0-1 · L1", later.RecordText); // no standings: no rank part
+    }
+
+    [Fact]
+    public async Task Season_without_games_shows_message()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2015-16"));
+        Assert.Equal("No games for this team in 2015-16", vm.Message);
+        Assert.False(vm.NotFound);
+        Assert.False(vm.Loading);
+        Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
+        Assert.Equal("Oklahoma City Thunder", vm.Title);
+        Assert.Equal("0-0", vm.RecordText);
+        Assert.Empty(vm.Schedule);
+        Assert.Empty(vm.Stats);
+    }
+
+    [Fact]
+    public async Task Unknown_team_is_not_found()
+    {
+        var vm = await Loaded(new TeamRef(999, null));
+        Assert.True(vm.NotFound);
+        Assert.False(vm.Loading);
+        Assert.Null(vm.Message);
+    }
+
+    [Fact]
+    public async Task Schedule_marks_not_final_and_playoffs_and_uses_cached_sparklines()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2005-06"));
+        var byId = vm.Schedule.ToDictionary(s => s.GameId);
+        Assert.Equal(4, byId.Count);
+
+        var g1 = byId["G1"];
+        Assert.Equal(("W", "100-98", true, Lal), (g1.Result, g1.Score, g1.IsHome, g1.OppTeamId));
+        Assert.Equal((Sea, Lal), (g1.HomeTeamId, g1.AwayTeamId));
+        Assert.Equal(24, g1.Sparkline!.Count);
+
+        var g2 = byId["G2"];
+        Assert.Equal(("W", "95-90", false), (g2.Result, g2.Score, g2.IsHome));
+        Assert.Equal((Lal, Sea), (g2.HomeTeamId, g2.AwayTeamId));
+        Assert.Null(g2.Sparkline);
+
+        Assert.Equal(("Not final", ""), (byId["G3"].Result, byId["G3"].Score));
+        Assert.Equal("L", byId["G4"].Result);
+        Assert.Equal("Playoffs", byId["G4"].SeasonType);
+        Assert.Equal("2-0 · 3rd in West · W2", vm.RecordText); // not-final and playoff games are not counted
+    }
+
+    [Fact]
+    public async Task Newer_load_wins_over_stale_result()
+    {
+        var vm = Vm();
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        var first = vm.LastLoad!;
+        vm.SelectSeason("2008-09");
+        var second = vm.LastLoad!;
+        await Task.WhenAll(first, second);
+        // Apply the newer first, then the stale one: the stale result must be ignored.
+        Assert.Equal(2, _pending.Count);
+        _pending[1](); _pending[0]();
+        _pending.Clear();
+        Assert.Equal("2008-09", vm.Season);
+        Assert.False(vm.Loading);
+    }
+
+    [Fact]
+    public async Task Failing_load_sets_message_and_does_not_throw()
+    {
+        var vm = new TeamViewModel(() => throw new InvalidOperationException("boom"), a => _pending.Add(a));
+        vm.Load(new TeamRef(Sea, null));
+        await vm.LastLoad!;
+        Flush();
+        Assert.Equal("Couldn't load this team", vm.Message);
+        Assert.False(vm.Loading);
+    }
+}

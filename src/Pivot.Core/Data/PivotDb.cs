@@ -572,6 +572,13 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>The newest season that has any game, or null when none are synced.</summary>
+    public string? LatestSeasonWithGames()
+    {
+        using var cmd = Cmd("SELECT MAX(season) FROM games");
+        return cmd.ExecuteScalar() as string;
+    }
+
     public IReadOnlyList<TeamSeason> GetTeamsInSeason(string season)
     {
         using var cmd = Cmd(
