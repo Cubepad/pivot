@@ -481,10 +481,13 @@ public sealed class PivotDb : IDisposable
         return result;
     }
 
-    // One row per team per game. Minutes come from the (game_id, player_id) primary key, so only
+    // A game that has been played: the league schedule also stores games without a score yet.
+    private const string Played = "home_pts IS NOT NULL AND away_pts IS NOT NULL";
+
+    // One row per team per played game. Minutes come from the (game_id, player_id) primary key, so only
     // the selected games' player lines are touched.
     private const string TeamGameSelect =
-        "WITH sg AS (SELECT * FROM games g WHERE g.season = $season {0}), " +
+        "WITH sg AS (SELECT * FROM games g WHERE g.season = $season AND g." + Played + " {0}), " +
         "sides AS (" +
         "SELECT game_id, season, season_type, date, 1 AS is_home, home_team_id AS team_id, away_team_id AS opp_id, home_pts AS pts, away_pts AS opp_pts FROM sg " +
         "UNION ALL " +
@@ -584,7 +587,8 @@ public sealed class PivotDb : IDisposable
 
     public IReadOnlyList<string> GetTeamSeasons(int teamId)
     {
-        using var cmd = Cmd("SELECT DISTINCT season FROM games WHERE home_team_id = $team OR away_team_id = $team ORDER BY season DESC");
+        using var cmd = Cmd("SELECT DISTINCT season FROM games WHERE (home_team_id = $team OR away_team_id = $team) AND " + Played +
+            " ORDER BY season DESC");
         cmd.Set("$team", teamId);
         using var r = cmd.ExecuteReader();
         var list = new List<string>();
@@ -612,10 +616,10 @@ public sealed class PivotDb : IDisposable
         return new LeagueAverages(ts);
     }
 
-    /// <summary>The newest season that has any game, or null when none are synced.</summary>
+    /// <summary>The newest season that has any played game, or null when none are synced.</summary>
     public string? LatestSeasonWithGames()
     {
-        using var cmd = Cmd("SELECT MAX(season) FROM games");
+        using var cmd = Cmd("SELECT MAX(season) FROM games WHERE " + Played);
         return cmd.ExecuteScalar() as string;
     }
 
@@ -623,7 +627,8 @@ public sealed class PivotDb : IDisposable
     {
         using var cmd = Cmd(
             "SELECT team_id, season, city, name, abbreviation FROM team_seasons WHERE season = $season AND team_id IN " +
-            "(SELECT home_team_id FROM games WHERE season = $season UNION SELECT away_team_id FROM games WHERE season = $season) " +
+            "(SELECT home_team_id FROM games WHERE season = $season AND " + Played +
+            " UNION SELECT away_team_id FROM games WHERE season = $season AND " + Played + ") " +
             "ORDER BY city, name");
         cmd.Set("$season", season);
         using var r = cmd.ExecuteReader();
