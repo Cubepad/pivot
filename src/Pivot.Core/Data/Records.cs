@@ -31,7 +31,7 @@ public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUn
 
 /// <param name="Pts">Null (with OppPts) when the game is not final. Line/OppLine are null when their team_game_lines row is missing.</param>
 /// <param name="TeamMinutes">Sum of the team's player minutes in the game, or 240 when there are none.</param>
-public record TeamGameRow(string GameId, string Season, string SeasonType, DateOnly Date, bool IsHome, int OppTeamId, string OppAbbr, int? Pts, int? OppPts, TeamGameLine? Line, TeamGameLine? OppLine, double TeamMinutes);
+public record TeamGameRow(int TeamId, string GameId, string Season, string SeasonType, DateOnly Date, bool IsHome, int OppTeamId, string OppAbbr, int? Pts, int? OppPts, TeamGameLine? Line, TeamGameLine? OppLine, double TeamMinutes);
 
 public record RosterLine(int PlayerId, string Name, int Games, double Min, int Pts, int Reb, int Ast, int Stl, int Blk, int Tov, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
 

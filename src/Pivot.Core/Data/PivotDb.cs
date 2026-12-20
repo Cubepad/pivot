@@ -503,7 +503,7 @@ public sealed class PivotDb : IDisposable
             var final = !r.IsDBNull(7) && !r.IsDBNull(8);
             var minutes = r.IsDBNull(47) ? 240 : r.GetDouble(47);
             if (minutes <= 0) minutes = 240;
-            list.Add(new TeamGameRow(r.GetString(0), r.GetString(1), r.GetString(2), ParseDate(r.GetString(3)), r.GetInt32(4) != 0,
+            list.Add(new TeamGameRow(r.GetInt32(48), r.GetString(0), r.GetString(1), r.GetString(2), ParseDate(r.GetString(3)), r.GetInt32(4) != 0,
                 opp, r.GetString(6), final ? r.GetInt32(7) : null, final ? r.GetInt32(8) : null,
                 ReadLine(r, 9, r.GetInt32(48)), ReadLine(r, 28, opp), minutes));
         }
