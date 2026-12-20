@@ -145,3 +145,16 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 5 | Home, global search (teams and games), visual polish, **team logos and player headshots** | Not planned yet |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
+
+**More for Plan 5 (added 2026-12-20, owner's request).**
+- **Sync control:** a Refresh button that syncs on demand, with a "Last updated…" time beside it, and a "Sync on startup" toggle (on by default) that turns off the automatic sync at launch.
+- **Layouts that use the space:** pages are mostly one long column today (the Game page especially), so you scroll a lot on a wide window. Use two columns where there's room, for example the box score beside the game-flow graph and summary, and fall back to one column when the window is narrow. Every page must adapt properly when the window is resized.
+- **Fix the layout shift:** on a wide or maximised window, content sits too far to the right instead of being placed consistently. Content should be laid out the same way on every page at every width: either centred with a sensible maximum width or anchored left. No page should jump sideways.
+- **Back and forward navigation:** back and forward arrows in the shell, backed by a navigation history that restores each page with its parameters (season, tab, selected game). Alt+Left and Alt+Right shortcuts, plus the mouse back and forward buttons.
+- **Compare players:** a wider player search box. Each player picks their own season, so you can compare, say, 2005-06 Kobe with 2015-16 Curry, instead of every player using one shared season.
+- **Team colour washes (logos come before headshots):** within the logos and headshots work, team logos come first. Use WinUI 3's Mica and Acrylic materials to give pages a team identity, so screens look different from each other:
+  - A team page gets a soft gradient of that team's colours, for example Celtics green, blended into the Mica background.
+  - A game page has the away team's colour bleeding in from the left and the home team's from the right.
+  - Text must stay readable: keep the wash subtle, check contrast in light and dark themes, and use the same `TeamColors` pairing rules as the accents.
+  - Respect the system transparency setting, and fall back to a plain tint when Mica isn't available.
+- **rTS% (relative true shooting):** a new player stat, defined as the player's TS% minus the league-average TS% for the same season and season type. Show it with a sign, for example +4.2. The league average comes from the synced player lines. Add it to the player page, Compare and the league stat lists.
