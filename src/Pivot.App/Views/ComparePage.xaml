@@ -75,250 +75,254 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="32,24,32,0" RowSpacing="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid Padding="{StaticResource PagePadding}">
+        <controls:PageColumn>
+            <Grid RowSpacing="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-        <!-- Title and Save -->
-        <Grid MaxWidth="1040" HorizontalAlignment="Stretch">
-            <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-            <Button HorizontalAlignment="Right" Click="Save_Click"
-                    IsEnabled="{x:Bind Not(ViewModel.IsEmpty), Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <SymbolIcon Symbol="Save" />
-                    <TextBlock Text="Save" />
-                </StackPanel>
-            </Button>
-        </Grid>
+                <!-- Title and Save -->
+                <Grid HorizontalAlignment="Stretch">
+                    <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
+                    <Button HorizontalAlignment="Right" Click="Save_Click"
+                            IsEnabled="{x:Bind Not(ViewModel.IsEmpty), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Save" />
+                            <TextBlock Text="Save" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
 
-        <!-- Player chips and the add box -->
-        <Grid Grid.Row="1" MaxWidth="1040" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <ItemsRepeater x:Name="ChipsRepeater" VerticalAlignment="Center">
-                <ItemsRepeater.Layout>
-                    <StackLayout Orientation="Horizontal" Spacing="8" />
-                </ItemsRepeater.Layout>
-                <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="views:ChipItem">
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                                CornerRadius="24" Padding="4,4,4,4">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Border BorderBrush="{x:Bind Brush}" BorderThickness="2" CornerRadius="20" Padding="2">
-                                    <PersonPicture DisplayName="{x:Bind Name}" Width="32" Height="32" />
+                <!-- Player chips and the add box -->
+                <Grid Grid.Row="1" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ItemsRepeater x:Name="ChipsRepeater" VerticalAlignment="Center">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Orientation="Horizontal" Spacing="8" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="views:ChipItem">
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                        CornerRadius="24" Padding="4,4,4,4">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Border BorderBrush="{x:Bind Brush}" BorderThickness="2" CornerRadius="20" Padding="2">
+                                            <PersonPicture DisplayName="{x:Bind Name}" Width="32" Height="32" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <HyperlinkButton Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
+                                                             ToolTipService.ToolTip="Open player page"
+                                                             AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}">
+                                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                            </HyperlinkButton>
+                                            <TextBlock Text="{x:Bind Years}" Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                        <Button Tag="{x:Bind PlayerId}" Click="RemovePlayer_Click"
+                                                Width="32" Height="32" Padding="0" CornerRadius="16"
+                                                Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
+                                                ToolTipService.ToolTip="Remove"
+                                                AutomationProperties.Name="{x:Bind views:ComparePage.RemoveLabel(Name)}">
+                                            <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                        </Button>
+                                    </StackPanel>
                                 </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <HyperlinkButton Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
-                                                     ToolTipService.ToolTip="Open player page"
-                                                     AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}">
-                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    </HyperlinkButton>
-                                    <TextBlock Text="{x:Bind Years}" Style="{StaticResource CaptionTextBlockStyle}"
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                    <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="280" HorizontalAlignment="Left"
+                                    VerticalAlignment="Center"
+                                    PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
+                                    AutomationProperties.Name="Add player"
+                                    TextChanged="AddBox_TextChanged"
+                                    SuggestionChosen="AddBox_SuggestionChosen"
+                                    QuerySubmitted="AddBox_QuerySubmitted">
+                        <AutoSuggestBox.ItemTemplate>
+                            <DataTemplate x:DataType="data:Player">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{x:Bind Name}" />
+                                    <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                Typography.NumeralAlignment="Tabular" />
                                 </StackPanel>
-                                <Button Tag="{x:Bind PlayerId}" Click="RemovePlayer_Click"
-                                        Width="32" Height="32" Padding="0" CornerRadius="16"
-                                        Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
-                                        ToolTipService.ToolTip="Remove"
-                                        AutomationProperties.Name="{x:Bind views:ComparePage.RemoveLabel(Name)}">
-                                    <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                </Button>
-                            </StackPanel>
-                        </Border>
-                    </DataTemplate>
-                </ItemsRepeater.ItemTemplate>
-            </ItemsRepeater>
-            <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="280" HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
-                            AutomationProperties.Name="Add player"
-                            TextChanged="AddBox_TextChanged"
-                            SuggestionChosen="AddBox_SuggestionChosen"
-                            QuerySubmitted="AddBox_QuerySubmitted">
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate x:DataType="data:Player">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBlock Text="{x:Bind Name}" />
-                            <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Typography.NumeralAlignment="Tabular" />
-                        </StackPanel>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
-        </Grid>
+                            </DataTemplate>
+                        </AutoSuggestBox.ItemTemplate>
+                    </AutoSuggestBox>
+                </Grid>
 
-        <!-- Mode switcher -->
-        <SelectorBar x:Name="ModeBar" Grid.Row="2" MaxWidth="1040" HorizontalAlignment="Stretch"
-                     SelectionChanged="ModeBar_SelectionChanged">
-            <SelectorBarItem Text="This season" Tag="Season" />
-            <SelectorBarItem Text="Head-to-head" Tag="HeadToHead" />
-            <SelectorBarItem Text="Career" Tag="Career" />
-        </SelectorBar>
+                <!-- Mode switcher -->
+                <SelectorBar x:Name="ModeBar" Grid.Row="2" HorizontalAlignment="Stretch"
+                             SelectionChanged="ModeBar_SelectionChanged">
+                    <SelectorBarItem Text="This season" Tag="Season" />
+                    <SelectorBarItem Text="Head-to-head" Tag="HeadToHead" />
+                    <SelectorBarItem Text="Career" Tag="Career" />
+                </SelectorBar>
 
-        <StackPanel Grid.Row="3" MaxWidth="1040" Spacing="8">
-            <!-- Set from code: x:Bind skips a function binding when an argument turns null. -->
-            <InfoBar x:Name="MessageBar" Severity="Informational" IsClosable="False" IsOpen="False" />
-            <InfoBar x:Name="SavedBar" Severity="Success" IsClosable="True" IsOpen="False" />
-        </StackPanel>
-
-        <!-- Empty state -->
-        <StackPanel Grid.Row="4" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
-                    Visibility="{x:Bind Visible(ViewModel.IsEmpty), Mode=OneWay}">
-            <FontIcon Glyph="&#xE8AB;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-            <TextBlock Text="Pick players to compare" Style="{StaticResource SubtitleTextBlockStyle}"
-                       HorizontalAlignment="Center" />
-            <TextBlock Text="Search for a player above. You can compare up to four."
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-        </StackPanel>
-
-        <!-- Content -->
-        <ScrollViewer Grid.Row="4" Margin="-32,0" Padding="32,0"
-                      Visibility="{x:Bind Collapsed(ViewModel.IsEmpty), Mode=OneWay}">
-            <StackPanel MaxWidth="1040" Spacing="16" Padding="0,0,0,32">
-
-                <!-- Toolbar: season / season type, then the stat view -->
-                <StackPanel Orientation="Horizontal" Spacing="16">
-                    <ComboBox ItemsSource="{x:Bind ViewModel.Seasons}"
-                              SelectedItem="{x:Bind ViewModel.Season, Mode=TwoWay}"
-                              MinWidth="140" VerticalAlignment="Center" AutomationProperties.Name="Season"
-                              Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}" />
-                    <SelectorBar x:Name="SeasonTypeBar" SelectionChanged="SeasonTypeBar_SelectionChanged"
-                                 Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
-                        <SelectorBarItem Text="Regular season" Tag="Regular Season" />
-                        <SelectorBarItem Text="Playoffs" Tag="Playoffs" />
-                    </SelectorBar>
-                    <SelectorBar x:Name="ViewBar" SelectionChanged="ViewBar_SelectionChanged">
-                        <SelectorBarItem Text="Per game" Tag="PerGame" />
-                        <SelectorBarItem Text="Per 36" Tag="Per36" />
-                        <SelectorBarItem Text="Totals" Tag="Totals" />
-                    </SelectorBar>
+                <StackPanel Grid.Row="3" Spacing="8">
+                    <!-- Set from code: x:Bind skips a function binding when an argument turns null. -->
+                    <InfoBar x:Name="MessageBar" Severity="Informational" IsClosable="False" IsOpen="False" />
+                    <InfoBar x:Name="SavedBar" Severity="Success" IsClosable="True" IsOpen="False" />
                 </StackPanel>
 
-                <!-- Stat sections -->
-                <ItemsRepeater x:Name="SectionsRepeater">
-                    <ItemsRepeater.Layout>
-                        <StackLayout Orientation="Vertical" Spacing="16" />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="views:RowSection">
-                            <Border Style="{StaticResource CardStyle}">
-                                <StackPanel>
-                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
-                                    <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource StatRowTemplate}" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                <!-- Empty state -->
+                <StackPanel Grid.Row="4" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
+                            Visibility="{x:Bind Visible(ViewModel.IsEmpty), Mode=OneWay}">
+                    <FontIcon Glyph="&#xE8AB;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <TextBlock Text="Pick players to compare" Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Search for a player above. You can compare up to four."
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                </StackPanel>
 
-                <!-- This season: last 10 games -->
-                <Border Style="{StaticResource CardStyle}"
-                        Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}">
-                    <StackPanel Spacing="12">
-                        <Grid>
-                            <TextBlock Text="Last 10 games" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                            <SelectorBar x:Name="SeasonChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
-                                <SelectorBarItem Text="PTS" Tag="PTS" />
-                                <SelectorBarItem Text="REB" Tag="REB" />
-                                <SelectorBarItem Text="AST" Tag="AST" />
+                <!-- Content -->
+                <ScrollViewer Grid.Row="4" Margin="-32,0" Padding="32,0"
+                              Visibility="{x:Bind Collapsed(ViewModel.IsEmpty), Mode=OneWay}">
+                    <StackPanel Spacing="16" Padding="0,0,0,32">
+
+                        <!-- Toolbar: season / season type, then the stat view -->
+                        <StackPanel Orientation="Horizontal" Spacing="16">
+                            <ComboBox ItemsSource="{x:Bind ViewModel.Seasons}"
+                                      SelectedItem="{x:Bind ViewModel.Season, Mode=TwoWay}"
+                                      MinWidth="140" VerticalAlignment="Center" AutomationProperties.Name="Season"
+                                      Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}" />
+                            <SelectorBar x:Name="SeasonTypeBar" SelectionChanged="SeasonTypeBar_SelectionChanged"
+                                         Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
+                                <SelectorBarItem Text="Regular season" Tag="Regular Season" />
+                                <SelectorBarItem Text="Playoffs" Tag="Playoffs" />
                             </SelectorBar>
-                        </Grid>
-                        <controls:LineChart Height="260"
-                                            Series="{x:Bind LastTen(ViewModel.SeasonData), Mode=OneWay}"
-                                            XTitle="Game"
-                                            YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
-                    </StackPanel>
-                </Border>
+                            <SelectorBar x:Name="ViewBar" SelectionChanged="ViewBar_SelectionChanged">
+                                <SelectorBarItem Text="Per game" Tag="PerGame" />
+                                <SelectorBarItem Text="Per 36" Tag="Per36" />
+                                <SelectorBarItem Text="Totals" Tag="Totals" />
+                            </SelectorBar>
+                        </StackPanel>
 
-                <!-- Head-to-head: the shared games -->
-                <Border Style="{StaticResource CardStyle}"
-                        Visibility="{x:Bind GamesVisible(ViewModel.Mode, ViewModel.H2HData), Mode=OneWay}">
-                    <StackPanel>
-                        <TextBlock Text="{x:Bind GamesTitle(ViewModel.H2HData), Mode=OneWay}" Style="{StaticResource SectionTitleStyle}" />
-                        <!-- Which dot is whom; each name opens the player page. -->
-                        <ItemsRepeater x:Name="LegendRepeater" Margin="0,0,0,8">
+                        <!-- Stat sections -->
+                        <ItemsRepeater x:Name="SectionsRepeater">
                             <ItemsRepeater.Layout>
-                                <StackLayout Orientation="Horizontal" Spacing="16" />
+                                <StackLayout Orientation="Vertical" Spacing="16" />
                             </ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
-                                <DataTemplate x:DataType="views:ChipItem">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
-                                        <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
-                                                         Padding="0" VerticalAlignment="Center"
-                                                         ToolTipService.ToolTip="Open player page"
-                                                         AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}" />
-                                    </StackPanel>
+                                <DataTemplate x:DataType="views:RowSection">
+                                    <Border Style="{StaticResource CardStyle}">
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
+                                            <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource StatRowTemplate}" />
+                                        </StackPanel>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsRepeater.ItemTemplate>
                         </ItemsRepeater>
-                        <!-- Each shared game opens its Game page. -->
-                        <ListView x:Name="GamesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GamesList_ItemClick"
-                                  ItemContainerStyle="{StaticResource H2HGameRowStyle}" AutomationProperties.Name="Shared games">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="views:H2HGameItem">
-                                    <Grid MinHeight="44" Padding="0,8" ColumnSpacing="16"
-                                          BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="112" />
-                                            <ColumnDefinition Width="112" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind SeasonType}" VerticalAlignment="Center"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Teams}" VerticalAlignment="Center" />
-                                        <ItemsRepeater Grid.Column="3" ItemsSource="{x:Bind Points}" VerticalAlignment="Center">
-                                            <ItemsRepeater.Layout>
-                                                <StackLayout Orientation="Horizontal" Spacing="8" />
-                                            </ItemsRepeater.Layout>
-                                            <ItemsRepeater.ItemTemplate>
-                                                <DataTemplate x:DataType="views:PointsItem">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" Width="56">
-                                                        <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{x:Bind Text}" Style="{StaticResource NumberStyle}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsRepeater.ItemTemplate>
-                                        </ItemsRepeater>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </StackPanel>
-                </Border>
 
-                <!-- Career: per-game values by age or season of career -->
-                <Border Style="{StaticResource CardStyle}"
-                        Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
-                    <StackPanel Spacing="12">
-                        <Grid>
-                            <TextBlock Text="{x:Bind CareerTitle(ViewModel.CareerData), Mode=OneWay}"
-                                       Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                            <SelectorBar x:Name="CareerChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
-                                <SelectorBarItem Text="PTS" Tag="PTS" />
-                                <SelectorBarItem Text="REB" Tag="REB" />
-                                <SelectorBarItem Text="AST" Tag="AST" />
-                            </SelectorBar>
-                        </Grid>
-                        <controls:LineChart Height="260"
-                                            Series="{x:Bind CareerSeries(ViewModel.CareerData), Mode=OneWay}"
-                                            XTitle="{x:Bind CareerXTitle(ViewModel.CareerData), Mode=OneWay}"
-                                            YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                        <!-- This season: last 10 games -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}">
+                            <StackPanel Spacing="12">
+                                <Grid>
+                                    <TextBlock Text="Last 10 games" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <SelectorBar x:Name="SeasonChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
+                                        <SelectorBarItem Text="PTS" Tag="PTS" />
+                                        <SelectorBarItem Text="REB" Tag="REB" />
+                                        <SelectorBarItem Text="AST" Tag="AST" />
+                                    </SelectorBar>
+                                </Grid>
+                                <controls:LineChart Height="260"
+                                                    Series="{x:Bind LastTen(ViewModel.SeasonData), Mode=OneWay}"
+                                                    XTitle="Game"
+                                                    YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Head-to-head: the shared games -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Visibility="{x:Bind GamesVisible(ViewModel.Mode, ViewModel.H2HData), Mode=OneWay}">
+                            <StackPanel>
+                                <TextBlock Text="{x:Bind GamesTitle(ViewModel.H2HData), Mode=OneWay}" Style="{StaticResource SectionTitleStyle}" />
+                                <!-- Which dot is whom; each name opens the player page. -->
+                                <ItemsRepeater x:Name="LegendRepeater" Margin="0,0,0,8">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Orientation="Horizontal" Spacing="16" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="views:ChipItem">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
+                                                <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
+                                                                 Padding="0" VerticalAlignment="Center"
+                                                                 ToolTipService.ToolTip="Open player page"
+                                                                 AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <!-- Each shared game opens its Game page. -->
+                                <ListView x:Name="GamesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GamesList_ItemClick"
+                                          ItemContainerStyle="{StaticResource H2HGameRowStyle}" AutomationProperties.Name="Shared games">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="views:H2HGameItem">
+                                            <Grid MinHeight="44" Padding="0,8" ColumnSpacing="16"
+                                                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="112" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind SeasonType}" VerticalAlignment="Center"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Teams}" VerticalAlignment="Center" />
+                                                <ItemsRepeater Grid.Column="3" ItemsSource="{x:Bind Points}" VerticalAlignment="Center">
+                                                    <ItemsRepeater.Layout>
+                                                        <StackLayout Orientation="Horizontal" Spacing="8" />
+                                                    </ItemsRepeater.Layout>
+                                                    <ItemsRepeater.ItemTemplate>
+                                                        <DataTemplate x:DataType="views:PointsItem">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6" Width="56">
+                                                                <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{x:Bind Text}" Style="{StaticResource NumberStyle}" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsRepeater.ItemTemplate>
+                                                </ItemsRepeater>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Career: per-game values by age or season of career -->
+                        <Border Style="{StaticResource CardStyle}"
+                                Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
+                            <StackPanel Spacing="12">
+                                <Grid>
+                                    <TextBlock Text="{x:Bind CareerTitle(ViewModel.CareerData), Mode=OneWay}"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <SelectorBar x:Name="CareerChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
+                                        <SelectorBarItem Text="PTS" Tag="PTS" />
+                                        <SelectorBarItem Text="REB" Tag="REB" />
+                                        <SelectorBarItem Text="AST" Tag="AST" />
+                                    </SelectorBar>
+                                </Grid>
+                                <controls:LineChart Height="260"
+                                                    Series="{x:Bind CareerSeries(ViewModel.CareerData), Mode=OneWay}"
+                                                    XTitle="{x:Bind CareerXTitle(ViewModel.CareerData), Mode=OneWay}"
+                                                    YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                </ScrollViewer>
+            </Grid>
+        </controls:PageColumn>
     </Grid>
 </Page>

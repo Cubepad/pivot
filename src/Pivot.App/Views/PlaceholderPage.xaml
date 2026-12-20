@@ -2,12 +2,12 @@
 <Page
     x:Class="Pivot.App.Views.PlaceholderPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls">
 
-    <Grid>
-        <TextBlock x:Name="NameText"
-                   Style="{StaticResource TitleTextBlockStyle}"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center" />
+    <Grid Padding="{StaticResource PagePadding}">
+        <controls:PageColumn>
+            <TextBlock x:Name="NameText" Style="{StaticResource TitleTextBlockStyle}" />
+        </controls:PageColumn>
     </Grid>
 </Page>
