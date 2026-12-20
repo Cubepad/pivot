@@ -36,7 +36,7 @@ internal static class TeamStatText
 
     /// <summary>The value rounded exactly as <see cref="Format"/> shows it.</summary>
     public static double Display(string key, double v) =>
-        Math.Round(key is "fg_pct" or "fg3_pct" or "ft_pct" or "efg_pct" ? v * 100 : v, 1, MidpointRounding.AwayFromZero);
+        double.Parse(Format(key, v).Replace("%", "").Replace("+", "").Replace("\u2212", "-"), CultureInfo.InvariantCulture);
 
     public static string Percent(double fraction) => (fraction * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 

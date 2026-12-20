@@ -113,6 +113,18 @@ public sealed class TeamCompareViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Display_rounds_exactly_like_the_shown_text()
+    {
+        // Raw values differ but show the same text, so Better (which compares Display) is 0.
+        Assert.Equal(TeamStatText.Display("pts", 101.62), TeamStatText.Display("pts", 101.64));
+        Assert.Equal(101.6, TeamStatText.Display("pts", 101.64));
+        Assert.Equal(TeamStatText.Display("fg_pct", 0.4751), TeamStatText.Display("fg_pct", 0.4754));
+        Assert.Equal(47.5, TeamStatText.Display("fg_pct", 0.4754));
+        Assert.Equal(-1.3, TeamStatText.Display("net", -1.26));
+        Assert.Equal(4.2, TeamStatText.Display("net", 4.24));
+    }
+
+    [Fact]
     public async Task Better_is_zero_when_values_show_the_same()
     {
         using (var db = Open())

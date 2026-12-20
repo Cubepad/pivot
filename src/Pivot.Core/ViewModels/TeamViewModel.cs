@@ -93,8 +93,7 @@ public partial class TeamViewModel : ObservableObject
         if (d == null)
         {
             NotFound = false;
-            Season = "";
-            SeasonOptions = [];
+            // Season and SeasonOptions stay so the season picker remains usable.
             Title = "";
             Abbr = "";
             RecordText = "";

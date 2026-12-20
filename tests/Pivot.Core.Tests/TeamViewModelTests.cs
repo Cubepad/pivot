@@ -243,6 +243,8 @@ public sealed class TeamViewModelTests : IDisposable
         await vm.LastLoad!;
         Flush();
         Assert.Equal("Couldn't load this team", vm.Message);
+        Assert.Equal("2005-06", vm.Season); // the season picker stays usable
+        Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
         Assert.Equal("", vm.Title);
         Assert.Empty(vm.Stats);
         Assert.Empty(vm.Schedule);
