@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Pivot.Core.Nba;
 
 namespace Pivot.Core.Tests.Fakes;
@@ -24,6 +25,47 @@ public sealed class FakeStatsClient : INbaStatsClient
     public Func<Call, Exception?>? ThrowWhen { get; set; }
     /// <summary>Calls matching this get a result set with no rows.</summary>
     public Func<Call, bool>? EmptyWhen { get; set; }
+
+    private readonly Dictionary<string, string> _json = new();
+    private readonly Dictionary<string, int> _jsonCalls = new();
+    /// <summary>When set, GetJsonAsync awaits this before answering (a gate knob).</summary>
+    public Task? JsonGate { get; set; }
+    /// <summary>When set, GetJsonAsync awaits this delay before answering.</summary>
+    public TimeSpan JsonDelay { get; set; }
+
+    /// <summary>Maps an endpoint to a JSON fixture file (under Fixtures) for GetJsonAsync.</summary>
+    public FakeStatsClient MapJson(string endpoint, string fixtureFile)
+        => MapJsonText(endpoint, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixtureFile)));
+
+    /// <summary>Maps an endpoint to in-memory JSON for GetJsonAsync.</summary>
+    public FakeStatsClient MapJsonText(string endpoint, string json)
+    {
+        _json[endpoint] = json;
+        return this;
+    }
+
+    /// <summary>Number of GetJsonAsync calls made for the endpoint.</summary>
+    public int JsonCallCount(string endpoint) { lock (Calls) return _jsonCalls.GetValueOrDefault(endpoint); }
+
+    public async Task<JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+    {
+        var call = new Call(endpoint, new Dictionary<string, string>(parameters));
+        lock (Calls)
+        {
+            Calls.Add(call);
+            _jsonCalls[endpoint] = _jsonCalls.GetValueOrDefault(endpoint) + 1;
+        }
+        OnCall?.Invoke(call);
+        ct.ThrowIfCancellationRequested();
+        if (JsonGate != null) await JsonGate;
+        if (JsonDelay > TimeSpan.Zero) await Task.Delay(JsonDelay, ct);
+        if (AlwaysThrow != null) throw AlwaysThrow;
+        if (ThrowWhen?.Invoke(call) is { } thrown) throw thrown;
+        if (!_json.TryGetValue(endpoint, out var json))
+            throw new NbaApiException($"FakeStatsClient: no JSON mapped for {endpoint}");
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
 
     public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
     {

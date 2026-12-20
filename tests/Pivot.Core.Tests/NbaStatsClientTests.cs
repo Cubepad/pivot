@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Pivot.Core.Nba;
 using Pivot.Core.Tests.Fakes;
 
@@ -269,5 +270,73 @@ public class NbaStatsClientTests
 
         // backoff, then the pacing wait before the retry attempt (clock never moved)
         Assert.Equal(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(700) }, rig.Delays);
+    }
+
+    private const string V3Body = """{"game":{"gameId":"0022500001","actions":[{"scoreHome":"","scoreAway":"3"}]}}""";
+
+    [Fact]
+    public async Task Get_json_returns_root_for_v3_shape()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, V3Body);
+
+        var root = await rig.Client.GetJsonAsync("playbyplayv3", new Dictionary<string, string> { ["GameID"] = "0022500001" }, CancellationToken.None);
+
+        Assert.Equal("0022500001", root.GetProperty("game").GetProperty("gameId").GetString());
+        Assert.Equal(1, root.GetProperty("game").GetProperty("actions").GetArrayLength());
+        Assert.Equal("https://stats.nba.com/stats/playbyplayv3?GameID=0022500001", Assert.Single(rig.Handler.Requests).Url.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task Get_json_shares_pacing_with_get_async()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, OneTable).Enqueue(HttpStatusCode.OK, V3Body).Enqueue(HttpStatusCode.OK, OneTable);
+
+        await rig.Client.GetAsync("a", NoParams, CancellationToken.None);
+        rig.Time.Advance(TimeSpan.FromMilliseconds(500));
+        await rig.Client.GetJsonAsync("b", NoParams, CancellationToken.None);
+        rig.Time.Advance(TimeSpan.FromMilliseconds(100));
+        await rig.Client.GetAsync("c", NoParams, CancellationToken.None);
+
+        Assert.Equal(new[] { TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(600) }, rig.Delays);
+    }
+
+    [Fact]
+    public async Task Get_json_retries_and_throws_like_get_async()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue((HttpStatusCode)429, "").Enqueue(HttpStatusCode.OK, V3Body);
+        var root = await rig.Client.GetJsonAsync("x", NoParams, CancellationToken.None);
+        Assert.Equal(JsonValueKind.Object, root.ValueKind);
+        Assert.Equal(new[] { TimeSpan.FromSeconds(2) }, rig.Delays);
+
+        var rig2 = new Rig();
+        for (var i = 0; i < 4; i++) rig2.Handler.Enqueue(HttpStatusCode.ServiceUnavailable, "");
+        var ex = await Assert.ThrowsAsync<NbaApiException>(() => rig2.Client.GetJsonAsync("x", NoParams, CancellationToken.None));
+        Assert.Equal(503, ex.StatusCode);
+        Assert.Equal(4, rig2.Handler.Requests.Count);
+
+        var rig3 = new Rig();
+        rig3.Handler.Enqueue(HttpStatusCode.Forbidden, "");
+        var ex3 = await Assert.ThrowsAsync<NbaApiException>(() => rig3.Client.GetJsonAsync("x", NoParams, CancellationToken.None));
+        Assert.Equal(403, ex3.StatusCode);
+        Assert.Single(rig3.Handler.Requests);
+
+        var rig4 = new Rig();
+        rig4.Handler.Enqueue(HttpStatusCode.OK, "{not json");
+        var ex4 = await Assert.ThrowsAsync<NbaApiException>(() => rig4.Client.GetJsonAsync("x", NoParams, CancellationToken.None));
+        Assert.Contains("invalid JSON", ex4.Message);
+    }
+
+    [Fact]
+    public async Task Get_json_rejects_html()
+    {
+        var rig = new Rig();
+        rig.Handler.Enqueue(HttpStatusCode.OK, "<html>", "text/html");
+
+        var ex = await Assert.ThrowsAsync<NbaApiException>(() =>
+            rig.Client.GetJsonAsync("playbyplayv3", NoParams, CancellationToken.None));
+        Assert.Contains("HTML instead of JSON", ex.Message);
     }
 }

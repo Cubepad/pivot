@@ -125,6 +125,9 @@ public sealed class PlayerBioServiceTests : IDisposable
             await Gate.Task;
             return [FakeStatsClient.Load("commonplayerinfo.json")];
         }
+
+        public Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+            => throw new NotSupportedException();
     }
 
     [Fact]

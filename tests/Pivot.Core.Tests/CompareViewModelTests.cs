@@ -175,6 +175,12 @@ public sealed class CompareViewModelTests : IDisposable
             await gate;
             return await inner.GetAsync(endpoint, parameters, ct);
         }
+
+        public async Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        {
+            await gate;
+            return await inner.GetJsonAsync(endpoint, parameters, ct);
+        }
     }
 
     [Fact]

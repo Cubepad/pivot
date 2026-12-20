@@ -7,6 +7,9 @@ namespace Pivot.Core.Nba;
 public interface INbaStatsClient
 {
     Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct);
+
+    /// <summary>Same request pipeline as <see cref="GetAsync"/>, but returns the cloned JSON root (v3 endpoints have no resultSets).</summary>
+    Task<JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct);
 }
 
 /// <summary>
@@ -37,6 +40,26 @@ public sealed class NbaStatsClient : INbaStatsClient
 
     public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint,
         IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        => Parse(endpoint, "application/json", await SendAsync(endpoint, parameters, ct).ConfigureAwait(false));
+
+    public async Task<JsonElement> GetJsonAsync(string endpoint,
+        IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+    {
+        var body = await SendAsync(endpoint, parameters, ct).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            throw new NbaApiException($"{endpoint} returned invalid JSON", null, ex);
+        }
+    }
+
+    // The one send loop: gate, pacing, headers, retries. Returns the body of a successful JSON response.
+    private async Task<string> SendAsync(string endpoint,
+        IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
     {
         var url = BuildUrl(endpoint, parameters);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -57,7 +80,10 @@ public sealed class NbaStatsClient : INbaStatsClient
                     if (response.IsSuccessStatusCode)
                     {
                         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                        return Parse(endpoint, response.Content.Headers.ContentType?.MediaType, body);
+                        var mediaType = response.Content.Headers.ContentType?.MediaType;
+                        if (mediaType == null || !mediaType.Contains("json", StringComparison.OrdinalIgnoreCase))
+                            throw new NbaApiException($"{endpoint} returned HTML instead of JSON");
+                        return body;
                     }
 
                     failure = new NbaApiException($"HTTP {status} from {endpoint}", status);
