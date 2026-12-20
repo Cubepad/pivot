@@ -13,11 +13,19 @@ namespace Pivot.App.Views;
 
 /// <summary>A career table row, formatted for display.</summary>
 public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName);
+    string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
-    string PlusMinus, string AutomationName, string GameId);
+    string PlusMinus, string AutomationName, string GameId)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
 
 public sealed partial class PlayerPage : Page
 {

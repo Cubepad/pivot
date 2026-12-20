@@ -59,7 +59,7 @@
                   AutomationProperties.Name="Games on this day">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="views:GameRowItem">
-                    <Grid ColumnSpacing="12" AutomationProperties.Name="{x:Bind AutomationName}">
+                    <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="48" />
                             <ColumnDefinition Width="40" />

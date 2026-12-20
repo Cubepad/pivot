@@ -44,14 +44,15 @@ public partial class GamesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Re-reads the current day, e.g. after a sync. If the list was empty and still is, moves to the default day
-    /// (the latest game day on or before today), so a first sync takes an empty page to real games.
+    /// Re-reads the current day, e.g. after a sync, keeping the day the user is on. Only when nothing had been synced
+    /// yet (no games anywhere) and the day is still empty does it move to the default day (the latest game day on or
+    /// before today), so a first sync takes the empty page to real games.
     /// </summary>
     public void Refresh()
     {
-        var wasEmpty = Games.Count == 0;
+        var wasUnsynced = Games.Count == 0 && !HasPrevious && !HasNext;
         Reload();
-        if (!wasEmpty || Games.Count > 0) return;
+        if (!wasUnsynced || Games.Count > 0) return;
         SetDefaultDate();
         Reload();
     }

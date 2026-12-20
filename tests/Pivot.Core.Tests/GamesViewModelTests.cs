@@ -133,6 +133,21 @@ public sealed class GamesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Refresh_keeps_a_picked_empty_day()
+    {
+        Seed();
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        vm.GoTo(new DateOnly(2025, 2, 6));
+        Assert.Equal("No games on this day", vm.Message);
+
+        using (var db = Open())
+            db.UpsertGames(new[] { new Game("D1", "2024-25", "Regular Season", new DateOnly(2025, 2, 12), Bos, Lal, 101, 99) });
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 6), vm.Date);
+        Assert.Equal("No games on this day", vm.Message);
+    }
+
+    [Fact]
     public void Sparkline_only_when_cached()
     {
         Seed();

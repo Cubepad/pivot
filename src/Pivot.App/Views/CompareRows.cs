@@ -20,7 +20,11 @@ public sealed record PointsItem(string Text, Brush Brush);
 
 /// <summary>A shared game in the head-to-head list; clicking it opens <see cref="GameId"/>.</summary>
 public sealed record H2HGameItem(string Date, string SeasonType, string Teams, IReadOnlyList<PointsItem> Points, string GameId,
-    string AutomationName);
+    string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
 
 /// <summary>Projects Core's stat rows into the bar rows the Compare page draws.</summary>
 public static class CompareRows
