@@ -1,0 +1,206 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Stats;
+using Pivot.Core.Teams;
+
+namespace Pivot.Core.ViewModels;
+
+public record TeamStatRow(string Key, string Label, string Value, string Rank);
+
+public record ScheduleItem(string GameId, DateOnly Date, string SeasonType, bool IsHome, int OppTeamId, string OppAbbr,
+    string Result, string Score, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId);
+
+public record RosterRow(int PlayerId, string Name, int Games, string Min, string Pts, string Reb, string Ast,
+    string FgPct, string Fg3Pct, string PlusMinus);
+
+/// <summary>A team's page for one season. Everything is read and calculated on the thread pool, then applied in one dispatch.</summary>
+public partial class TeamViewModel : ObservableObject
+{
+    public const string FailedMessage = "Couldn't load this team";
+    private const string Regular = "Regular Season";
+
+    private readonly Func<PivotDb> _openDb;
+    private readonly Action<Action> _dispatch;
+    private int _loadVersion;
+    private int _requestedTeamId;
+
+    [ObservableProperty] public partial bool Loading { get; set; }
+    [ObservableProperty] public partial bool NotFound { get; set; }
+    [ObservableProperty] public partial string? Message { get; set; }
+    [ObservableProperty] public partial int TeamId { get; set; }
+    [ObservableProperty] public partial string Season { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<string> SeasonOptions { get; set; } = [];
+    [ObservableProperty] public partial string Title { get; set; } = "";
+    [ObservableProperty] public partial string Abbr { get; set; } = "";
+    [ObservableProperty] public partial string RecordText { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<FranchiseSpan> History { get; set; } = [];
+    [ObservableProperty] public partial TeamRecord? Record { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<(double X, double Y)> Trend { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<TeamStatRow> Stats { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<ScheduleItem> Schedule { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<SplitRow> Splits { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<RosterRow> Roster { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<TeamSeason> OtherTeams { get; set; } = [];
+
+    /// <summary>The most recent load's background work; lets tests wait for it. Never faults.</summary>
+    public Task? LastLoad { get; private set; }
+
+    public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null)
+    {
+        _openDb = openDb;
+        _dispatch = dispatch ?? (a => a());
+    }
+
+    public void SelectSeason(string season) => Load(new TeamRef(_requestedTeamId, season));
+
+    public void Load(TeamRef team)
+    {
+        var version = ++_loadVersion;
+        _requestedTeamId = team.TeamId;
+        Message = null;
+        Loading = true;
+        LastLoad = Task.Run(() =>
+        {
+            TeamData? data = null;
+            try
+            {
+                using var db = _openDb();
+                data = Build(db, team);
+            }
+            catch (Exception) { /* shown as a message below */ }
+            try
+            {
+                _dispatch(() =>
+                {
+                    if (version != _loadVersion) return;
+                    Apply(team, data);
+                });
+            }
+            catch (Exception) { /* a dispatcher that is shutting down must not leave an unobserved exception */ }
+        });
+    }
+
+    private sealed record TeamData(bool NotFound, string? Message, string Season, IReadOnlyList<string> SeasonOptions,
+        string Title, string Abbr, string RecordText, IReadOnlyList<FranchiseSpan> History, TeamRecord? Record,
+        IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
+        IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams);
+
+    private void Apply(TeamRef team, TeamData? d)
+    {
+        Loading = false;
+        if (d == null)
+        {
+            NotFound = false;
+            // Season, SeasonOptions and the header (title, abbreviation, accent team) stay so the page keeps its
+            // identity and the season picker remains usable. A different team's header would be wrong, so clear it.
+            if (TeamId != team.TeamId)
+            {
+                TeamId = team.TeamId;
+                Title = "";
+                Abbr = "";
+            }
+            RecordText = "";
+            History = [];
+            Record = null;
+            Trend = [];
+            Stats = [];
+            Schedule = [];
+            Splits = [];
+            Roster = [];
+            OtherTeams = [];
+            Message = FailedMessage;
+            return;
+        }
+        TeamId = team.TeamId;
+        NotFound = d.NotFound;
+        Message = d.Message;
+        Season = d.Season;
+        SeasonOptions = d.SeasonOptions;
+        Title = d.Title;
+        Abbr = d.Abbr;
+        RecordText = d.RecordText;
+        History = d.History;
+        Record = d.Record;
+        Trend = d.Trend;
+        Stats = d.Stats;
+        Schedule = d.Schedule;
+        Splits = d.Splits;
+        Roster = d.Roster;
+        OtherTeams = d.OtherTeams;
+    }
+
+    private static TeamData Build(PivotDb db, TeamRef team)
+    {
+        var seasons = db.GetTeamSeasons(team.TeamId);
+        if (seasons.Count == 0)
+            return new TeamData(true, null, team.Season ?? "", [], "", "", "", [], null, [], [], [], [], [], []);
+
+        var season = team.Season ?? seasons[0];
+        var history = db.GetFranchiseHistory(team.TeamId);
+        var hasGames = seasons.Contains(season);
+        var headerSeason = hasGames ? season : seasons[0];
+        var ts = db.GetTeamSeason(team.TeamId, season) ?? db.GetTeamSeason(team.TeamId, headerSeason);
+        var title = TeamStatText.Title(ts, team.TeamId);
+        var abbr = ts?.Abbreviation ?? "";
+
+        if (!hasGames)
+            return new TeamData(false, $"No games for this team in {season}", season, seasons, title, abbr, "0-0", history,
+                null, [], [], [], [], [], []);
+
+        var games = db.GetTeamGames(team.TeamId, season);
+        var seasonGames = db.GetSeasonTeamGames(season, Regular);
+        var record = TeamStats.Record(games);
+        var standing = db.GetStandings(season).FirstOrDefault(s => s.TeamId == team.TeamId);
+        var recordText = $"{record.Wins}-{record.Losses}";
+        if (standing != null && TeamStatText.Conference(standing.Conference) is { } conf)
+            recordText += $" · {TeamStatText.Ordinal(standing.ConfRank)} in {conf}";
+        recordText += $" · {record.Streak}";
+
+        var table = TeamStats.SeasonTable(seasonGames);
+        var stats = StatRows(table.TryGetValue(team.TeamId, out var values) ? values : []);
+
+        var flows = db.GetFlowJsons(games.Select(g => g.GameId).ToList());
+        var schedule = games.Select(g => Item(g, team.TeamId, flows)).ToList();
+
+        var roster = db.GetRoster(team.TeamId, season).Select(RosterOf).ToList();
+        var others = db.GetTeamsInSeason(season).Where(t => t.TeamId != team.TeamId).ToList();
+
+        return new TeamData(false, null, season, seasons, title, abbr, recordText, history, record,
+            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others);
+    }
+
+    internal static IReadOnlyList<TeamStatRow> StatRows(IReadOnlyList<StatValue> values)
+    {
+        var rows = new List<TeamStatRow>();
+        foreach (var (key, label, _) in TeamStatText.Rows)
+        {
+            var v = values.FirstOrDefault(x => x.Key == key);
+            rows.Add(new TeamStatRow(key, label, TeamStatText.Format(key, v?.Value),
+                v == null ? StatFormat.Missing : TeamStats.RankText(v.Rank, v.Tied, v.Of)));
+        }
+        return rows;
+    }
+
+    private static ScheduleItem Item(TeamGameRow g, int teamId, IReadOnlyDictionary<string, string> flows)
+    {
+        var final = g.Pts is not null && g.OppPts is not null;
+        IReadOnlyList<SparkPoint>? spark = null;
+        if (flows.TryGetValue(g.GameId, out var json) && GameFlowJson.Deserialize(json) is { } flow)
+            spark = GameAnalysis.Sparkline(flow, 24);
+        return new ScheduleItem(g.GameId, g.Date, g.SeasonType, g.IsHome, g.OppTeamId, g.OppAbbr,
+            final ? (g.Pts > g.OppPts ? "W" : "L") : "Not final",
+            final ? $"{g.Pts}-{g.OppPts}" : "",
+            spark,
+            g.IsHome ? teamId : g.OppTeamId, g.IsHome ? g.OppTeamId : teamId);
+    }
+
+    private static RosterRow RosterOf(RosterLine r)
+    {
+        var n = Math.Max(1, r.Games);
+        string Avg(double total) => (total / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        string Pct(int made, int att) => att == 0 ? StatFormat.Missing : TeamStatText.Percent((double)made / att);
+        return new RosterRow(r.PlayerId, r.Name, r.Games, Avg(r.Min), Avg(r.Pts), Avg(r.Reb), Avg(r.Ast),
+            Pct(r.Fgm, r.Fga), Pct(r.Fg3m, r.Fg3a), TeamStatText.Signed((double)r.PlusMinus / n));
+    }
+}

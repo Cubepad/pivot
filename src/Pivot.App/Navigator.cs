@@ -24,8 +24,8 @@ public sealed class Navigator
     }
 
     /// <summary>
-/// Tags: Home, Compare, Teams, Standings, Games, Saved; and, with no nav item, Player (takes an int player id)
-/// and Game (takes a string game id).
+/// Tags: Home, Compare, Teams, Standings, Games, Saved; and, with no nav item, Player (takes an int player id),
+/// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
 /// </summary>
     public void Go(string tag, object? parameter = null)
     {
@@ -50,6 +50,9 @@ public sealed class Navigator
             "Games" => (typeof(GamesPage), parameter),
             "Player" => (typeof(PlayerPage), parameter), // the int player id
             "Game" => (typeof(GamePage), parameter), // the string game id
+            "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard below works
+            "Teams" => (typeof(TeamsPage), parameter),
+            "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
             _ => (typeof(PlaceholderPage), (object?)tag),
         };
 

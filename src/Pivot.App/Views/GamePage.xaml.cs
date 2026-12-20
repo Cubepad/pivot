@@ -1,11 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
 
@@ -22,13 +23,13 @@ public sealed record BoxLineItem(
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border,
     string OpenLabel, string AddLabel, string AutomationName);
 
-public sealed record BoxTeamItem(string Title, IReadOnlyList<BoxLineItem> Lines);
+public sealed record BoxTeamItem(int TeamId, string Title, string OpenLabel, IReadOnlyList<BoxLineItem> Lines);
 
 public sealed partial class GamePage : Page
 {
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
-    private DispatcherQueueTimer? _noteTimer;
+    private readonly CompareNote _note;
 
     public GameViewModel ViewModel { get; }
 
@@ -40,8 +41,9 @@ public sealed partial class GamePage : Page
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _note = new CompareNote(CompareBar);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Unloaded += (_, _) => _noteTimer?.Stop();
+        Unloaded += (_, _) => _note.Stop();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -109,6 +111,8 @@ public sealed partial class GamePage : Page
         AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         HomeAbbrText.Text = game.HomeAbbr;
         HomeNameText.Text = game.HomeName;
+        AutomationProperties.SetName(AwayNameLink, $"{game.AwayName}, team page");
+        AutomationProperties.SetName(HomeNameLink, $"{game.HomeName}, team page");
         HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         SeparatorText.Text = final ? "–" : "@";
         SubTextBlock.Text = ViewModel.SubText;
@@ -233,7 +237,7 @@ public sealed partial class GamePage : Page
         }
         lines.Add(Line(team.Totals, totals: true));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
-        return new BoxTeamItem(title, lines);
+        return new BoxTeamItem(team.TeamId, title, $"{title}, team page", lines);
     }
 
     private static BoxLineItem Heading(string text, bool note) => new(
@@ -264,40 +268,41 @@ public sealed partial class GamePage : Page
         if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
     }
 
+    private void AwayNameLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Game is { } g) GoToTeam(g.AwayTeamId, g.Season);
+    }
+
+    private void HomeNameLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Game is { } g) GoToTeam(g.HomeTeamId, g.Season);
+    }
+
+    /// <summary>A box score heading: the team's page for the game's season.</summary>
+    private void TeamLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id } && ViewModel.Game is { } g) GoToTeam(id, g.Season);
+    }
+
+    private void GoToTeam(int teamId, string season)
+    {
+        if (teamId != 0) _navigator.Go("Team", new TeamRef(teamId, season.Length > 0 ? season : null));
+    }
+
     private void AddToCompare_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: BoxLineItem item } || item.PlayerId == 0) return;
         string note;
         try
         {
-            if (_compare.AddPlayer(item.PlayerId)) note = $"Added {item.Name} to Compare";
-            else if (_compare.Players.Any(p => p.PlayerId == item.PlayerId)) note = $"{item.Name} is already in Compare";
-            else if (_compare.Players.Count >= CompareViewModel.MaxPlayers) note = $"Compare already has {CompareViewModel.MaxPlayers} players";
-            else note = $"Couldn't add {item.Name} to Compare"; // not in the local players table, or a database failure
+            note = CompareNote.Add(_compare, item.PlayerId, item.Name);
         }
         catch (Exception ex)
         {
             ShowError("Couldn't add the player to Compare", ex);
             return;
         }
-        ShowNote(note);
-    }
-
-    /// <summary>A short note at the top of the page that closes itself after about three seconds.</summary>
-    private void ShowNote(string text)
-    {
-        CompareBar.Title = text;
-        CompareBar.Message = "";
-        CompareBar.IsOpen = true;
-        if (_noteTimer == null)
-        {
-            _noteTimer = DispatcherQueue.CreateTimer();
-            _noteTimer.Interval = TimeSpan.FromSeconds(3);
-            _noteTimer.IsRepeating = false;
-            _noteTimer.Tick += (_, _) => CompareBar.IsOpen = false;
-        }
-        _noteTimer.Stop(); // restart the countdown for a new note
-        _noteTimer.Start();
+        _note.Show(note);
     }
 
     private void ShowError(string title, Exception ex)

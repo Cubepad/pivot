@@ -7,7 +7,7 @@ namespace Pivot.Core.ViewModels;
 public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak,
-    StandingsZone Zone = StandingsZone.None);
+    StandingsZone Zone = StandingsZone.None, int TeamId = 0);
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
 public enum StandingsZone { None, Playoff, PlayIn }
@@ -120,7 +120,7 @@ public partial class StandingsViewModel : ObservableObject
             var ts = names[s.TeamId];
             return new StandingRowVm(rank, ts?.Name ?? $"Team {s.TeamId}", ts?.Abbreviation ?? "",
                 s.Wins, s.Losses, s.WinPct, gb, s.Home, s.Road, s.Last10, s.Streak,
-                StandingsFormat.Zone(rank, View, SelectedSeason));
+                StandingsFormat.Zone(rank, View, SelectedSeason), s.TeamId);
         }
 
         if (View != "League")

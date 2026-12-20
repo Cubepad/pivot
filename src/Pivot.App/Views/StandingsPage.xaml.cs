@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -15,6 +16,7 @@ public sealed partial class StandingsPage : Page
     };
 
     private readonly ShellViewModel _shell;
+    private readonly Navigator _navigator;
 
     public StandingsViewModel ViewModel { get; }
 
@@ -23,6 +25,7 @@ public sealed partial class StandingsPage : Page
         var services = ((App)Application.Current).Services;
         ViewModel = services.GetRequiredService<StandingsViewModel>();
         _shell = services.GetRequiredService<ShellViewModel>();
+        _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
 
         ViewBar.SelectedItem = ViewBar.Items.First(i => (string)i.Tag == ViewModel.View);
@@ -64,6 +67,14 @@ public sealed partial class StandingsPage : Page
                 label += ViewModel.SortDescending ? " ▼" : " ▲";
             button.Content = label;
         }
+    }
+
+    public static string TeamLabel(string team) => $"{team}, team page";
+
+    private void TeamLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id } && id != 0)
+            _navigator.Go("Team", new TeamRef(id, ViewModel.SelectedSeason));
     }
 
     private void Header_Click(object sender, RoutedEventArgs e) =>

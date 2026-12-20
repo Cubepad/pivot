@@ -100,6 +100,13 @@ public static class TeamColors
     static readonly Rgb[] DarkNeutrals = [Rgb.Parse("#9E9E9E"), Rgb.Parse("#E0E0E0"), Rgb.Parse("#6A6A6A")];
     static readonly Rgb[] LightNeutrals = [Rgb.Parse("#707070"), Rgb.Parse("#A8A8A8"), Rgb.Parse("#3A3A3A")];
 
+    /// <summary>The team's primary colour, or its secondary when the primary contrasts below 1.5:1 with the background.</summary>
+    public static Rgb Visible(int teamId, string season, Rgb background)
+    {
+        var (primary, secondary) = For(teamId, season);
+        return Visible(primary, background) ? primary : secondary;
+    }
+
     static bool Visible(Rgb c, Rgb background) => Contrast(c, background) >= MinContrast;
 
     /// <summary>

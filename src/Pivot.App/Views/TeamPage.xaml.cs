@@ -1,0 +1,414 @@
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Pivot.App.Controls;
+using Pivot.Core.Compare;
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Teams;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.App.Views;
+
+/// <summary>A row of the team stats table.</summary>
+public sealed record TeamStatItem(string Label, string Value, string Rank)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => $"{Label}: {Value}, rank {Rank}";
+}
+
+/// <summary>A game in the team's schedule. Clicking it opens <see cref="GameId"/>.</summary>
+public sealed record ScheduleRowItem(string GameId, string Date, string Matchup, string Result, string Score,
+    string Tag, Visibility TagVisibility, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId,
+    string Season, string HomeAbbr, string AwayAbbr, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
+
+/// <summary>A line of the splits table: a group heading or a split. Exactly one of the two visibilities is Visible.</summary>
+public sealed record SplitLineItem(string Heading, Visibility HeadingVisibility, Visibility RowVisibility,
+    string Label, string WinLoss, string WinPct, string Pts, string OppPts, string Net, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
+
+/// <summary>A roster row. The name opens the Player page; "+" adds the player to Compare.</summary>
+public sealed record RosterItem(int PlayerId, string Name, string Games, string Min, string Pts, string Reb, string Ast,
+    string FgPct, string Fg3Pct, string PlusMinus, string OpenLabel, string AddLabel, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
+
+/// <summary>An entry of the "Compare with…" picker.</summary>
+public sealed record CompareTeamItem(TeamSeason Team)
+{
+    public override string ToString() => TeamNames.Display(Team);
+}
+
+public sealed partial class TeamPage : Page
+{
+    private const string Missing = "—";
+
+    [Flags]
+    private enum Parts
+    {
+        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128,
+        All = 255,
+    }
+
+    private readonly ShellViewModel _shell;
+    private readonly CompareViewModel _compare;
+    private readonly Navigator _navigator;
+    private readonly CompareNote _note;
+    private TeamRef _team = new(0, null);
+    private string? _requestedSeason; // the season last asked for; kept across sync refreshes
+    private bool _syncingSeasons;
+    private bool _resettingCompare;
+    private Parts _dirty;
+    private bool _renderQueued;
+
+    public TeamViewModel ViewModel { get; }
+
+    public TeamPage()
+    {
+        var services = ((App)Application.Current).Services;
+        // Transient and owned by this page, so the subscription below dies with it.
+        ViewModel = services.GetRequiredService<TeamViewModel>();
+        _shell = services.GetRequiredService<ShellViewModel>();
+        _compare = services.GetRequiredService<CompareViewModel>();
+        _navigator = services.GetRequiredService<Navigator>();
+        InitializeComponent();
+        _note = new CompareNote(CompareBar);
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+        // The page's own event, so it dies with the page. The theme has changed by the time it fires.
+        ActualThemeChanged += (_, _) => RenderAccent();
+
+        // The shell outlives this page: listen for finished syncs only while loaded.
+        Loaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
+            _shell.SyncCompleted += OnSyncCompleted;
+        };
+        Unloaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted;
+            _note.Stop();
+        };
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        // A new page per navigation, and Navigator won't re-navigate to the same TeamRef, so each arrival loads its team.
+        _team = e.Parameter as TeamRef ?? new TeamRef(0, null);
+        _requestedSeason = _team.Season;
+        Load(_team);
+        RenderAll();
+    }
+
+    private void Load(TeamRef team)
+    {
+        try { ViewModel.Load(team); }
+        catch (Exception ex) { ShowError("Couldn't load the team", ex); }
+    }
+
+    /// <summary>Raised on the UI thread (ShellViewModel dispatches it). Keeps the season; the tab is untouched.</summary>
+    private void OnSyncCompleted(object? sender, EventArgs e)
+    {
+        var season = _requestedSeason ?? (ViewModel.Season.Length > 0 ? ViewModel.Season : null);
+        Load(new TeamRef(_team.TeamId, season));
+    }
+
+    // ---- View model → UI ----
+
+    /// <summary>
+    /// A load applies a dozen properties in one go; collect them and render each part once, after the batch.
+    /// </summary>
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        var part = e.PropertyName switch
+        {
+            nameof(TeamViewModel.Loading) => Parts.State | Parts.Seasons,
+            nameof(TeamViewModel.NotFound) or nameof(TeamViewModel.Message) => Parts.State,
+            nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId) => Parts.Header,
+            nameof(TeamViewModel.Season) => Parts.Header | Parts.Seasons | Parts.Schedule,
+            nameof(TeamViewModel.SeasonOptions) => Parts.Seasons,
+            nameof(TeamViewModel.OtherTeams) => Parts.Compare,
+            nameof(TeamViewModel.Record) or nameof(TeamViewModel.Trend) or nameof(TeamViewModel.Stats)
+                or nameof(TeamViewModel.History) or nameof(TeamViewModel.Abbr) => Parts.Overview,
+            nameof(TeamViewModel.Schedule) => Parts.Schedule,
+            nameof(TeamViewModel.Splits) => Parts.Splits,
+            nameof(TeamViewModel.Roster) => Parts.Roster,
+            _ => Parts.None,
+        };
+        if (part == Parts.None) return;
+        _dirty |= part;
+        if (_renderQueued) return;
+        _renderQueued = DispatcherQueue.TryEnqueue(Flush);
+        if (!_renderQueued) Flush();
+    }
+
+    private void Flush()
+    {
+        _renderQueued = false;
+        var dirty = _dirty;
+        _dirty = Parts.None;
+        Render(dirty);
+    }
+
+    private void RenderAll()
+    {
+        _dirty = Parts.None;
+        Render(Parts.All);
+    }
+
+    private void Render(Parts parts)
+    {
+        if (parts.HasFlag(Parts.State)) RenderState();
+        if (parts.HasFlag(Parts.Header)) RenderHeader();
+        if (parts.HasFlag(Parts.Seasons)) RenderSeasons();
+        if (parts.HasFlag(Parts.Compare)) RenderCompare();
+        if (parts.HasFlag(Parts.Overview)) RenderOverview();
+        if (parts.HasFlag(Parts.Schedule)) RenderSchedule();
+        if (parts.HasFlag(Parts.Splits)) RenderSplits();
+        if (parts.HasFlag(Parts.Roster)) RenderRoster();
+    }
+
+    private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+    private void RenderState()
+    {
+        var notFound = ViewModel.NotFound && !ViewModel.Loading;
+        NotFoundPanel.Visibility = Visible(notFound);
+        PagePanel.Visibility = Visible(!notFound);
+
+        var message = ViewModel.Message;
+        MessageBar.Title = message ?? "";
+        MessageBar.IsOpen = !string.IsNullOrEmpty(message);
+        // A message means there is nothing to show under the tabs (no games that season, or the load failed).
+        var hasData = string.IsNullOrEmpty(message);
+        Tabs.Visibility = Visible(hasData);
+        ContentArea.Visibility = Visible(hasData || ViewModel.Loading);
+        ContentScroll.Visibility = Visible(hasData);
+
+        LoadingPanel.Visibility = Visible(ViewModel.Loading);
+        ContentScroll.Opacity = ViewModel.Loading ? 0.35 : 1;
+        ContentScroll.IsHitTestVisible = !ViewModel.Loading;
+    }
+
+    private void RenderHeader()
+    {
+        TitleText.Text = ViewModel.Title;
+        RecordLineText.Text = ViewModel.RecordText;
+        RecordLineText.Visibility = Visible(ViewModel.RecordText.Length > 0);
+        RenderAccent();
+    }
+
+    private void RenderAccent()
+    {
+        var show = ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
+        AccentBar.Visibility = Visible(show);
+        if (show) AccentBar.Background = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
+    }
+
+    /// <summary>Puts the view model's season in the picker without the echo calling back into it.</summary>
+    private void RenderSeasons()
+    {
+        // While a load runs the picker keeps what the user just chose; the load's result puts the season back in step.
+        if (ViewModel.Loading) return;
+        _syncingSeasons = true;
+        try
+        {
+            var options = ViewModel.SeasonOptions;
+            if (!ReferenceEquals(SeasonBox.ItemsSource, options)) SeasonBox.ItemsSource = options;
+            SeasonBox.SelectedItem = options.Contains(ViewModel.Season) ? ViewModel.Season : null;
+            SeasonBox.PlaceholderText = ViewModel.Season; // a season with no games for this team isn't in the list
+            SeasonBox.Visibility = Visible(options.Count > 0);
+        }
+        finally { _syncingSeasons = false; }
+    }
+
+    private void RenderCompare()
+    {
+        _resettingCompare = true;
+        try
+        {
+            var items = ViewModel.OtherTeams.Select(t => new CompareTeamItem(t)).ToList();
+            CompareBox.ItemsSource = items;
+            CompareBox.SelectedIndex = -1;
+            CompareBox.Visibility = Visible(items.Count > 0);
+        }
+        finally { _resettingCompare = false; }
+    }
+
+    private void RenderOverview()
+    {
+        var r = ViewModel.Record;
+        WinLossTile.Text = r == null ? Missing : $"{r.Wins}-{r.Losses}";
+        WinPctTile.Text = WinPct(r?.WinPct);
+        HomeTile.Text = r?.Home ?? Missing;
+        AwayTile.Text = r?.Away ?? Missing;
+        LastTenTile.Text = r?.LastTen ?? Missing;
+        StreakTile.Text = r?.Streak ?? Missing;
+
+        // Shown as 0–100: the chart prints values as they are, and ".63" ticks read badly.
+        var trend = ViewModel.Trend.Select(p => (X: p.X, Y: p.Y * 100)).ToList();
+        var name = ViewModel.Abbr.Length > 0 ? ViewModel.Abbr : ViewModel.Title;
+        TrendChart.Series = trend.Count == 0 ? null : new[] { new Series(ViewModel.TeamId, name, trend) };
+        TrendChart.Visibility = Visible(trend.Count > 0);
+        NoTrendText.Visibility = Visible(trend.Count == 0);
+
+        StatsList.ItemsSource = ViewModel.Stats.Select(s => new TeamStatItem(s.Label, s.Value, s.Rank)).ToList();
+
+        var history = TeamNames.MergeSpans(ViewModel.History);
+        HistoryText.Text = history.Count > 1
+            ? "Franchise: " + string.Join(" · ", history.Select(h => $"{TeamNames.Display(h.City, h.Name)} {h.FirstSeason} – {h.LastSeason}"))
+            : "";
+        HistoryText.Visibility = Visible(history.Count > 1);
+    }
+
+    private void RenderSchedule()
+    {
+        var items = ViewModel.Schedule.Select(ScheduleItemOf).ToList();
+        ScheduleList.ItemsSource = items;
+        ScheduleList.Visibility = Visible(items.Count > 0);
+        NoScheduleText.Visibility = Visible(items.Count == 0);
+    }
+
+    private ScheduleRowItem ScheduleItemOf(ScheduleItem g)
+    {
+        var date = g.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
+        var matchup = $"{(g.IsHome ? "vs" : "@")} {g.OppAbbr}";
+        var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", _ => "" };
+        var abbr = ViewModel.Abbr;
+        var automation = $"{date}, {(g.IsHome ? "vs" : "at")} {g.OppAbbr}, {g.Result}" +
+            (g.Score.Length > 0 ? $" {g.Score}" : "") + (tag.Length > 0 ? $", {tag}" : "");
+        return new ScheduleRowItem(g.GameId, date, matchup, g.Result, g.Score, tag, Visible(tag.Length > 0), g.Sparkline,
+            g.HomeTeamId, g.AwayTeamId, ViewModel.Season,
+            g.IsHome ? abbr : g.OppAbbr, g.IsHome ? g.OppAbbr : abbr, automation);
+    }
+
+    private void RenderSplits()
+    {
+        var lines = new List<SplitLineItem>();
+        string? group = null;
+        foreach (var s in ViewModel.Splits)
+        {
+            if (s.Group != group)
+            {
+                group = s.Group;
+                lines.Add(new SplitLineItem(s.Group, Visibility.Visible, Visibility.Collapsed, "", "", "", "", "", "", s.Group));
+            }
+            var wl = $"{s.Wins}-{s.Losses}";
+            string pct = WinPct(s.WinPct), pts = OneDecimal(s.Pts), opp = OneDecimal(s.OppPts), net = Signed(s.Net);
+            lines.Add(new SplitLineItem("", Visibility.Collapsed, Visibility.Visible, s.Label, wl, pct, pts, opp, net,
+                $"{s.Label}: {wl}, win percentage {pct}, {pts} points, {opp} opponent points, net {net}"));
+        }
+        SplitsList.ItemsSource = lines;
+        SplitsList.Visibility = Visible(lines.Count > 0);
+        NoSplitsText.Visibility = Visible(lines.Count == 0);
+    }
+
+    private void RenderRoster()
+    {
+        var items = ViewModel.Roster.Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
+            r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Open {r.Name}", $"Add {r.Name} to Compare",
+            $"{r.Name}: {r.Games} games, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
+            $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}")).ToList();
+        RosterList.ItemsSource = items;
+        RosterScroll.Visibility = Visible(items.Count > 0);
+        NoRosterText.Visibility = Visible(items.Count == 0);
+    }
+
+    /// <summary>".634", "1.000"; "—" when there are no games.</summary>
+    private static string WinPct(double? v) => v is { } p ? p.ToString(".000", CultureInfo.InvariantCulture) : Missing;
+
+    private static string OneDecimal(double? v) => v is { } x ? x.ToString("0.0", CultureInfo.InvariantCulture) : Missing;
+
+    /// <summary>"+4.2", "−1.3" (U+2212), "0.0"; "—" when there are no games.</summary>
+    private static string Signed(double? v)
+    {
+        if (v is not { } x) return Missing;
+        var r = Math.Round(x, 1, MidpointRounding.AwayFromZero);
+        return r > 0 ? "+" + r.ToString("0.0", CultureInfo.InvariantCulture)
+            : r < 0 ? "\u2212" + (-r).ToString("0.0", CultureInfo.InvariantCulture)
+            : "0.0";
+    }
+
+    // ---- UI → view model and navigation ----
+
+    /// <summary>Shows one panel; the others keep their data, so switching tabs rebuilds nothing.</summary>
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (OverviewPanel == null) return; // the initial selection, while the XAML is still loading: defaults match it
+        var selected = sender.SelectedItem;
+        OverviewPanel.Visibility = Visible(selected == OverviewTab || selected == null);
+        SchedulePanel.Visibility = Visible(selected == ScheduleTab);
+        SplitsPanel.Visibility = Visible(selected == SplitsTab);
+        RosterPanel.Visibility = Visible(selected == RosterTab);
+    }
+
+    private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSeasons || SeasonBox.SelectedItem is not string season) return;
+        if (season == ViewModel.Season && !ViewModel.Loading) return; // already showing it
+        _requestedSeason = season;
+        try { ViewModel.SelectSeason(season); }
+        catch (Exception ex) { ShowError("Couldn't load that season", ex); }
+    }
+
+    private void CompareBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_resettingCompare || CompareBox.SelectedItem is not CompareTeamItem item) return;
+        if (ViewModel.TeamId != 0 && ViewModel.Season.Length > 0)
+            _navigator.Go("TeamCompare", new TeamPair(ViewModel.TeamId, item.Team.TeamId, ViewModel.Season));
+        // Reset after the selection change has finished, so the picker shows "Compare with…" again.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _resettingCompare = true;
+            try { CompareBox.SelectedIndex = -1; }
+            finally { _resettingCompare = false; }
+        });
+    }
+
+    private void ScheduleList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is ScheduleRowItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
+    }
+
+    /// <summary>The horizontal scroller measures its content with infinite width, which would make each row size its
+    /// "*" name column on its own; a viewport-wide list keeps the columns aligned (MinWidth keeps them whole).</summary>
+    private void RosterScroll_SizeChanged(object sender, SizeChangedEventArgs e) => RosterList.Width = e.NewSize.Width;
+
+    private void PlayerLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
+    }
+
+    private void AddToCompare_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RosterItem item } || item.PlayerId == 0) return;
+        string note;
+        try { note = CompareNote.Add(_compare, item.PlayerId, item.Name); }
+        catch (Exception ex)
+        {
+            ShowError("Couldn't add the player to Compare", ex);
+            return;
+        }
+        _note.Show(note);
+    }
+
+    private void ShowError(string title, Exception ex)
+    {
+        ErrorBar.Title = title;
+        ErrorBar.Message = ex.Message;
+        ErrorBar.IsOpen = true;
+    }
+}
