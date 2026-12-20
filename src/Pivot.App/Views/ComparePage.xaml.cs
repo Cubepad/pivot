@@ -1,0 +1,319 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Pivot.App.Controls;
+using Pivot.Core.Compare;
+using Pivot.Core.Data;
+using Pivot.Core.Stats;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.App.Views;
+
+public sealed partial class ComparePage : Page
+{
+    private readonly Func<PivotDb> _openDb;
+    private readonly Navigator _navigator;
+    private bool _rebuildQueued;
+
+    public CompareViewModel ViewModel { get; }
+
+    public ComparePage()
+    {
+        var services = ((App)Application.Current).Services;
+        ViewModel = services.GetRequiredService<CompareViewModel>();
+        _openDb = services.GetRequiredService<Func<PivotDb>>();
+        _navigator = services.GetRequiredService<Navigator>();
+        InitializeComponent();
+
+        SyncSelectors(); // before first layout, so no selector bar falls back to its first item
+
+        // The view model is a singleton that outlives this page: subscribe only while loaded.
+        Loaded += (_, _) =>
+        {
+            Bindings.Initialize(); // re-hooks x:Bind after StopTracking when the instance is reused; no-op otherwise
+            Unsubscribe(); // Loaded can repeat without an Unloaded in between
+            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ViewModel.Players.CollectionChanged += OnPlayersChanged;
+            SyncSelectors();
+            RebuildChips();
+            Rebuild();
+            UpdateMessage();
+        };
+        Unloaded += (_, _) =>
+        {
+            Unsubscribe();
+            Bindings.StopTracking(); // stop listening to the singleton view model
+        };
+
+        // Player colours differ by theme: redraw chips, bars and game dots in the new palette.
+        ActualThemeChanged += (_, _) =>
+        {
+            RebuildChips();
+            Rebuild();
+        };
+    }
+
+    private void Unsubscribe()
+    {
+        ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        ViewModel.Players.CollectionChanged -= OnPlayersChanged;
+    }
+
+    // ---- x:Bind helpers ----
+
+    public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";
+
+    public static string RemoveLabel(string name) => $"Remove {name}";
+
+    public static string OpenLabel(string name) => $"Open {name}";
+
+    public bool Not(bool value) => !value;
+
+    public Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility Collapsed(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility ModeVisible(string mode, string expected) => Visible(mode == expected);
+
+    public Visibility GamesVisible(string mode, HeadToHeadResult? h2h) => Visible(mode == "HeadToHead" && h2h is { Games.Count: > 0 });
+
+    public string GamesTitle(HeadToHeadResult? h2h) => h2h is null ? "" : h2h.Games.Count == 1 ? "1 game against each other" : $"{h2h.Games.Count} games against each other";
+
+    public IReadOnlyList<Series>? LastTen(SeasonResult? data) => data?.LastTen;
+
+    public IReadOnlyList<Series>? CareerSeries(CareerResult? data) => data?.BySeason;
+
+    public string CareerXTitle(CareerResult? data) => data?.Axis == CareerAxis.SeasonOfCareer ? "Season of career" : "Age";
+
+    public string CareerTitle(CareerResult? data) => data?.Axis == CareerAxis.SeasonOfCareer ? "Per game by season of career" : "Per game by age";
+
+    // ---- View model → UI ----
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(CompareViewModel.SeasonData):
+            case nameof(CompareViewModel.H2HData):
+            case nameof(CompareViewModel.CareerData):
+                QueueRebuild(); // Recalculate sets all three: draw once
+                break;
+            case nameof(CompareViewModel.Message):
+            case nameof(CompareViewModel.IsEmpty):
+                UpdateMessage();
+                break;
+            case nameof(CompareViewModel.Mode):
+            case nameof(CompareViewModel.View):
+            case nameof(CompareViewModel.ChartStat):
+            case nameof(CompareViewModel.CareerSeasonType):
+                SyncSelectors();
+                break;
+        }
+    }
+
+    /// <summary>The empty state has its own centred prompt, so the bar shows only for a comparison.</summary>
+    private void UpdateMessage()
+    {
+        var message = ViewModel.IsEmpty ? null : ViewModel.Message;
+        MessageBar.Message = message ?? "";
+        MessageBar.IsOpen = !string.IsNullOrEmpty(message);
+    }
+
+    private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildChips();
+
+    private void QueueRebuild()
+    {
+        if (_rebuildQueued) return;
+        _rebuildQueued = true;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _rebuildQueued = false;
+            Rebuild();
+        });
+    }
+
+    private void SyncSelectors()
+    {
+        Select(ModeBar, ViewModel.Mode);
+        Select(ViewBar, ViewModel.View.ToString());
+        Select(SeasonTypeBar, ViewModel.CareerSeasonType);
+        Select(SeasonChartBar, ViewModel.ChartStat);
+        Select(CareerChartBar, ViewModel.ChartStat);
+    }
+
+    private static void Select(SelectorBar bar, string tag)
+    {
+        var item = bar.Items.FirstOrDefault(i => (string)i.Tag == tag);
+        if (!ReferenceEquals(bar.SelectedItem, item)) bar.SelectedItem = item;
+    }
+
+    private void RebuildChips()
+    {
+        ChipsRepeater.ItemsSource = ChipItems();
+        var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
+        AddBox.IsEnabled = !full;
+        AddBox.PlaceholderText = full ? "Four players at most" : "Add player";
+    }
+
+    private List<ChipItem> ChipItems() => ViewModel.Players
+        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
+        .ToList();
+
+    private void Rebuild()
+    {
+        var view = ViewModel.View;
+        var names = ViewModel.Players.Select(p => p.Name).ToList();
+        var theme = ActualTheme;
+        IReadOnlyList<RowSection> sections = ViewModel.Mode switch
+        {
+            "HeadToHead" when ViewModel.H2HData is { } h => CompareRows.Build(h.Rows, view, names, theme),
+            "Career" when ViewModel.CareerData is { } c => CompareRows.Build(c.Rows, view, names, theme),
+            "Season" when ViewModel.SeasonData is { } s => CompareRows.Build(s.Rows, view, names, theme, s.GamesPlayed),
+            _ => [],
+        };
+        SectionsRepeater.ItemsSource = sections;
+        var showGames = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+        GamesRepeater.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
+        LegendRepeater.ItemsSource = showGames ? ChipItems() : null;
+    }
+
+    private List<H2HGameItem> GameItems(IReadOnlyList<H2HGame> games)
+    {
+        if (games.Count == 0) return [];
+        var abbreviations = new Dictionary<(int, string), string>();
+        using var db = _openDb();
+        string Team(int id, string season)
+        {
+            if (!abbreviations.TryGetValue((id, season), out var abbr))
+            {
+                var ts = db.GetTeamSeason(id, season);
+                abbr = string.IsNullOrEmpty(ts?.Abbreviation) ? $"Team {id}" : ts!.Abbreviation;
+                abbreviations[(id, season)] = abbr;
+            }
+            return abbr;
+        }
+
+        // Newest first: the most recent meetings matter most.
+        return games.AsEnumerable().Reverse().Select(g => new H2HGameItem(
+            g.Date.ToString("d MMM yyyy"),
+            g.SeasonType == "Playoffs" ? "Playoffs" : "Regular season",
+            string.Join(" vs ", g.TeamIds.Select(t => Team(t, g.Season)).Distinct()),
+            g.Points.Select((p, i) => new PointsItem(StatFormat.Format("PTS", p, StatView.Totals), PlayerColors.BrushFor(i, ActualTheme))).ToList()
+        )).ToList();
+    }
+
+    // ---- UI → view model ----
+
+    private void ModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string mode) ViewModel.Mode = mode;
+    }
+
+    private void ViewBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string tag && Enum.TryParse<StatView>(tag, out var view)) ViewModel.View = view;
+    }
+
+    private void SeasonTypeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string type) ViewModel.CareerSeasonType = type;
+    }
+
+    private void ChartBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (sender.SelectedItem?.Tag is string stat) ViewModel.ChartStat = stat;
+    }
+
+    private void PlayerLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id }) _navigator.Go("Player", id);
+    }
+
+    private void RemovePlayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: int id }) ViewModel.RemovePlayer(id);
+    }
+
+    private void AddBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        sender.Description = null; // typing clears the last "not added" note
+        sender.ItemsSource = Search(sender.Text);
+    }
+
+    // No TextMemberPath (reflection binding, unsafe when trimmed): show the highlighted player's name ourselves.
+    private void AddBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is Player player) sender.Text = player.Name;
+    }
+
+    private void AddBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        var player = args.ChosenSuggestion as Player ?? Search(args.QueryText).FirstOrDefault();
+        // When nothing is added, keep the text so it can be corrected, and say why.
+        if (player == null)
+        {
+            sender.Description = "No player found";
+            return;
+        }
+        if (ViewModel.Players.Any(p => p.PlayerId == player.PlayerId))
+        {
+            sender.Description = $"{player.Name} is already in this comparison";
+            return;
+        }
+        if (!ViewModel.AddPlayer(player.PlayerId))
+        {
+            sender.Description = $"Couldn't add {player.Name}";
+            return;
+        }
+        sender.Description = null;
+        sender.Text = "";
+        sender.ItemsSource = null;
+    }
+
+    private IReadOnlyList<Player> Search(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        try
+        {
+            using var db = _openDb();
+            return db.SearchPlayers(text, 8);
+        }
+        catch (Exception)
+        {
+            return []; // a database problem shows up in the sync status; the box just finds nothing
+        }
+    }
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var name = new TextBox { Header = "Name", PlaceholderText = "Leave blank to name it after the players" };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Save comparison",
+            Content = name,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        if (ViewModel.Players.Count == 0) return;
+        if (ViewModel.Save(name.Text) == 0) // never throws: a database failure is in Message
+        {
+            SavedBar.Severity = InfoBarSeverity.Error;
+            SavedBar.Title = "Couldn't save";
+            SavedBar.Message = ViewModel.Message ?? "";
+        }
+        else
+        {
+            SavedBar.Severity = InfoBarSeverity.Success;
+            SavedBar.Title = "Saved";
+            SavedBar.Message = "Find it under Saved.";
+        }
+        SavedBar.IsOpen = true;
+    }
+}

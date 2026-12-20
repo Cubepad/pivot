@@ -3,6 +3,8 @@
     x:Class="Pivot.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:Pivot.Core.Data"
+    xmlns:local="using:Pivot.App"
     Title="Pivot">
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -24,10 +26,24 @@
                         Grid.Row="1"
                         PaneDisplayMode="Left"
                         IsBackButtonVisible="Collapsed"
-                        IsSettingsVisible="False"
-                        SelectionChanged="Nav_SelectionChanged">
+                        IsSettingsVisible="False">
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox PlaceholderText="Search" QueryIcon="Find" />
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players" QueryIcon="Find"
+                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players"
+                                TextChanged="SearchBox_TextChanged"
+                                SuggestionChosen="SearchBox_SuggestionChosen"
+                                QuerySubmitted="SearchBox_QuerySubmitted">
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate x:DataType="data:Player">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{x:Bind Name}" />
+                                <TextBlock Text="{x:Bind local:MainWindow.Years(FromYear, ToYear)}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
             </NavigationView.AutoSuggestBox>
 
             <NavigationView.MenuItems>
@@ -54,9 +70,13 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <InfoBar Severity="Warning" IsClosable="True" Title="Sync problem"
-                         Message="{x:Bind ViewModel.LastSyncError, Mode=OneWay}"
-                         IsOpen="{x:Bind HasText(ViewModel.LastSyncError), Mode=OneWay}" />
+                <StackPanel>
+                    <InfoBar Severity="Warning" IsClosable="True" Title="Sync problem"
+                             Message="{x:Bind ViewModel.LastSyncError, Mode=OneWay}"
+                             IsOpen="{x:Bind HasText(ViewModel.LastSyncError), Mode=OneWay}" />
+                    <InfoBar x:Name="AppErrorBar" Severity="Error" IsClosable="True" IsOpen="False"
+                             Title="Something went wrong" />
+                </StackPanel>
                 <Frame x:Name="ContentFrame" Grid.Row="1" />
             </Grid>
         </NavigationView>

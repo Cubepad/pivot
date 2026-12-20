@@ -21,6 +21,9 @@ public partial class ShellViewModel : ObservableObject
     /// <summary>Raised on the UI thread whenever sync may have written new data, and once when a run ends.</summary>
     public event EventHandler? SyncDataChanged;
 
+    /// <summary>Raised on the UI thread once per run, after it ends and the status is final.</summary>
+    public event EventHandler? SyncCompleted;
+
     /// <param name="dispatch">Runs an action on the UI thread. Defaults to running inline.</param>
     public ShellViewModel(Func<IProgress<SyncProgress>, CancellationToken, Task> runSync, Action<Action>? dispatch = null)
     {
@@ -53,6 +56,7 @@ public partial class ShellViewModel : ObservableObject
                 IsSyncing = false;
                 SyncStatusText = FinalText();
                 SyncDataChanged?.Invoke(this, EventArgs.Empty);
+                SyncCompleted?.Invoke(this, EventArgs.Empty);
             });
         }
     }

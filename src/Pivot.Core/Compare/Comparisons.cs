@@ -1,0 +1,128 @@
+using Pivot.Core.Data;
+using Pivot.Core.Stats;
+
+namespace Pivot.Core.Compare;
+
+public static class Comparisons
+{
+    private const string Regular = "Regular Season";
+    private const double Epsilon = 1e-9;
+
+    private static readonly IReadOnlyList<string> RowKeys =
+        [.. StatKeys.Basic, "FG%", "3P%", "FT%", .. StatKeys.Advanced];
+
+    public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, string season, StatView view, string trendStat)
+    {
+        var seasonRows = players
+            .Select(p => p.Games.Where(g => g.Season == season && g.SeasonType == Regular).ToList())
+            .ToList();
+        var totals = seasonRows.Select(StatTotals.From).ToList();
+
+        var lastTen = players.Select(p =>
+        {
+            var games = p.Games
+                .Where(g => g.Season == season && g.Line.Min > 0)
+                .OrderBy(g => g.Date).ThenBy(g => g.Line.GameId, StringComparer.Ordinal)
+                .TakeLast(10)
+                .ToList();
+            var last = new List<(double X, double Y)>();
+            for (var i = 0; i < games.Count; i++)
+            {
+                var y = RowValue(StatTotals.From([games[i]]), trendStat, StatView.Totals);
+                if (y is not null) last.Add((i + 1, y.Value));
+            }
+            return new Series(p.PlayerId, p.Name, last);
+        }).ToList();
+
+        return new SeasonResult(BuildRows(totals, view), totals.Select(t => t.Games).ToList(), lastTen);
+    }
+
+    public static HeadToHeadResult HeadToHead(IReadOnlyList<ComparedPlayer> players, StatView view)
+    {
+        if (players.Count < 2)
+            return new HeadToHeadResult(BuildRows(players.Select(_ => StatTotals.From([])).ToList(), view), []);
+
+        var byGame = players
+            .Select(p => p.Games.GroupBy(g => g.Line.GameId).ToDictionary(x => x.Key, x => x.First()))
+            .ToList();
+
+        var games = new List<(H2HGame Game, PlayerGameRow[] Rows)>();
+        foreach (var id in byGame[0].Keys)
+        {
+            if (!byGame.All(d => d.ContainsKey(id))) continue;
+            var rows = byGame.Select(d => d[id]).ToArray();
+            var teams = rows.Select(r => r.Line.TeamId).ToList();
+            if (teams.Distinct().Count() < 2) continue;
+            var first = rows[0];
+            games.Add((new H2HGame(id, first.Date, first.Season, first.SeasonType, teams,
+                rows.Select(r => (int?)r.Line.Pts).ToList()), rows));
+        }
+
+        var ordered = games.OrderBy(g => g.Game.Date).ThenBy(g => g.Game.GameId, StringComparer.Ordinal).ToList();
+        var totals = players.Select((_, i) => StatTotals.From(ordered.Select(g => g.Rows[i]))).ToList();
+        return new HeadToHeadResult(BuildRows(totals, view), ordered.Select(g => g.Game).ToList());
+    }
+
+    public static CareerResult Career(IReadOnlyList<ComparedPlayer> players, StatView view, string seasonType, string chartStat)
+    {
+        var typed = players.Select(p => p.Games.Where(g => g.SeasonType == seasonType).ToList()).ToList();
+        var totals = typed.Select(StatTotals.From).ToList();
+
+        // Players without games are deliberately ignored: they have no points, so they must not force the fallback.
+        var useAge = players.Select((p, i) => (p, i)).Where(x => typed[x.i].Count > 0).All(x => x.p.BirthDate is not null);
+
+        var series = players.Select((p, i) =>
+        {
+            var points = new List<(double X, double Y)>();
+            var seasons = typed[i].GroupBy(g => g.Season).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+            for (var n = 0; n < seasons.Count; n++)
+            {
+                var y = RowValue(StatTotals.From(seasons[n]), chartStat, StatView.PerGame);
+                if (y is null) continue;
+                if (useAge)
+                {
+                    // An unparseable season has no age; skip it rather than plot an index among ages.
+                    if (Ages.AgeInSeason(p.BirthDate, seasons[n].Key) is { } age) points.Add((age, y.Value));
+                }
+                else points.Add((n + 1, y.Value));
+            }
+            return new Series(p.PlayerId, p.Name, points);
+        }).ToList();
+
+        var partial = players.Where(p => p.FromYear < 1996).Select(p => p.PlayerId).ToList();
+        return new CareerResult(BuildRows(totals, view), series,
+            useAge ? CareerAxis.Age : CareerAxis.SeasonOfCareer, partial);
+    }
+
+    /// <summary>Value of any row key (basic, percentage or advanced) for one set of totals. Null if there is no data.</summary>
+    internal static double? RowValue(StatTotals t, string key, StatView view)
+    {
+        if (t.Games == 0) return null;
+        return key switch
+        {
+            "FG%" => t.FgPct,
+            "3P%" => t.Fg3Pct,
+            "FT%" => t.FtPct,
+            "TS%" => t.TsPct,
+            "EFG%" => t.EfgPct,
+            "USG%" => t.UsgPct,
+            "AST/TO" => t.AstTo,
+            _ => t.Value(key, view),
+        };
+    }
+
+    private static List<StatRow> BuildRows(IReadOnlyList<StatTotals> totals, StatView view)
+        => RowKeys.Select(key =>
+        {
+            var values = totals.Select(t => RowValue(t, key, view)).ToList();
+            return new StatRow(key, values, Leaders(key, values));
+        }).ToList();
+
+    private static List<int> Leaders(string key, IReadOnlyList<double?> values)
+    {
+        var present = values.Select((v, i) => (v, i)).Where(x => x.v.HasValue).ToList();
+        if (present.Count < 2) return [];
+        var best = StatKeys.LowerIsBetter(key) ? present.Min(x => x.v!.Value) : present.Max(x => x.v!.Value);
+        return present.Where(x => Math.Abs(x.v!.Value - best) <= Epsilon).Select(x => x.i).ToList();
+    }
+}

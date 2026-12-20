@@ -28,7 +28,7 @@ public sealed class FakeStatsClient : INbaStatsClient
     public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
     {
         var call = new Call(endpoint, new Dictionary<string, string>(parameters));
-        Calls.Add(call);
+        lock (Calls) Calls.Add(call); // bio fetches run in parallel on the thread pool
         OnCall?.Invoke(call);
         ct.ThrowIfCancellationRequested();
         if (AlwaysThrow != null) throw AlwaysThrow;
@@ -42,6 +42,7 @@ public sealed class FakeStatsClient : INbaStatsClient
             "leaguegamelog" => parameters["PlayerOrTeam"] == "T" ? "leaguegamelog_team.json" : "leaguegamelog_player.json",
             "commonallplayers" => "commonallplayers.json",
             "leaguestandingsv3" => "leaguestandingsv3.json",
+            "commonplayerinfo" => "commonplayerinfo.json",
             _ => "empty_resultset.json",
         };
         if (endpoint != "commonallplayers" && FixtureOnlyForSeason != null && call.Season != FixtureOnlyForSeason)

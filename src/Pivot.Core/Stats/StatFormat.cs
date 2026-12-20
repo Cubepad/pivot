@@ -1,0 +1,50 @@
+using System.Globalization;
+
+namespace Pivot.Core.Stats;
+
+/// <summary>Display text for comparison rows: value formatting, friendly labels and bar lengths.</summary>
+public static class StatFormat
+{
+    public const string Missing = "—";
+
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    /// <summary>Explicit labels; internal so tests can check every row key has one.</summary>
+    internal static IReadOnlyDictionary<string, string> KnownLabels { get; } = new Dictionary<string, string>
+    {
+        ["PTS"] = "Points", ["REB"] = "Rebounds", ["AST"] = "Assists", ["STL"] = "Steals", ["BLK"] = "Blocks",
+        ["TOV"] = "Turnovers", ["MIN"] = "Minutes", ["FGM"] = "FGM", ["FGA"] = "FGA", ["FG3M"] = "3PM",
+        ["FG3A"] = "3PA", ["FTM"] = "FTM", ["FTA"] = "FTA", ["OREB"] = "Off. rebounds", ["DREB"] = "Def. rebounds",
+        ["PF"] = "Fouls", ["PLUS_MINUS"] = "+/−", ["FG%"] = "FG%", ["3P%"] = "3P%", ["FT%"] = "FT%",
+        ["TS%"] = "TS%", ["EFG%"] = "eFG%", ["USG%"] = "USG%", ["AST/TO"] = "AST/TO",
+    };
+
+    /// <summary>
+    /// Shooting percentages are fractions shown ×100 ("54.3%"); USG% is already ×100; AST/TO and per-game or
+    /// per-36 values have one decimal; totals are integers except minutes. Null is "—".
+    /// </summary>
+    public static string Format(string key, double? value, StatView view)
+    {
+        if (value is not { } v) return Missing;
+        return key switch
+        {
+            "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
+            "USG%" => v.ToString("0.0", Invariant) + "%",
+            "AST/TO" or "MIN" => v.ToString("0.0", Invariant),
+            _ when view == StatView.Totals => v.ToString("0", Invariant),
+            _ => v.ToString("0.0", Invariant),
+        };
+    }
+
+    public static string Label(string key) => KnownLabels.TryGetValue(key, out var label) ? label : key;
+
+    /// <summary>
+    /// Each bar's length as a fraction of the row's largest absolute value. Null, zero and negative values get 0,
+    /// and so does every value when the largest is 0.
+    /// </summary>
+    public static IReadOnlyList<double> BarFractions(IReadOnlyList<double?> values)
+    {
+        var max = values.Where(v => v.HasValue).Select(v => Math.Abs(v!.Value)).DefaultIfEmpty(0).Max();
+        return values.Select(v => v is { } x && x > 0 && max > 0 ? x / max : 0.0).ToList();
+    }
+}

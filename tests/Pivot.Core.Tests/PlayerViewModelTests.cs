@@ -1,0 +1,255 @@
+using Pivot.Core.Data;
+using Pivot.Core.Nba;
+using Pivot.Core.Players;
+using Pivot.Core.Tests.Fakes;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class PlayerViewModelTests : IDisposable
+{
+    private const int Bkn = 1610612751, Phi = 1610612755, Bos = 1610612738;
+    private const int P = 2544; // the commonplayerinfo fixture's player (born 1984-12-30)
+    private const int Old = 900009;
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-player-{Guid.NewGuid():N}.db");
+    private readonly string _cs;
+    private readonly FakeStatsClient _client = new();
+    private readonly List<Game> _games = [];
+    private readonly List<TeamGameLine> _teamLines = [];
+    private readonly List<PlayerGameLine> _lines = [];
+
+    public PlayerViewModelTests()
+    {
+        _cs = $"Data Source={_path};Pooling=False";
+        using var db = Open();
+        db.Migrate();
+        db.UpsertPlayers(new[]
+        {
+            new Player(P, "Pat Player", 2009, 2026),
+            new Player(Old, "Old Timer", 1990, 2001),
+        });
+        var teams = new List<TeamSeason>();
+        foreach (var s in new[] { "2025-26", "2026-27" })
+            teams.AddRange(new[]
+            {
+                new TeamSeason(Bkn, s, "Brooklyn", "Nets", "BKN"),
+                new TeamSeason(Phi, s, "Philadelphia", "76ers", "PHI"),
+                new TeamSeason(Bos, s, "Boston", "Celtics", "BOS"),
+            });
+        teams.Add(new TeamSeason(Phi, "2024-25", "Philadelphia", "76ers", "PHI")); // no BOS row for 2024-25
+        teams.Add(new TeamSeason(Bkn, "2000-01", "New Jersey", "Nets", "NJN"));
+        db.UpsertTeamSeasons(teams);
+
+        // 2024-25: one game for PHI, home vs BOS.
+        Play("G0", "2024-25", "Regular Season", new DateOnly(2024, 12, 1), P, Phi, Bos, playerHome: true, won: true, pts: 10);
+        // 2025-26: traded — PHI first, then BKN; plus a playoff game that the career table leaves out.
+        Play("G1", "2025-26", "Regular Season", new DateOnly(2025, 11, 1), P, Phi, Bos, playerHome: true, won: true, pts: 20);
+        Play("G2", "2025-26", "Regular Season", new DateOnly(2026, 1, 10), P, Bkn, Bos, playerHome: false, won: false, pts: 30);
+        Play("G3", "2025-26", "Regular Season", new DateOnly(2026, 2, 1), P, Bkn, Phi, playerHome: true, won: true, pts: 40);
+        Play("G4", "2025-26", "Playoffs", new DateOnly(2026, 4, 20), P, Bkn, Bos, playerHome: true, won: true, pts: 50);
+        // 2026-27 (current on 2026-12-18): one game for BKN, away at BOS.
+        Play("G5", "2026-27", "Regular Season", new DateOnly(2026, 11, 1), P, Bkn, Bos, playerHome: false, won: false, pts: 24);
+        // Old Timer: one game in 2000-01, nothing this season.
+        Play("G9", "2000-01", "Regular Season", new DateOnly(2001, 1, 5), Old, Bkn, Bos, playerHome: true, won: true, pts: 12);
+
+        db.UpsertGames(_games);
+        db.UpsertTeamGameLines(_teamLines);
+        db.UpsertPlayerGameLines(_lines);
+    }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
+            try { File.Delete(f); } catch { }
+    }
+
+    private PivotDb Open() => new(_cs);
+
+    private void Play(string id, string season, string type, DateOnly date, int player, int team, int opp, bool playerHome, bool won, int pts)
+    {
+        _games.Add(new Game(id, season, type, date, playerHome ? team : opp, playerHome ? opp : team, 100, 90));
+        _teamLines.Add(new TeamGameLine(id, team, playerHome, won, 100, 40, 10, 30, 20, 7, 5, 12, 18, 38, 80, 10, 25, 14, 20, 0));
+        _teamLines.Add(new TeamGameLine(id, opp, !playerHome, !won, 90, 40, 10, 30, 20, 7, 5, 12, 18, 38, 80, 10, 25, 14, 20, 0));
+        // 10 rebounds, 6 assists, 8/16 FG, 2/5 3P, 4/5 FT, +7.
+        _lines.Add(new PlayerGameLine(id, player, team, 34, pts, 10, 2, 8, 6, 1, 1, 3, 2, 8, 16, 2, 5, 4, 5, 7));
+    }
+
+    private PlayerViewModel Vm(INbaStatsClient? client = null, Action<Action>? dispatch = null) =>
+        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2026, 12, 18), dispatch);
+
+    private sealed class GatedClient(FakeStatsClient inner, Task gate) : INbaStatsClient
+    {
+        public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        {
+            await gate;
+            return await inner.GetAsync(endpoint, parameters, ct);
+        }
+    }
+
+    [Fact]
+    public void Career_rows_newest_first_with_combined_teams()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal("Pat Player", vm.Name);
+        Assert.Equal("2009–2027", vm.Years);
+        Assert.False(vm.PartialCareer);
+        Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.Career.Select(r => r.Season));
+        Assert.Equal(new[] { "BKN", "PHI/BKN", "PHI" }, vm.Career.Select(r => r.Teams));
+
+        var traded = vm.Career[1]; // Regular Season only: the playoff game is left out
+        Assert.Equal(3, traded.Games);
+        Assert.Equal(30, traded.Pts);
+        Assert.Equal(10, traded.Reb);
+        Assert.Equal(6, traded.Ast);
+        Assert.Equal(0.5, traded.FgPct);
+        Assert.Equal(0.4, traded.Fg3Pct);
+        Assert.Equal(0.8, traded.FtPct!.Value, 10);
+        Assert.Equal(30.0 / (2 * (16 + 0.44 * 5)), traded.TsPct!.Value, 10);
+
+        Assert.Equal("Brooklyn Nets", vm.Team); // the team of the most recent game
+
+        var old = Vm();
+        old.Load(Old);
+        Assert.True(old.PartialCareer);
+        Assert.Equal("NJN", Assert.Single(old.Career).Teams);
+    }
+
+    [Fact]
+    public void Game_log_matchup_and_result()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.LogSeasons);
+        Assert.Equal("2026-27", vm.LogSeason);
+        var only = Assert.Single(vm.GameLog);
+        Assert.Equal(new GameLogRow(new DateOnly(2026, 11, 1), "@ BOS", "L", 34, 24, 10, 6, 7), only);
+
+        vm.LogSeason = "2025-26"; // both season types, newest first
+        Assert.Equal(new[] { new DateOnly(2026, 4, 20), new DateOnly(2026, 2, 1), new DateOnly(2026, 1, 10), new DateOnly(2025, 11, 1) },
+            vm.GameLog.Select(g => g.Date));
+        Assert.Equal(new[] { "vs BOS", "vs PHI", "@ BOS", "vs BOS" }, vm.GameLog.Select(g => g.Matchup));
+        Assert.Equal(new[] { "W", "W", "L", "W" }, vm.GameLog.Select(g => g.Result));
+        Assert.Equal(new[] { 50, 40, 30, 20 }, vm.GameLog.Select(g => g.Pts));
+
+        vm.LogSeason = "2024-25"; // no abbreviation for BOS that season: the team id stands in
+        Assert.Equal($"vs {Bos}", Assert.Single(vm.GameLog).Matchup);
+    }
+
+    [Fact]
+    public void No_current_games_gives_null_current_season()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.NotNull(vm.CurrentSeason);
+        Assert.Equal(1, vm.CurrentSeason!.Games);
+        Assert.Equal(24, vm.CurrentSeason.Pts);
+
+        vm.Load(Old);
+        Assert.Null(vm.CurrentSeason);
+        Assert.Equal("2000-01", vm.LogSeason);
+        Assert.Single(vm.GameLog);
+    }
+
+    [Fact]
+    public async Task Bio_arrives_later_and_age_uses_today()
+    {
+        var gate = new TaskCompletionSource();
+        var queue = new List<Action>();
+        var vm = Vm(new GatedClient(_client, gate.Task), a => { lock (queue) queue.Add(a); });
+        vm.Load(P);
+        Assert.Null(vm.Bio);
+        Assert.Null(vm.Age);
+
+        var t = vm.LoadBioAsync();
+        gate.SetResult();
+        await t;
+        Assert.Null(vm.Bio); // still waiting for the dispatcher
+        List<Action> pending;
+        lock (queue) pending = queue.ToList();
+        Assert.NotEmpty(pending);
+        foreach (var a in pending) a();
+
+        Assert.Equal("Forward", vm.Bio!.Position);
+        Assert.Equal(41, vm.Age); // on 2026-12-18, before the 30 Dec birthday (the 1 Feb rule would say 42)
+    }
+
+    [Fact]
+    public async Task Bio_for_a_previous_player_is_ignored()
+    {
+        var gate = new TaskCompletionSource();
+        var vm = Vm(new GatedClient(_client, gate.Task));
+        vm.Load(P);
+        var t = vm.LoadBioAsync();
+        vm.Load(Old);
+        gate.SetResult();
+        await t;
+        Assert.Null(vm.Bio);
+        Assert.Null(vm.Age);
+        Assert.Equal("Old Timer", vm.Name);
+    }
+
+    [Fact]
+    public async Task Offline_bio_leaves_it_empty()
+    {
+        var vm = Vm(new FakeStatsClient { AlwaysThrow = new HttpRequestException("offline") });
+        vm.Load(P);
+        await vm.LoadBioAsync();
+        Assert.Null(vm.Bio);
+        Assert.Null(vm.Age);
+        Assert.Equal("Pat Player", vm.Name);
+    }
+
+    [Fact]
+    public void Unknown_player_loads_empty_without_throwing()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        vm.Load(123456);
+        Assert.True(vm.NotFound);
+        Assert.Equal("", vm.Name);
+        Assert.Equal("", vm.Years);
+        Assert.Equal("", vm.Team);
+        Assert.Empty(vm.Career);
+        Assert.Empty(vm.GameLog);
+        Assert.Empty(vm.LogSeasons);
+        Assert.Null(vm.CurrentSeason);
+        Assert.Null(vm.Bio);
+        Assert.False(vm.PartialCareer);
+        Assert.DoesNotContain(_client.Calls, c => c.Parameters.GetValueOrDefault("PlayerID") == "123456");
+    }
+
+    [Fact]
+    public async Task Age_text_shows_age_for_a_current_player()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal("", vm.AgeText);
+        await vm.LoadBioAsync();
+        Assert.Equal("Age 41", vm.AgeText);
+    }
+
+    [Fact]
+    public async Task Age_text_shows_birth_year_for_a_player_without_games_this_season()
+    {
+        using (var db = Open())
+            db.UpsertPlayerBio(new PlayerBio(Old, new DateOnly(1978, 8, 23), "Guard", "6-6", "212", "", "USA", 1996, 1, 13, DateTimeOffset.UtcNow));
+        var vm = Vm();
+        vm.Load(Old);
+        await vm.LoadBioAsync();
+        Assert.Equal(48, vm.Age);
+        Assert.Equal("Born 1978", vm.AgeText);
+    }
+
+    [Fact]
+    public async Task Age_text_is_empty_without_a_birth_date()
+    {
+        using (var db = Open())
+            db.UpsertPlayerBio(new PlayerBio(Old, null, "Guard", "", "", "", "", null, null, null, DateTimeOffset.UtcNow));
+        var vm = Vm();
+        vm.Load(Old);
+        await vm.LoadBioAsync();
+        Assert.Equal("", vm.AgeText);
+    }
+}

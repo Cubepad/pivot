@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Pivot.App.Views.SavedPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Pivot.Core.ViewModels"
+    xmlns:views="using:Pivot.App.Views">
+
+    <Page.Resources>
+        <Style x:Key="RowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="MinHeight" Value="64" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Padding="32,24,32,16" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Saved" Style="{StaticResource TitleTextBlockStyle}" MaxWidth="1040" />
+
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" MaxWidth="1040" Severity="Error" IsClosable="True" IsOpen="False" />
+
+        <ListView x:Name="SavedList" Grid.Row="2" MaxWidth="1040"
+                  ItemsSource="{x:Bind ViewModel.Items}"
+                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="SavedList_ItemClick"
+                  ItemContainerStyle="{StaticResource RowStyle}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:SavedItem">
+                    <Grid Padding="0,12" ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind views:SavedPage.ModeLabel(Mode)}" HorizontalAlignment="Right" />
+                            <TextBlock Text="{x:Bind views:SavedPage.DateLabel(CreatedAt)}" HorizontalAlignment="Right"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Tag="{x:Bind Id}" Click="Delete_Click" VerticalAlignment="Center"
+                                Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
+                                ToolTipService.ToolTip="Delete"
+                                AutomationProperties.Name="{x:Bind views:SavedPage.DeleteLabel(Name)}">
+                            <SymbolIcon Symbol="Delete" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <StackPanel x:Name="EmptyState" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Spacing="8" Margin="0,0,0,64" Visibility="Collapsed">
+            <FontIcon Glyph="&#xE74E;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock Text="No saved comparisons yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock Text="Save one from Compare to come back to it here."
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</Page>
