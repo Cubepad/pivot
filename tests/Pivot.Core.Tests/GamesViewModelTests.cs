@@ -1,0 +1,103 @@
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class GamesViewModelTests : IDisposable
+{
+    private const int Bos = 1610612738, Lal = 1610612747;
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-gsvm-{Guid.NewGuid():N}.db");
+    private readonly string _cs;
+
+    public GamesViewModelTests() { _cs = $"Data Source={_path};Pooling=False"; }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
+            if (File.Exists(f)) File.Delete(f);
+    }
+
+    private PivotDb Open() => new(_cs);
+
+    private void Seed(bool games = true)
+    {
+        using var db = Open();
+        db.Migrate();
+        if (!games) return;
+        db.UpsertTeamSeasons(new[]
+        {
+            new TeamSeason(Bos, "2024-25", "Boston", "Celtics", "BOS"),
+            new TeamSeason(Lal, "2024-25", "Los Angeles", "Lakers", "LAL"),
+        });
+        db.UpsertGames(new[]
+        {
+            new Game("A1", "2024-25", "Regular Season", new DateOnly(2025, 2, 4), Bos, Lal, 108, 112),
+            new Game("A2", "2024-25", "Regular Season", new DateOnly(2025, 2, 4), Lal, Bos, null, null),
+            new Game("B1", "2024-25", "Regular Season", new DateOnly(2025, 2, 8), Bos, Lal, 100, 90),
+        });
+    }
+
+    private GamesViewModel Vm(DateOnly today) => new(Open, () => today);
+
+    [Fact]
+    public void Games_default_to_latest_date_and_step_over_empty_days()
+    {
+        Seed();
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+        Assert.Single(vm.Games);
+        Assert.True(vm.HasPrevious);
+        Assert.False(vm.HasNext);
+        Assert.Null(vm.Message);
+
+        vm.Previous(); // skips the empty days between
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+        Assert.Equal(new[] { "A1", "A2" }, vm.Games.Select(g => g.GameId));
+        Assert.False(vm.HasPrevious);
+        Assert.True(vm.HasNext);
+        Assert.Equal("Not final", vm.Games[1].Status);
+        Assert.Equal("Final", vm.Games[0].Status);
+        Assert.Equal("LAL", vm.Games[0].AwayAbbr);
+        Assert.Equal(112, vm.Games[0].AwayPts);
+
+        vm.Next();
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+
+        vm.GoTo(new DateOnly(2025, 2, 6));
+        Assert.Empty(vm.Games);
+        Assert.Equal("No games on this day", vm.Message);
+        Assert.True(vm.HasPrevious);
+        Assert.True(vm.HasNext);
+    }
+
+    [Fact]
+    public void No_games_synced_at_all()
+    {
+        Seed(games: false);
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        Assert.Equal(new DateOnly(2025, 2, 20), vm.Date);
+        Assert.Empty(vm.Games);
+        Assert.Equal("No games synced yet", vm.Message);
+        Assert.False(vm.HasPrevious);
+        Assert.False(vm.HasNext);
+    }
+
+    [Fact]
+    public void Sparkline_only_when_cached()
+    {
+        Seed();
+        var pts = new List<ScorePoint> { new(1, 0, "12:00", 0, 0), new(1, 100, "10:20", 2, 0), new(5, 3000, "0:00", 108, 112) };
+        using (var db = Open()) db.SaveFlowJson("A1", GameFlowJson.Serialize(new GameFlow(pts, 5)), DateTimeOffset.UtcNow);
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        vm.GoTo(new DateOnly(2025, 2, 4));
+        var cached = vm.Games.Single(g => g.GameId == "A1");
+        Assert.NotNull(cached.Sparkline);
+        Assert.Equal(24, cached.Sparkline!.Count);
+        Assert.Equal("Final/OT", cached.Status);
+        Assert.Null(vm.Games.Single(g => g.GameId == "A2").Sparkline);
+        vm.GoTo(new DateOnly(2025, 2, 8));
+        Assert.Null(vm.Games[0].Sparkline);
+        Assert.Equal("Final", vm.Games[0].Status);
+    }
+}
