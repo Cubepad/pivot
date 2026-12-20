@@ -139,8 +139,8 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | Plan | Covers | Status |
 |---|---|---|
 | 1 | Foundation: navigation shell, NBA.com client, local database, background sync, Standings | Done (2026-12-18) |
-| 2 | Players and Compare: three modes, up to 4 players, saved comparisons, player page, player search | Planned: `plans/2026-12-18-pivot-players-compare.md` |
-| 3 | Game pages: box score, play-by-play on demand, game-flow graph | Not planned yet |
+| 2 | Players and Compare: three modes, up to 4 players, saved comparisons, player page, player search | Done (2026-12-19) |
+| 3 | Game pages: box score, play-by-play on demand, game-flow graph, Games by date | Planned: `plans/2026-12-19-pivot-game-pages.md` |
 | 4 | Team pages: overview, schedule and sparklines, splits, roster, team vs team | Not planned yet |
 | 5 | Home, global search (teams and games), visual polish, **team logos and player headshots** | Not planned yet |
 
