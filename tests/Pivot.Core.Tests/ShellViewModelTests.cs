@@ -212,6 +212,47 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Sync_is_available_by_default()
+    {
+        var vm = Make();
+        Assert.True(vm.SyncAvailable);
+        Assert.True(vm.CanRefresh);
+    }
+
+    [Fact]
+    public void CanRefresh_is_false_when_sync_is_unavailable_and_raises_change()
+    {
+        var vm = Make();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.SyncAvailable = false;
+
+        Assert.False(vm.CanRefresh);
+        Assert.Contains(nameof(ShellViewModel.CanRefresh), changed);
+    }
+
+    [Fact]
+    public async Task Start_does_nothing_when_sync_is_unavailable()
+    {
+        var calls = 0;
+        var vm = Make((_, _) => { calls++; return Task.CompletedTask; });
+        vm.SyncAvailable = false;
+        vm.LastSyncError = "Database: broken";
+        vm.SyncStatusText = "Sync unavailable";
+        var completed = 0;
+        vm.SyncCompleted += (_, _) => completed++;
+
+        await vm.StartSyncAsync();
+
+        Assert.Equal(0, calls);
+        Assert.Equal(0, completed);
+        Assert.False(vm.IsSyncing);
+        Assert.Equal("Database: broken", vm.LastSyncError);
+        Assert.Equal("Sync unavailable", vm.SyncStatusText);
+    }
+
+    [Fact]
     public void Progress_updates_status_text()
     {
         var vm = Make();

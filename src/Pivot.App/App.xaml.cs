@@ -67,6 +67,7 @@ public partial class App : Application
         var shell = Services.GetRequiredService<ShellViewModel>();
         if (migrateError != null)
         {
+            shell.SyncAvailable = false; // Refresh stays off: a sync would run against an unmigrated schema
             shell.LastSyncError = "Database: " + migrateError.Message;
             shell.SyncStatusText = "Sync unavailable";
         }

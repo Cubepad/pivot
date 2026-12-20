@@ -24,8 +24,16 @@ public partial class ShellViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanRefresh))]
     public partial bool IsSyncing { get; set; }
 
-    /// <summary>Whether a new sync may be started: never while one is running.</summary>
-    public bool CanRefresh => !IsSyncing;
+    /// <summary>
+    /// Whether syncing can work at all this session; false when the database couldn't be migrated, so a sync would
+    /// run against the wrong schema. Defaults to true.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    public partial bool SyncAvailable { get; set; } = true;
+
+    /// <summary>Whether a new sync may be started: never while one is running or when sync is unavailable.</summary>
+    public bool CanRefresh => SyncAvailable && !IsSyncing;
 
     /// <summary>When the last clean sync finished, or null if none is recorded.</summary>
     [ObservableProperty]
@@ -103,10 +111,10 @@ public partial class ShellViewModel : ObservableObject
         }
     }
 
-    /// <summary>Runs the sync; never throws into the caller.</summary>
+    /// <summary>Runs the sync; never throws into the caller. Does nothing while one runs or when sync is unavailable.</summary>
     public async Task StartSyncAsync()
     {
-        if (IsSyncing) return;
+        if (!CanRefresh) return;
         IsSyncing = true;
         LastSyncError = null;
         var ranToEnd = false;
