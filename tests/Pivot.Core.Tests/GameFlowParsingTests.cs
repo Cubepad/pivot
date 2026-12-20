@@ -95,14 +95,14 @@ public class GameFlowParsingTests
     }
 
     [Fact]
-    public void Lower_score_is_skipped_as_bad_data()
+    public void Later_lower_score_is_recorded()
     {
         var flow = GameFlowParsing.FromV2(PbpV2(
             new object?[] { 1, 1, "10:00", "0 - 2" },
             new object?[] { 2, 1, "9:00", "0 - 1" },
             new object?[] { 3, 1, "8:00", "3 - 2" }))!;
 
-        Assert.Equal(new[] { (0, 0), (2, 0), (2, 3) }, flow.Points.Select(p => (p.Home, p.Away)));
+        Assert.Equal(new[] { (0, 0), (2, 0), (1, 0), (2, 3) }, flow.Points.Select(p => (p.Home, p.Away)));
     }
 
     [Fact]
@@ -112,6 +112,7 @@ public class GameFlowParsingTests
         Assert.Null(GameFlowParsing.FromV3(JsonDocument.Parse("{}").RootElement));
         Assert.Null(GameFlowParsing.FromV3(JsonDocument.Parse("""{"game":{"actions":[{"actionNumber":1,"period":1}]}}""").RootElement));
         Assert.Null(GameFlowParsing.FromV2(PbpV2()));
+        Assert.Null(GameFlowParsing.FromV2(PbpV2(new object?[] { 1, 1, "10:00", null }, new object?[] { 2, 1, "9:00", null })));
     }
 
     [Fact]
@@ -162,5 +163,7 @@ public class GameFlowParsingTests
     [InlineData("""{"periods":"x","points":[]}""")]
     [InlineData("""{"periods":4,"points":[[1,2,3]]}""")]
     [InlineData("""{"periods":4,"points":[["a",0,"12:00",0,0]]}""")]
+    [InlineData("""{"periods":4,"points":[]}""")]
+    [InlineData("""{"periods":0,"points":[[1,0,"12:00",0,0]]}""")]
     public void Malformed_flow_json_gives_null(string text) => Assert.Null(GameFlowJson.Deserialize(text));
 }

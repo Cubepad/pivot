@@ -129,12 +129,13 @@ public static partial class GameFlowParsing
         foreach (var r in ordered)
         {
             if (r.Home is not { } h || r.Away is not { } a) continue;
-            if (h < home || a < away) continue; // scores never go down: bad data
             if (h == home && a == away) continue;
             home = h;
             away = a;
             points.Add(new ScorePoint(r.Period, Clock.Elapsed(r.Period, r.Remaining), Clock.Format(r.Remaining), h, a));
         }
+
+        if (points.Count == 1) return null; // no scores at all: nothing to draw
 
         var periods = ordered.Max(r => r.Period);
         if (periods < 4) periods = 4;
@@ -210,7 +211,7 @@ public static class GameFlowJson
             using var doc = JsonDocument.Parse(text);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("periods", out var periods) || !periods.TryGetInt32(out var nPeriods)
+                || !root.TryGetProperty("periods", out var periods) || !periods.TryGetInt32(out var nPeriods) || nPeriods < 1
                 || !root.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array)
                 return null;
 
@@ -225,6 +226,7 @@ public static class GameFlowJson
                     return null;
                 points.Add(new ScorePoint(period, elapsed, f[2].GetString()!, home, away));
             }
+            if (points.Count == 0) return null;
             return new GameFlow(points, nPeriods);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
