@@ -1,4 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Globalization;
+using Pivot.Core.Data;
 using Pivot.Core.Sync;
 
 namespace Pivot.Core.ViewModels;
@@ -8,12 +10,34 @@ public partial class ShellViewModel : ObservableObject
 {
     private readonly Func<IProgress<SyncProgress>, CancellationToken, Task> _runSync;
     private readonly Action<Action> _dispatch;
+    private readonly Func<PivotDb>? _openDb;
+    private readonly TimeProvider _time;
+    private readonly bool _loaded;
+
+    private const string SyncOnStartupKey = "sync.on_startup";
+    private const string LastUpdatedKey = "sync.last_updated";
 
     [ObservableProperty]
     public partial string SyncStatusText { get; set; } = "Not synced yet";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRefresh))]
     public partial bool IsSyncing { get; set; }
+
+    /// <summary>Whether a new sync may be started: never while one is running.</summary>
+    public bool CanRefresh => !IsSyncing;
+
+    /// <summary>When the last clean sync finished, or null if none is recorded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LastUpdatedText))]
+    public partial DateTimeOffset? LastUpdated { get; set; }
+
+    public string LastUpdatedText =>
+        SyncText.LastUpdated(LastUpdated, _time.GetUtcNow(), TimeZoneInfo.Local, CultureInfo.CurrentCulture);
+
+    /// <summary>Whether the app syncs when it starts. Changes are saved at once.</summary>
+    [ObservableProperty]
+    public partial bool SyncOnStartup { get; set; } = true;
 
     [ObservableProperty]
     public partial string? LastSyncError { get; set; }
@@ -25,10 +49,55 @@ public partial class ShellViewModel : ObservableObject
     public event EventHandler? SyncCompleted;
 
     /// <param name="dispatch">Runs an action on the UI thread. Defaults to running inline.</param>
-    public ShellViewModel(Func<IProgress<SyncProgress>, CancellationToken, Task> runSync, Action<Action>? dispatch = null)
+    /// <param name="openDb">Opens a database for one settings read or write. Null means nothing is persisted.</param>
+    /// <param name="time">Clock for "last updated". Defaults to the system clock.</param>
+    public ShellViewModel(
+        Func<IProgress<SyncProgress>, CancellationToken, Task> runSync,
+        Action<Action>? dispatch = null,
+        Func<PivotDb>? openDb = null,
+        TimeProvider? time = null)
     {
         _runSync = runSync;
         _dispatch = dispatch ?? (a => a());
+        _openDb = openDb;
+        _time = time ?? TimeProvider.System;
+
+        try
+        {
+            if (_openDb is not null)
+            {
+                using var db = _openDb();
+                SyncOnStartup = db.GetSetting(SyncOnStartupKey) != "false";
+                if (DateTimeOffset.TryParse(db.GetSetting(LastUpdatedKey), CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind, out var last))
+                    LastUpdated = last;
+            }
+        }
+        catch (Exception)
+        {
+            // Settings are a convenience; defaults apply.
+        }
+
+        _loaded = true;
+    }
+
+    partial void OnSyncOnStartupChanged(bool value)
+    {
+        if (_loaded) Save(SyncOnStartupKey, value ? "true" : "false");
+    }
+
+    private void Save(string key, string value)
+    {
+        if (_openDb is null) return;
+        try
+        {
+            using var db = _openDb();
+            db.SetSetting(key, value);
+        }
+        catch (Exception)
+        {
+            // The value still applies for this session.
+        }
     }
 
     /// <summary>Runs the sync; never throws into the caller.</summary>
@@ -36,9 +105,12 @@ public partial class ShellViewModel : ObservableObject
     {
         if (IsSyncing) return;
         IsSyncing = true;
+        LastSyncError = null;
+        var ranToEnd = false;
         try
         {
             await _runSync(new DispatchingProgress(this), CancellationToken.None);
+            ranToEnd = true;
         }
         catch (OperationCanceledException)
         {
@@ -54,6 +126,13 @@ public partial class ShellViewModel : ObservableObject
             _dispatch(() =>
             {
                 IsSyncing = false;
+                if (ranToEnd && LastSyncError is null)
+                {
+                    var now = _time.GetUtcNow();
+                    LastUpdated = now;
+                    Save(LastUpdatedKey, now.ToString("O", CultureInfo.InvariantCulture));
+                }
+
                 SyncStatusText = FinalText();
                 SyncDataChanged?.Invoke(this, EventArgs.Empty);
                 SyncCompleted?.Invoke(this, EventArgs.Empty);
