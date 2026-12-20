@@ -13,15 +13,22 @@ public record BoxRow(int PlayerId, string Name, string Position, string Min, int
 public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
     IReadOnlyList<BoxRow> Bench, bool StartersKnown, BoxRow Totals);
 
-/// <summary>A game's page: box score from SQLite, then starters and game flow fetched (or cached) in the background.</summary>
+/// <summary>
+/// A game's page: box score from SQLite, then starters and game flow fetched (or cached) in the background. A game
+/// without both scores (scheduled, live, or final but not synced yet) shows its matchup and status only and fetches
+/// nothing, so the play-by-play cache is never marked unavailable before the game is played.
+/// </summary>
 public partial class GameViewModel : ObservableObject
 {
     public const string OfflineMessage = "Game flow needs a connection the first time you open a game";
     public const string UnavailableMessage = "Play-by-play isn't available for this game";
+    public const string NoBoxScoreMessage = "The box score and game flow appear once the game is final and synced";
 
     private readonly Func<PivotDb> _openDb;
     private readonly GameDetailsService _details;
     private readonly Action<Action> _dispatch;
+    private readonly TimeZoneInfo _zone;
+    private readonly CultureInfo _culture;
     private IReadOnlyList<BoxLine> _box = [];
     private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
     private int _loadVersion;
@@ -60,11 +67,14 @@ public partial class GameViewModel : ObservableObject
     /// <summary>The most recent <see cref="Load"/>'s background work; lets tests (and callers) wait for it. Never faults.</summary>
     public Task? LastLoad { get; private set; }
 
-    public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null)
+    public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null,
+        TimeZoneInfo? zone = null, CultureInfo? culture = null)
     {
         _openDb = openDb;
         _details = details;
         _dispatch = dispatch ?? (a => a());
+        _zone = zone ?? TimeZoneInfo.Local;
+        _culture = culture ?? CultureInfo.CurrentCulture;
     }
 
     /// <summary>Builds the box score from SQLite now, then loads starters and flow. An unknown id sets <see cref="NotFound"/> and fetches nothing.</summary>
@@ -108,6 +118,15 @@ public partial class GameViewModel : ObservableObject
         _teamLines = teamLines;
         HeaderText = Header(game);
         SubText = Sub(game, null);
+        if (!IsFinal(game))
+        {
+            // Nothing to fetch yet: a box score or play-by-play request now would only find nothing.
+            Teams = [];
+            FlowLoading = false;
+            FlowMessage = NoBoxScoreMessage;
+            LastLoad = Task.CompletedTask;
+            return;
+        }
         Teams = BuildTeams(game, []);
         FlowLoading = true;
         LastLoad = LoadDetailsAsync(game, version);
@@ -156,15 +175,15 @@ public partial class GameViewModel : ObservableObject
         return $"{abbr} {run.Points}\u20130 run \u00b7 {Clock.PeriodLabel(first.Period)}";
     }
 
-    private static bool IsFinal(GameSummary g) => g.HomePts != null && g.AwayPts != null;
+    private static bool IsFinal(GameSummary g) => GameStatusText.Played(g);
 
     private static string Header(GameSummary g) =>
         IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}" : $"{g.AwayAbbr} @ {g.HomeAbbr}";
 
-    private static string Sub(GameSummary g, GameFlow? flow)
+    private string Sub(GameSummary g, GameFlow? flow)
     {
         var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)} \u00b7 {g.SeasonType}";
-        if (!IsFinal(g)) return text + " \u00b7 Not final";
+        if (!IsFinal(g)) return text + " \u00b7 " + GameStatusText.Unplayed(g, _zone, _culture);
         if (flow is { Periods: > 4 })
             return text + (flow.Periods == 5 ? " \u00b7 Final/OT" : $" \u00b7 Final/{flow.Periods - 4}OT");
         return text + " \u00b7 Final";

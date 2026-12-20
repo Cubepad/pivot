@@ -9,7 +9,10 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A game in the day's list, formatted for display. Scores are blank until the game has one.</summary>
+/// <summary>
+/// A game in the day's list, formatted for display. Scores are blank until the game has one; Status then says "Live",
+/// "Final" or the tip-off time, and the accessible name ("BOS at LAL, 7:30 PM") carries it.
+/// </summary>
 public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScore, string HomeAbbr, string HomeScore,
     string Status, IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, string AutomationName)
 {
