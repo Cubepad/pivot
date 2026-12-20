@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -28,7 +27,7 @@ public sealed partial class GamePage : Page
 {
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
-    private DispatcherQueueTimer? _noteTimer;
+    private readonly CompareNote _note;
 
     public GameViewModel ViewModel { get; }
 
@@ -40,8 +39,9 @@ public sealed partial class GamePage : Page
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _note = new CompareNote(CompareBar);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Unloaded += (_, _) => _noteTimer?.Stop();
+        Unloaded += (_, _) => _note.Stop();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -270,34 +270,14 @@ public sealed partial class GamePage : Page
         string note;
         try
         {
-            if (_compare.AddPlayer(item.PlayerId)) note = $"Added {item.Name} to Compare";
-            else if (_compare.Players.Any(p => p.PlayerId == item.PlayerId)) note = $"{item.Name} is already in Compare";
-            else if (_compare.Players.Count >= CompareViewModel.MaxPlayers) note = $"Compare already has {CompareViewModel.MaxPlayers} players";
-            else note = $"Couldn't add {item.Name} to Compare"; // not in the local players table, or a database failure
+            note = CompareNote.Add(_compare, item.PlayerId, item.Name);
         }
         catch (Exception ex)
         {
             ShowError("Couldn't add the player to Compare", ex);
             return;
         }
-        ShowNote(note);
-    }
-
-    /// <summary>A short note at the top of the page that closes itself after about three seconds.</summary>
-    private void ShowNote(string text)
-    {
-        CompareBar.Title = text;
-        CompareBar.Message = "";
-        CompareBar.IsOpen = true;
-        if (_noteTimer == null)
-        {
-            _noteTimer = DispatcherQueue.CreateTimer();
-            _noteTimer.Interval = TimeSpan.FromSeconds(3);
-            _noteTimer.IsRepeating = false;
-            _noteTimer.Tick += (_, _) => CompareBar.IsOpen = false;
-        }
-        _noteTimer.Stop(); // restart the countdown for a new note
-        _noteTimer.Start();
+        _note.Show(note);
     }
 
     private void ShowError(string title, Exception ex)
