@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using Pivot.Core.Stats;
 
 namespace Pivot.Core.Data;
 
@@ -570,6 +571,26 @@ public sealed class PivotDb : IDisposable
         var list = new List<string>();
         while (r.Read()) list.Add(r.GetString(0));
         return list;
+    }
+
+    /// <summary>
+    /// League true shooting per season and season type over every team game line: Σpts ÷ (2 × (Σfga + 0.44 × Σfta)).
+    /// Seasons without any attempts are left out.
+    /// </summary>
+    public LeagueAverages GetLeagueAverages()
+    {
+        using var cmd = Cmd(
+            "SELECT g.season, g.season_type, SUM(t.pts), SUM(t.fga) + 0.44 * SUM(t.fta) " +
+            "FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
+            "GROUP BY g.season, g.season_type");
+        using var r = cmd.ExecuteReader();
+        var ts = new Dictionary<(string Season, string SeasonType), double>();
+        while (r.Read())
+        {
+            var attempts = r.GetDouble(3);
+            if (attempts > 0) ts[(r.GetString(0), r.GetString(1))] = r.GetInt64(2) / (2 * attempts);
+        }
+        return new LeagueAverages(ts);
     }
 
     /// <summary>The newest season that has any game, or null when none are synced.</summary>

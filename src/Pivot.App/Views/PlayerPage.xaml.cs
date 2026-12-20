@@ -13,7 +13,7 @@ namespace Pivot.App.Views;
 
 /// <summary>A career table row, formatted for display.</summary>
 public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName)
+    string FgPct, string Fg3Pct, string FtPct, string TsPct, string RtsPct, string AutomationName)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -156,6 +156,7 @@ public sealed partial class PlayerPage : Page, IPageState
         RebTile.Text = StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame);
         AstTile.Text = StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame);
         TsTile.Text = StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame);
+        RtsTile.Text = StatFormat.Format("rTS%", ViewModel.CurrentRts, StatView.PerGame);
     }
 
     private void RenderCareer()
@@ -164,11 +165,11 @@ public sealed partial class PlayerPage : Page, IPageState
         {
             string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
             var item = new CareerItem(r.Season, r.Teams, r.Games.ToString(CultureInfo.InvariantCulture),
-                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), "");
+                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "");
             return item with
             {
                 AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
-                    $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}",
+                    $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}, relative TS {item.RtsPct}",
             };
         }).ToList();
         CareerList.ItemsSource = items;

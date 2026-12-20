@@ -33,7 +33,7 @@ public static class CompareRows
     {
         ("Box score", ["GP", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "MIN", "PLUS_MINUS"]),
         ("Shooting", ["FG%", "FGM", "FGA", "3P%", "FG3M", "FG3A", "FT%", "FTM", "FTA"]),
-        ("Advanced", ["TS%", "EFG%", "USG%", "AST/TO"]),
+        ("Advanced", ["TS%", "rTS%", "EFG%", "USG%", "AST/TO"]),
     };
 
     /// <summary>

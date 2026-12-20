@@ -8,7 +8,7 @@ namespace Pivot.Core.ViewModels;
 
 /// <summary>One Regular Season row of the career table. Per-game values; percentages are fractions. Teams reads like "BKN/PHI".</summary>
 public record CareerSeasonRow(string Season, string Teams, int Games, double? Pts, double? Reb, double? Ast,
-    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct);
+    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct, double? RtsPct);
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
 public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId);
@@ -24,6 +24,7 @@ public partial class PlayerViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private IReadOnlyList<PlayerGameRow> _games = [];
     private Dictionary<(int, string), TeamSeason?> _teams = new();
+    private LeagueAverages _league = LeagueAverages.Empty;
     private int _loadVersion;
     private bool _suppress;
     private bool _playsThisSeason;
@@ -62,6 +63,10 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Regular Season totals for the current season; null when the player hasn't played in it.</summary>
     [ObservableProperty]
     public partial StatTotals? CurrentSeason { get; set; }
+
+    /// <summary>Current season rTS% (a fraction): TS% minus the league's; null without a current season or league figure.</summary>
+    [ObservableProperty]
+    public partial double? CurrentRts { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<CareerSeasonRow> Career { get; set; } = [];
@@ -108,6 +113,7 @@ public partial class PlayerViewModel : ObservableObject
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
+            _league = player == null ? LeagueAverages.Empty : db.GetLeagueAverages();
             foreach (var g in _games)
             {
                 Lookup(db, teams, g.Line.TeamId, g.Season);
@@ -128,6 +134,7 @@ public partial class PlayerViewModel : ObservableObject
         var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
         var totals = StatTotals.From(current);
         CurrentSeason = totals.Games == 0 ? null : totals;
+        CurrentRts = totals.Games == 0 ? null : _league.RelativeTs(current);
 
         Career = _games
             .Where(g => g.SeasonType == RegularSeason)
@@ -170,7 +177,7 @@ public partial class PlayerViewModel : ObservableObject
         var teams = string.Join("/", season.Select(g => g.Line.TeamId).Distinct().Select(id => Abbreviation(id, season.Key)));
         return new CareerSeasonRow(season.Key, teams, t.Games,
             t.Value("PTS", StatView.PerGame), t.Value("REB", StatView.PerGame), t.Value("AST", StatView.PerGame),
-            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct);
+            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(season));
     }
 
     partial void OnLogSeasonChanged(string value)

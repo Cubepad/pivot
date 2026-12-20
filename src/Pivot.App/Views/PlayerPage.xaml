@@ -119,6 +119,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Border Style="{StaticResource TileStyle}">
                                                 <StackPanel Spacing="4">
@@ -142,6 +143,12 @@
                                                 <StackPanel Spacing="4">
                                                     <TextBlock Text="TS%" Style="{StaticResource ColumnHeaderStyle}" />
                                                     <TextBlock x:Name="TsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Grid.Column="4" Style="{StaticResource TileStyle}">
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="rTS%" Style="{StaticResource ColumnHeaderStyle}" />
+                                                    <TextBlock x:Name="RtsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
                                                 </StackPanel>
                                             </Border>
                                         </Grid>
@@ -175,6 +182,7 @@
                                                         <ColumnDefinition Width="60" />
                                                         <ColumnDefinition Width="60" />
                                                         <ColumnDefinition Width="60" />
+                                                        <ColumnDefinition Width="60" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="Season" Style="{StaticResource ColumnHeaderStyle}" />
                                                     <TextBlock Grid.Column="1" Text="Team" Style="{StaticResource ColumnHeaderStyle}" />
@@ -186,6 +194,7 @@
                                                     <TextBlock Grid.Column="7" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
                                                     <TextBlock Grid.Column="8" Text="FT%" Style="{StaticResource NumberHeaderStyle}" />
                                                     <TextBlock Grid.Column="9" Text="TS%" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="10" Text="rTS%" Style="{StaticResource NumberHeaderStyle}" />
                                                 </Grid>
                                             </ListView.Header>
                                             <ListView.ItemTemplate>
@@ -202,6 +211,7 @@
                                                             <ColumnDefinition Width="60" />
                                                             <ColumnDefinition Width="60" />
                                                             <ColumnDefinition Width="60" />
+                                                            <ColumnDefinition Width="60" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                                                         <TextBlock Grid.Column="1" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -213,6 +223,7 @@
                                                         <TextBlock Grid.Column="7" Text="{x:Bind Fg3Pct}" Style="{StaticResource NumberStyle}" />
                                                         <TextBlock Grid.Column="8" Text="{x:Bind FtPct}" Style="{StaticResource NumberStyle}" />
                                                         <TextBlock Grid.Column="9" Text="{x:Bind TsPct}" Style="{StaticResource NumberStyle}" />
+                                                        <TextBlock Grid.Column="10" Text="{x:Bind RtsPct}" Style="{StaticResource NumberStyle}" />
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListView.ItemTemplate>

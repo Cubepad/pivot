@@ -168,4 +168,29 @@ public class PlayerQueryTests
         Assert.Equal(2, db.GetGamesWithAll(new[] { Harden }).Count);
         Assert.Equal(2, db.GetGamesWithAll(new[] { Harden, Harden }).Count);
     }
+
+    [Fact]
+    public void League_averages_true_shooting_by_season_and_type()
+    {
+        using var db = Seed();
+        // A 2024-25 playoff game must not mix into the regular season; a season without attempts is left out.
+        db.UpsertGames(new[]
+        {
+            new Game("G5", "2024-25", "Playoffs", new DateOnly(2025, 4, 25), T1, T2, 100, 100),
+            new Game("G6", "2023-24", "Regular Season", new DateOnly(2024, 1, 5), T1, T2, 0, 0),
+        });
+        db.UpsertTeamGameLines(new[]
+        {
+            Team("G5", T1, true, true, 60, 10, 10), Team("G5", T2, false, false, 64, 30, 10),
+            Team("G6", T1, true, true, 0, 0, 10), Team("G6", T2, false, false, 0, 0, 10),
+        });
+
+        var league = db.GetLeagueAverages();
+        // Every team line has 100 points. 2024-25 regular season: G1–G3, fga 480, fta 117.
+        Assert.Equal(600 / (2 * (480 + 0.44 * 117)), league.Ts("2024-25", "Regular Season")!.Value, 12);
+        Assert.Equal(200 / (2 * (124 + 0.44 * 40)), league.Ts("2024-25", "Playoffs")!.Value, 12);
+        Assert.Equal(200 / (2 * (167 + 0.44 * 41)), league.Ts("2025-26", "Playoffs")!.Value, 12);
+        Assert.Null(league.Ts("2023-24", "Regular Season"));
+        Assert.Equal(3, league.TsPct.Count);
+    }
 }

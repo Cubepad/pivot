@@ -31,6 +31,7 @@ public partial class CompareViewModel : ObservableObject
     private readonly Dictionary<int, Task<PlayerBio?>> _bioTasks = new(); // in flight, or succeeded
     private readonly HashSet<int> _biosApplied = new(); // succeeded and applied to the cache
     private readonly Dictionary<int, ComparedPlayer?> _cache = new(); // null: the id isn't in players
+    private LeagueAverages? _league; // read with the players' games; null until then
     // Everything below runs on the UI thread in the app; the lock only keeps tests with an inline dispatcher safe.
     private readonly object _gate = new();
     private bool _suppress;
@@ -167,7 +168,7 @@ public partial class CompareViewModel : ObservableObject
     /// <summary>Re-reads every player's games and birth date (after a sync), then recalculates.</summary>
     public void Refresh()
     {
-        lock (_gate) _cache.Clear();
+        lock (_gate) { _cache.Clear(); _league = null; }
         if (Mode == "Career") StartBioLoad(); // a natural moment to retry bios that failed earlier
         Recalculate();
     }
@@ -188,7 +189,8 @@ public partial class CompareViewModel : ObservableObject
             }
 
             List<ComparedPlayer> players;
-            try { players = ComparedPlayers(); }
+            LeagueAverages league;
+            try { (players, league) = ComparedPlayers(); }
             catch (Exception ex) when (IsDbFailure(ex))
             {
                 SeasonData = null; H2HData = null; CareerData = null;
@@ -204,18 +206,18 @@ public partial class CompareViewModel : ObservableObject
             switch (Mode)
             {
                 case "HeadToHead":
-                    h2h = Comparisons.HeadToHead(players, View);
+                    h2h = Comparisons.HeadToHead(players, View, league);
                     if (players.Count < 2) messages.Add("Add another player for head-to-head");
                     else if (h2h.Games.Count == 0) messages.Add("These players never faced each other");
                     break;
                 case "Career":
-                    career = Comparisons.Career(players, View, CareerSeasonType, ChartStat);
+                    career = Comparisons.Career(players, View, CareerSeasonType, ChartStat, league);
                     if (career.PartialCareerPlayerIds.Count > 0) messages.Add("Career stats from 1996-97 on");
                     if (career.Axis == CareerAxis.SeasonOfCareer)
                         messages.Add(BiosLoading() ? "Loading ages…" : "Ages unavailable — showing season of career");
                     break;
                 default:
-                    season = Comparisons.ThisSeason(players, Season, View, ChartStat);
+                    season = Comparisons.ThisSeason(players, Season, View, ChartStat, league);
                     if (season.GamesPlayed.All(g => g == 0)) messages.Add($"No games for these players in {Season}");
                     break;
             }
@@ -228,16 +230,20 @@ public partial class CompareViewModel : ObservableObject
         }
     }
 
-    /// <summary>The current players from memory, reading from SQLite only those not loaded yet. Throws on database failure.</summary>
-    private List<ComparedPlayer> ComparedPlayers()
+    /// <summary>
+    /// The current players and the league averages from memory, reading from SQLite only what isn't loaded yet.
+    /// Throws on database failure.
+    /// </summary>
+    private (List<ComparedPlayer> Players, LeagueAverages League) ComparedPlayers()
     {
         var ids = Players.Select(p => p.PlayerId).ToHashSet();
         foreach (var gone in _cache.Keys.Where(id => !ids.Contains(id)).ToList()) _cache.Remove(gone);
 
         var missing = Players.Where(p => !_cache.ContainsKey(p.PlayerId)).ToList();
-        if (missing.Count > 0)
+        if (missing.Count > 0 || _league == null)
         {
             using var db = _openDb();
+            _league ??= db.GetLeagueAverages();
             foreach (var chip in missing)
             {
                 var p = db.GetPlayer(chip.PlayerId);
@@ -245,7 +251,7 @@ public partial class CompareViewModel : ObservableObject
                     db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
             }
         }
-        return Players.Select(c => _cache[c.PlayerId]).OfType<ComparedPlayer>().ToList();
+        return (Players.Select(c => _cache[c.PlayerId]).OfType<ComparedPlayer>().ToList(), _league);
     }
 
     /// <summary>A current player's bio fetch has started and its result isn't in yet.</summary>
@@ -368,7 +374,7 @@ public partial class CompareViewModel : ObservableObject
         }
         finally { _suppress = false; }
 
-        lock (_gate) _cache.Clear();
+        lock (_gate) { _cache.Clear(); _league = null; }
         try { using var db = _openDb(); db.SetSetting(ModeSetting, Mode); }
         catch (Exception) { /* remembering the mode is best effort */ }
         if (Mode == "Career") StartBioLoad();

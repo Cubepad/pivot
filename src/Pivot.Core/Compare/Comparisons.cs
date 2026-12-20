@@ -11,13 +11,12 @@ public static class Comparisons
     private static readonly IReadOnlyList<string> RowKeys =
         [.. StatKeys.Basic, "FG%", "3P%", "FT%", .. StatKeys.Advanced];
 
-    public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, string season, StatView view, string trendStat)
+    public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, string season, StatView view, string trendStat,
+        LeagueAverages league)
     {
         var seasonRows = players
             .Select(p => p.Games.Where(g => g.Season == season && g.SeasonType == Regular).ToList())
             .ToList();
-        var totals = seasonRows.Select(StatTotals.From).ToList();
-
         var lastTen = players.Select(p =>
         {
             var games = p.Games
@@ -28,19 +27,20 @@ public static class Comparisons
             var last = new List<(double X, double Y)>();
             for (var i = 0; i < games.Count; i++)
             {
-                var y = RowValue(StatTotals.From([games[i]]), trendStat, StatView.Totals);
+                var y = RowValue([games[i]], trendStat, StatView.Totals, league);
                 if (y is not null) last.Add((i + 1, y.Value));
             }
             return new Series(p.PlayerId, p.Name, last);
         }).ToList();
 
-        return new SeasonResult(BuildRows(totals, view), totals.Select(t => t.Games).ToList(), lastTen);
+        var rows = BuildRows(seasonRows, view, league);
+        return new SeasonResult(rows, seasonRows.Select(r => StatTotals.From(r).Games).ToList(), lastTen);
     }
 
-    public static HeadToHeadResult HeadToHead(IReadOnlyList<ComparedPlayer> players, StatView view)
+    public static HeadToHeadResult HeadToHead(IReadOnlyList<ComparedPlayer> players, StatView view, LeagueAverages league)
     {
         if (players.Count < 2)
-            return new HeadToHeadResult(BuildRows(players.Select(_ => StatTotals.From([])).ToList(), view), []);
+            return new HeadToHeadResult(BuildRows(players.Select(_ => (IReadOnlyList<PlayerGameRow>)[]).ToList(), view, league), []);
 
         var byGame = players
             .Select(p => p.Games.GroupBy(g => g.Line.GameId).ToDictionary(x => x.Key, x => x.First()))
@@ -59,14 +59,14 @@ public static class Comparisons
         }
 
         var ordered = games.OrderBy(g => g.Game.Date).ThenBy(g => g.Game.GameId, StringComparer.Ordinal).ToList();
-        var totals = players.Select((_, i) => StatTotals.From(ordered.Select(g => g.Rows[i]))).ToList();
-        return new HeadToHeadResult(BuildRows(totals, view), ordered.Select(g => g.Game).ToList());
+        var shared = players.Select((_, i) => (IReadOnlyList<PlayerGameRow>)ordered.Select(g => g.Rows[i]).ToList()).ToList();
+        return new HeadToHeadResult(BuildRows(shared, view, league), ordered.Select(g => g.Game).ToList());
     }
 
-    public static CareerResult Career(IReadOnlyList<ComparedPlayer> players, StatView view, string seasonType, string chartStat)
+    public static CareerResult Career(IReadOnlyList<ComparedPlayer> players, StatView view, string seasonType, string chartStat,
+        LeagueAverages league)
     {
         var typed = players.Select(p => p.Games.Where(g => g.SeasonType == seasonType).ToList()).ToList();
-        var totals = typed.Select(StatTotals.From).ToList();
 
         // Players without games are deliberately ignored: they have no points, so they must not force the fallback.
         var useAge = players.Select((p, i) => (p, i)).Where(x => typed[x.i].Count > 0).All(x => x.p.BirthDate is not null);
@@ -77,7 +77,7 @@ public static class Comparisons
             var seasons = typed[i].GroupBy(g => g.Season).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
             for (var n = 0; n < seasons.Count; n++)
             {
-                var y = RowValue(StatTotals.From(seasons[n]), chartStat, StatView.PerGame);
+                var y = RowValue(seasons[n].ToList(), chartStat, StatView.PerGame, league);
                 if (y is null) continue;
                 if (useAge)
                 {
@@ -90,12 +90,15 @@ public static class Comparisons
         }).ToList();
 
         var partial = players.Where(p => p.FromYear < 1996).Select(p => p.PlayerId).ToList();
-        return new CareerResult(BuildRows(totals, view), series,
+        return new CareerResult(BuildRows(typed, view, league), series,
             useAge ? CareerAxis.Age : CareerAxis.SeasonOfCareer, partial);
     }
 
-    /// <summary>Value of any row key (basic, percentage or advanced) for one set of totals. Null if there is no data.</summary>
-    internal static double? RowValue(StatTotals t, string key, StatView view)
+    /// <summary>Value of any row key (basic, percentage or advanced) over one player's rows. Null if there is no data.</summary>
+    internal static double? RowValue(IReadOnlyList<PlayerGameRow> rows, string key, StatView view, LeagueAverages league)
+        => RowValue(StatTotals.From(rows), rows, key, view, league);
+
+    private static double? RowValue(StatTotals t, IReadOnlyList<PlayerGameRow> rows, string key, StatView view, LeagueAverages league)
     {
         if (t.Games == 0) return null;
         return key switch
@@ -104,6 +107,7 @@ public static class Comparisons
             "3P%" => t.Fg3Pct,
             "FT%" => t.FtPct,
             "TS%" => t.TsPct,
+            "rTS%" => league.RelativeTs(rows),
             "EFG%" => t.EfgPct,
             "USG%" => t.UsgPct,
             "AST/TO" => t.AstTo,
@@ -111,12 +115,16 @@ public static class Comparisons
         };
     }
 
-    private static List<StatRow> BuildRows(IReadOnlyList<StatTotals> totals, StatView view)
-        => RowKeys.Select(key =>
+    /// <summary>One row per key; <paramref name="rows"/> holds each player's games behind their column.</summary>
+    private static List<StatRow> BuildRows(IReadOnlyList<IReadOnlyList<PlayerGameRow>> rows, StatView view, LeagueAverages league)
+    {
+        var totals = rows.Select(StatTotals.From).ToList();
+        return RowKeys.Select(key =>
         {
-            var values = totals.Select(t => RowValue(t, key, view)).ToList();
+            var values = totals.Select((t, i) => RowValue(t, rows[i], key, view, league)).ToList();
             return new StatRow(key, values, Leaders(key, values));
         }).ToList();
+    }
 
     private static List<int> Leaders(string key, IReadOnlyList<double?> values)
     {

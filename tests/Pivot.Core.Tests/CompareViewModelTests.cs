@@ -321,6 +321,27 @@ public sealed class CompareViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Relative_true_shooting_uses_league_averages_reread_on_refresh()
+    {
+        var vm = Vm();
+        vm.AddPlayer(A);
+        var playerTs = 62 / (2 * (32 + 0.44 * 6));
+        double? Rts() => vm.SeasonData!.Rows.Single(r => r.Key == "rTS%").Values[0];
+        // Four team lines of 100 points, 80 FGA and 20 FTA.
+        Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10);
+
+        using (var db = Open())
+        {
+            db.UpsertGames(new[] { new Game("G3", "2024-25", "Regular Season", new DateOnly(2025, 2, 1), T1, T2, 140, 140) });
+            db.UpsertTeamGameLines(new[] { Team("G3", T1, true) with { Pts = 140 }, Team("G3", T2, false) with { Pts = 140 } });
+        }
+        vm.View = StatView.Totals; // from memory: the league figure is cached with the games
+        Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10);
+        vm.Refresh();
+        Assert.Equal(playerTs - 680 / (2 * (480 + 0.44 * 120)), Rts()!.Value, 10);
+    }
+
+    [Fact]
     public void Database_failures_set_a_message_and_never_throw()
     {
         var broken = false;
