@@ -670,13 +670,15 @@ public sealed class PivotDb : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    public long SaveComparison(string name, IReadOnlyList<int> playerIds, string mode, DateTimeOffset createdAt)
+    /// <param name="seasons">Each player's season, aligned with <paramref name="playerIds"/>; stored comma-separated.</param>
+    public long SaveComparison(string name, IReadOnlyList<int> playerIds, IReadOnlyList<string> seasons, string mode, DateTimeOffset createdAt)
     {
         using var cmd = Cmd(
-            "INSERT INTO saved_comparisons (name, player_ids, mode, created_at) VALUES ($name, $ids, $mode, $at); " +
+            "INSERT INTO saved_comparisons (name, player_ids, player_seasons, mode, created_at) VALUES ($name, $ids, $seasons, $mode, $at); " +
             "SELECT last_insert_rowid()");
         cmd.Set("$name", name);
         cmd.Set("$ids", string.Join(",", playerIds.Select(i => i.ToString(CultureInfo.InvariantCulture))));
+        cmd.Set("$seasons", string.Join(",", seasons));
         cmd.Set("$mode", mode);
         cmd.Set("$at", createdAt.ToString("O", CultureInfo.InvariantCulture));
         return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -684,14 +686,17 @@ public sealed class PivotDb : IDisposable
 
     public IReadOnlyList<SavedComparison> GetSavedComparisons()
     {
-        using var cmd = Cmd("SELECT id, name, player_ids, mode, created_at FROM saved_comparisons");
+        using var cmd = Cmd("SELECT id, name, player_ids, mode, created_at, player_seasons FROM saved_comparisons");
         using var r = cmd.ExecuteReader();
         var list = new List<SavedComparison>();
         while (r.Read())
         {
             var ids = r.GetString(2).Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
-            list.Add(new SavedComparison(r.GetInt64(0), r.GetString(1), ids, r.GetString(3), ParseTime(r.GetString(4))));
+            // Saved before migration 004, or with fewer seasons than players: the missing ones are null ("use the default").
+            var stored = r.IsDBNull(5) ? Array.Empty<string>() : r.GetString(5).Split(',');
+            var seasons = ids.Select((_, i) => i < stored.Length && stored[i].Length > 0 ? stored[i] : null).ToList();
+            list.Add(new SavedComparison(r.GetInt64(0), r.GetString(1), ids, seasons, r.GetString(3), ParseTime(r.GetString(4))));
         }
         return list.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToList();
     }

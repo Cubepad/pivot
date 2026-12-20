@@ -11,16 +11,19 @@ public static class Comparisons
     private static readonly IReadOnlyList<string> RowKeys =
         [.. StatKeys.Basic, "FG%", "3P%", "FT%", .. StatKeys.Advanced];
 
-    public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, string season, StatView view, string trendStat,
-        LeagueAverages league)
+    /// <param name="seasons">Each player's season, aligned with <paramref name="players"/>.</param>
+    public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, IReadOnlyList<string> seasons, StatView view,
+        string trendStat, LeagueAverages league)
     {
+        if (seasons.Count != players.Count)
+            throw new ArgumentException("One season per player is required.", nameof(seasons));
         var seasonRows = players
-            .Select(p => p.Games.Where(g => g.Season == season && g.SeasonType == Regular).ToList())
+            .Select((p, i) => p.Games.Where(g => g.Season == seasons[i] && g.SeasonType == Regular).ToList())
             .ToList();
-        var lastTen = players.Select(p =>
+        var lastTen = players.Select((p, n) =>
         {
             var games = p.Games
-                .Where(g => g.Season == season && g.Line.Min > 0)
+                .Where(g => g.Season == seasons[n] && g.Line.Min > 0)
                 .OrderBy(g => g.Date).ThenBy(g => g.Line.GameId, StringComparer.Ordinal)
                 .TakeLast(10)
                 .ToList();

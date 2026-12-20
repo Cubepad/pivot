@@ -69,6 +69,8 @@ public sealed partial class ComparePage : Page
 
     public static string OpenLabel(string name) => $"Open {name}";
 
+    public static string SeasonLabel(string name) => $"{name} season";
+
     public bool Not(bool value) => !value;
 
     public Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -107,6 +109,7 @@ public sealed partial class ComparePage : Page
             case nameof(CompareViewModel.Mode):
                 UpdateChartColumn();
                 SyncSelectors();
+                RebuildChips(); // the chips' season pickers show only in "This season"
                 break;
             case nameof(CompareViewModel.View):
             case nameof(CompareViewModel.ChartStat):
@@ -124,7 +127,13 @@ public sealed partial class ComparePage : Page
         MessageBar.IsOpen = !string.IsNullOrEmpty(message);
     }
 
-    private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildChips();
+    private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // A season picked on a chip already shows in its picker: rebuilding would drop the picker's focus mid-selection.
+        if (e is { Action: NotifyCollectionChangedAction.Replace, OldItems: [PlayerChip old], NewItems: [PlayerChip now] }
+            && old with { Season = now.Season } == now) return;
+        RebuildChips();
+    }
 
     private void QueueRebuild()
     {
@@ -161,7 +170,8 @@ public sealed partial class ComparePage : Page
     }
 
     private List<ChipItem> ChipItems() => ViewModel.Players
-        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
+        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme), p.Season, p.Seasons,
+            Visible(ViewModel.Mode == "Season")))
         .ToList();
 
     private void Rebuild()
@@ -267,6 +277,14 @@ public sealed partial class ComparePage : Page
     private void RemovePlayer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: int id }) ViewModel.RemovePlayer(id);
+    }
+
+    private void ChipSeason_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ComboBox { Tag: int id, SelectedItem: string season }) return;
+        // Echo guard: building or replacing a chip selects the season it already has, which is not a change.
+        if (ViewModel.Players.FirstOrDefault(p => p.PlayerId == id) is not { } chip || chip.Season == season) return;
+        ViewModel.SetPlayerSeason(id, season);
     }
 
     private void AddBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

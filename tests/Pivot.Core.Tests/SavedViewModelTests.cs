@@ -29,8 +29,8 @@ public sealed class SavedViewModelTests : IDisposable
         long older, newer;
         using (var db = Open())
         {
-            older = db.SaveComparison("Old one", new[] { 2, 1 }, "Career", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-            newer = db.SaveComparison("New one", new[] { 1, 99, 2 }, "Season", new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
+            older = db.SaveComparison("Old one", new[] { 2, 1 }, new[] { "2024-25", "2024-25" }, "Career", new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            newer = db.SaveComparison("New one", new[] { 1, 99, 2 }, new[] { "2024-25", "2024-25", "2024-25" }, "Season", new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero));
         }
         var vm = new SavedViewModel(Open);
         vm.Load();

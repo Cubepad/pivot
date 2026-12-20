@@ -16,7 +16,8 @@ public record SeasonSyncState(string Season, string SeasonType, DateTimeOffset? 
 
 public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, string Height, string Weight, string College, string Country, int? DraftYear, int? DraftRound, int? DraftNumber, DateTimeOffset FetchedAt);
 
-public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, string Mode, DateTimeOffset CreatedAt);
+/// <param name="Seasons">Each player's season, aligned with <paramref name="PlayerIds"/>; null means "use the player's default".</param>
+public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, IReadOnlyList<string?> Seasons, string Mode, DateTimeOffset CreatedAt);
 
 public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin);
 

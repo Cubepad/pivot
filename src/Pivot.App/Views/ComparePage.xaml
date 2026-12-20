@@ -131,6 +131,13 @@
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                        Typography.NumeralAlignment="Tabular" />
                                         </StackPanel>
+                                        <!-- ItemsSource before SelectedItem, so the selection finds its item. A player with no
+                                             Regular Season games has an empty list: the placeholder still names their season. -->
+                                        <ComboBox ItemsSource="{x:Bind Seasons}" SelectedItem="{x:Bind Season}" PlaceholderText="{x:Bind Season}"
+                                                  Tag="{x:Bind PlayerId}" SelectionChanged="ChipSeason_SelectionChanged"
+                                                  MinWidth="104" VerticalAlignment="Center"
+                                                  Visibility="{x:Bind SeasonVisibility}"
+                                                  AutomationProperties.Name="{x:Bind views:ComparePage.SeasonLabel(Name)}" />
                                         <Button Tag="{x:Bind PlayerId}" Click="RemovePlayer_Click"
                                                 Width="32" Height="32" Padding="0" CornerRadius="16"
                                                 Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
@@ -143,7 +150,7 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="280" HorizontalAlignment="Left"
+                    <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="420" HorizontalAlignment="Left"
                                     VerticalAlignment="Center"
                                     PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
                                     AutomationProperties.Name="Add player"
@@ -197,12 +204,8 @@
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
 
-                    <!-- Toolbar: season / season type, then the stat view -->
+                    <!-- Toolbar: season type (Career), then the stat view. Each player's season is on their chip. -->
                     <StackPanel Orientation="Horizontal" Spacing="16">
-                        <ComboBox ItemsSource="{x:Bind ViewModel.Seasons}"
-                                  SelectedItem="{x:Bind ViewModel.Season, Mode=TwoWay}"
-                                  MinWidth="140" VerticalAlignment="Center" AutomationProperties.Name="Season"
-                                  Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}" />
                         <SelectorBar x:Name="SeasonTypeBar" SelectionChanged="SeasonTypeBar_SelectionChanged"
                                      Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
                             <SelectorBarItem Text="Regular season" Tag="Regular Season" />

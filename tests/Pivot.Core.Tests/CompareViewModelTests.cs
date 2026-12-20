@@ -11,6 +11,7 @@ public sealed class CompareViewModelTests : IDisposable
 {
     private const int T1 = 1610612747, T2 = 1610612744;
     private const int A = 2544, B = 201935, C = 900001, Old = 900009;
+    private const int Kobe = 900020, Curry = 900021, PlayoffsOnly = 900022;
 
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-compare-{Guid.NewGuid():N}.db");
     private readonly string _cs;
@@ -29,6 +30,9 @@ public sealed class CompareViewModelTests : IDisposable
             new Player(900004, "Dee Fourth", 2015, 2025),
             new Player(900005, "Eee Fifth", 2015, 2025),
             new Player(Old, "Old Timer", 1990, 2001),
+            new Player(Kobe, "Kobe Bryant", 1996, 2015),
+            new Player(Curry, "Stephen Curry", 2009, 2025),
+            new Player(PlayoffsOnly, "Playoff Only", 2010, 2010),
         });
         db.UpsertGames(new[]
         {
@@ -43,7 +47,36 @@ public sealed class CompareViewModelTests : IDisposable
         {
             Pl("G1", A, T1, 30), Pl("G1", B, T2, 20), Pl("G2", A, T1, 32), Pl("G2", B, T2, 22),
         });
+        AddGame(db, "G0", "2023-24", "Regular Season", new DateOnly(2023, 11, 1), A, 25);
     }
+
+    /// <summary>One game with both team lines and one player line for <paramref name="player"/> on T1.</summary>
+    private static void AddGame(PivotDb db, string id, string season, string type, DateOnly date, int player, int pts, double min = 30)
+    {
+        db.UpsertGames(new[] { new Game(id, season, type, date, T1, T2, 100, 90) });
+        db.UpsertTeamGameLines(new[] { Team(id, T1, true), Team(id, T2, false) });
+        db.UpsertPlayerGameLines(new[] { Pl(id, player, T1, pts) with { Min = min } });
+    }
+
+    /// <summary>
+    /// Kobe: 2005-06 (35, 36 points), 2015-16 (20), a 2016-17 regular season game with no minutes and a 2016-17 playoff game.
+    /// Curry: 2005-06 (4) and 2015-16 (30, 30.2 on average). Playoff Only: one playoff game in 2010-11.
+    /// </summary>
+    private void AddSeasonPlayers()
+    {
+        using var db = Open();
+        AddGame(db, "K1", "2005-06", "Regular Season", new DateOnly(2005, 11, 1), Kobe, 35);
+        AddGame(db, "K2", "2005-06", "Regular Season", new DateOnly(2005, 12, 1), Kobe, 36);
+        AddGame(db, "K3", "2015-16", "Regular Season", new DateOnly(2015, 11, 1), Kobe, 20);
+        AddGame(db, "K4", "2016-17", "Regular Season", new DateOnly(2016, 11, 1), Kobe, 0, min: 0);
+        AddGame(db, "K5", "2016-17", "Playoffs", new DateOnly(2017, 4, 20), Kobe, 10);
+        AddGame(db, "S1", "2005-06", "Regular Season", new DateOnly(2005, 11, 2), Curry, 4);
+        AddGame(db, "S2", "2015-16", "Regular Season", new DateOnly(2015, 11, 2), Curry, 30);
+        AddGame(db, "S3", "2015-16", "Regular Season", new DateOnly(2015, 12, 2), Curry, 31);
+        AddGame(db, "P1", "2010-11", "Playoffs", new DateOnly(2011, 4, 20), PlayoffsOnly, 12);
+    }
+
+    private static double? Pts(CompareViewModel vm, int index) => vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values[index];
 
     public void Dispose()
     {
@@ -134,7 +167,7 @@ public sealed class CompareViewModelTests : IDisposable
     {
         var vm = Vm();
         vm.AddPlayer(C);
-        Assert.Equal("No games for these players in 2024-25", vm.Message);
+        Assert.Equal("No games for these players in the chosen seasons", vm.Message);
         vm.Mode = "HeadToHead";
         Assert.Equal("Add another player for head-to-head", vm.Message);
         vm.AddPlayer(Old);
@@ -288,8 +321,8 @@ public sealed class CompareViewModelTests : IDisposable
         vm.View = StatView.Per36;
         vm.View = StatView.PerGame;
         vm.ChartStat = "REB";
-        vm.Season = "2023-24";
-        vm.Season = "2024-25";
+        vm.SetPlayerSeason(A, "2023-24");
+        vm.SetPlayerSeason(A, "2024-25");
         vm.CareerSeasonType = "Playoffs";
         vm.CareerSeasonType = "Regular Season";
         Assert.Equal(0, opens);
@@ -364,7 +397,7 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.Equal("Couldn't save: disk I/O error", vm.Message);
         vm.Mode = "HeadToHead";
         Assert.Null(vm.H2HData);
-        vm.Load(new SavedComparison(1, "x", new[] { A, B }, "Career", DateTimeOffset.UtcNow));
+        vm.Load(new SavedComparison(1, "x", new[] { A, B }, new string?[] { null, null }, "Career", DateTimeOffset.UtcNow));
         Assert.Equal("Couldn't read the database: disk I/O error", vm.Message);
 
         var fresh = CountingVm(OpenOrFail); // constructing with a broken database doesn't throw either
@@ -425,10 +458,126 @@ public sealed class CompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Seasons_lists_all_seasons_newest_first()
+    public void Added_player_defaults_to_their_latest_regular_season()
     {
+        AddSeasonPlayers();
         var vm = Vm();
-        Assert.Equal("2024-25", vm.Seasons[0]);
-        Assert.Equal("2024-25", vm.Season);
+        vm.AddPlayer(Kobe);
+        var chip = vm.Players.Single();
+        // 2016-17 has a regular season game, but without minutes, so it is listed but not the default.
+        Assert.Equal("2015-16", chip.Season);
+        Assert.Equal(new[] { "2016-17", "2015-16", "2005-06" }, chip.Seasons);
+        Assert.Equal(20, Pts(vm, 0));
+
+        vm.AddPlayer(A);
+        Assert.Equal("2024-25", vm.Players[1].Season);
+        Assert.Equal(new[] { "2024-25", "2023-24" }, vm.Players[1].Seasons);
+    }
+
+    [Fact]
+    public void Player_with_no_regular_season_games_gets_current_season()
+    {
+        AddSeasonPlayers();
+        var vm = Vm();
+        vm.AddPlayer(PlayoffsOnly);
+        var chip = vm.Players.Single();
+        Assert.Equal("2024-25", chip.Season);
+        Assert.Empty(chip.Seasons);
+        Assert.Null(Pts(vm, 0));
+        Assert.Equal("No games for these players in the chosen seasons", vm.Message);
+
+        vm.AddPlayer(A);
+        Assert.Equal(31, Pts(vm, 1));
+        Assert.Null(vm.Message);
+    }
+
+    [Fact]
+    public void Players_compare_different_seasons()
+    {
+        AddSeasonPlayers();
+        var vm = Vm();
+        vm.AddPlayer(Kobe);
+        vm.AddPlayer(Curry);
+        vm.SetPlayerSeason(Kobe, "2005-06");
+        Assert.Equal(new[] { "2005-06", "2015-16" }, vm.Players.Select(p => p.Season));
+        Assert.Equal(35.5, Pts(vm, 0));
+        Assert.Equal(30.5, Pts(vm, 1));
+        Assert.Equal(new[] { 2, 2 }, vm.SeasonData!.GamesPlayed);
+        Assert.Equal(new[] { 35.0, 36.0 }, vm.SeasonData.LastTen[0].Points.Select(p => p.Y));
+        Assert.Equal(new[] { 30.0, 31.0 }, vm.SeasonData.LastTen[1].Points.Select(p => p.Y));
+    }
+
+    [Fact]
+    public void SetPlayerSeason_recalculates_and_ignores_unknown_seasons()
+    {
+        AddSeasonPlayers();
+        var vm = Vm();
+        vm.AddPlayer(Kobe);
+        vm.AddPlayer(Curry);
+        var changes = new List<System.Collections.Specialized.NotifyCollectionChangedEventArgs>();
+        vm.Players.CollectionChanged += (_, e) => changes.Add(e);
+
+        vm.SetPlayerSeason(Curry, "2005-06");
+        var change = Assert.Single(changes);
+        Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Replace, change.Action);
+        Assert.Equal(1, change.NewStartingIndex);
+        Assert.Equal("2005-06", vm.Players[1].Season);
+        Assert.Equal(new[] { Kobe, Curry }, vm.Players.Select(p => p.PlayerId));
+        Assert.Equal(4, Pts(vm, 1));
+        Assert.Equal(20, Pts(vm, 0));
+
+        changes.Clear();
+        vm.SetPlayerSeason(Curry, "1999-00"); // not one of Curry's seasons
+        vm.SetPlayerSeason(Curry, "2016-17"); // one of Kobe's, not Curry's
+        vm.SetPlayerSeason(123456, "2005-06"); // not in the comparison
+        vm.SetPlayerSeason(Curry, "2005-06"); // already chosen
+        Assert.Empty(changes);
+        Assert.Equal("2005-06", vm.Players[1].Season);
+        Assert.Equal(4, Pts(vm, 1));
+    }
+
+    [Fact]
+    public void Save_and_load_keep_each_players_season()
+    {
+        AddSeasonPlayers();
+        var vm = Vm();
+        vm.AddPlayer(Kobe);
+        vm.AddPlayer(Curry);
+        vm.SetPlayerSeason(Kobe, "2005-06");
+        Assert.True(vm.Save(null) > 0);
+
+        using var db = Open();
+        var saved = db.GetSavedComparisons().Single();
+        Assert.Equal(new string?[] { "2005-06", "2015-16" }, saved.Seasons);
+
+        var other = Vm();
+        other.Load(saved);
+        Assert.Equal(new[] { "2005-06", "2015-16" }, other.Players.Select(p => p.Season));
+        Assert.Equal(new[] { "2016-17", "2015-16", "2005-06" }, other.Players[0].Seasons);
+        Assert.Equal(35.5, Pts(other, 0));
+        Assert.Equal(30.5, Pts(other, 1));
+
+        // A stored season the player has no regular season games in falls back to their default.
+        other.Load(saved with { Seasons = new string?[] { "2010-11", "2005-06" } });
+        Assert.Equal(new[] { "2015-16", "2005-06" }, other.Players.Select(p => p.Season));
+        Assert.Equal(4, Pts(other, 1));
+    }
+
+    [Fact]
+    public void Old_saved_comparison_without_seasons_uses_defaults()
+    {
+        AddSeasonPlayers();
+        using (var db = Open())
+            db.Scalar("INSERT INTO saved_comparisons (name, player_ids, mode, created_at, player_seasons) " +
+                      $"VALUES ('Old', '{Kobe},{PlayoffsOnly},{A}', 'Season', '2026-01-01T00:00:00.0000000+00:00', NULL)");
+        SavedComparison saved;
+        using (var db = Open()) saved = db.GetSavedComparisons().Single();
+        Assert.Equal(new string?[] { null, null, null }, saved.Seasons);
+
+        var vm = Vm();
+        vm.Load(saved);
+        Assert.Equal(new[] { "2015-16", "2024-25", "2024-25" }, vm.Players.Select(p => p.Season));
+        Assert.Equal(new double?[] { 20, null, 31 }, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values);
+        Assert.Null(vm.Message);
     }
 }

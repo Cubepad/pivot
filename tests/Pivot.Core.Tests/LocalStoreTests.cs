@@ -42,8 +42,8 @@ public class LocalStoreTests
     {
         using var db = NewDb();
         var t = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
-        var a = db.SaveComparison("Old", new[] { 2544, 201939 }, "season", t);
-        var b = db.SaveComparison("New", new[] { 201939, 2544, 203999 }, "career", t.AddDays(1));
+        var a = db.SaveComparison("Old", new[] { 2544, 201939 }, new[] { "2024-25", "2015-16" }, "season", t);
+        var b = db.SaveComparison("New", new[] { 201939, 2544, 203999 }, new[] { "2024-25", "2024-25", "2023-24" }, "career", t.AddDays(1));
 
         var list = db.GetSavedComparisons();
         Assert.Equal(new[] { b, a }, list.Select(c => c.Id));
@@ -51,13 +51,32 @@ public class LocalStoreTests
         Assert.Equal(new[] { 2544, 201939 }, list[1].PlayerIds);
         Assert.Equal("career", list[0].Mode);
         Assert.Equal(t.AddDays(1), list[0].CreatedAt);
+        Assert.Equal(new string?[] { "2024-25", "2024-25", "2023-24" }, list[0].Seasons);
+        Assert.Equal(new string?[] { "2024-25", "2015-16" }, list[1].Seasons);
+    }
+
+    [Fact]
+    public void Saved_comparison_seasons_are_null_where_missing()
+    {
+        using var db = NewDb();
+        db.Scalar("INSERT INTO saved_comparisons (name, player_ids, mode, created_at, player_seasons) " +
+                  "VALUES ('Short', '1,2,3', 'Season', '2026-01-01T00:00:00.0000000+00:00', '2005-06,,')");
+        db.Scalar("INSERT INTO saved_comparisons (name, player_ids, mode, created_at, player_seasons) " +
+                  "VALUES ('Fewer', '1,2', 'Season', '2026-01-02T00:00:00.0000000+00:00', '2015-16')");
+        db.Scalar("INSERT INTO saved_comparisons (name, player_ids, mode, created_at) " +
+                  "VALUES ('None', '1,2', 'Season', '2026-01-03T00:00:00.0000000+00:00')");
+
+        var list = db.GetSavedComparisons();
+        Assert.Equal(new string?[] { null, null }, list[0].Seasons);
+        Assert.Equal(new string?[] { "2015-16", null }, list[1].Seasons);
+        Assert.Equal(new string?[] { "2005-06", null, null }, list[2].Seasons);
     }
 
     [Fact]
     public void Delete_saved_comparison()
     {
         using var db = NewDb();
-        var id = db.SaveComparison("X", new[] { 1 }, "season", DateTimeOffset.UtcNow);
+        var id = db.SaveComparison("X", new[] { 1 }, new[] { "2024-25" }, "season", DateTimeOffset.UtcNow);
         db.DeleteSavedComparison(id);
         Assert.Empty(db.GetSavedComparisons());
     }

@@ -10,22 +10,26 @@ using Pivot.Core.Stats;
 namespace Pivot.Core.ViewModels;
 
 /// <summary>A player picked for comparison. <paramref name="Years"/> reads like "2003–2026".</summary>
-public record PlayerChip(int PlayerId, string Name, string Years);
+/// <param name="Season">The season this player is compared in ("This season" mode).</param>
+/// <param name="Seasons">The seasons in which the player has Regular Season games, newest first; empty when there are none.</param>
+public record PlayerChip(int PlayerId, string Name, string Years, string Season, IReadOnlyList<string> Seasons);
 
 /// <summary>
 /// Compares up to 4 players in three modes. Reads SQLite only; bios are fetched on demand in Career mode.
 /// Each player's games are read once (when added, on <see cref="Load"/> and on <see cref="Refresh"/>) and kept in memory,
-/// so switching mode, view, season or chart stat never touches the database. Database failures never throw:
+/// so switching mode, view, a player's season or chart stat never touches the database. Database failures never throw:
 /// they show in <see cref="Message"/>.
 /// </summary>
 public partial class CompareViewModel : ObservableObject
 {
     public const int MaxPlayers = 4;
     private const string ModeSetting = "compare.mode";
+    private const string Regular = "Regular Season";
 
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
     private readonly Func<DateOnly> _today;
+    private readonly string _currentSeason;
     private readonly Action<Action> _dispatch;
     // Ruling R17: a bio fetch is remembered only once it succeeds; a failed (null) one is dropped so the next trigger retries it.
     private readonly Dictionary<int, Task<PlayerBio?>> _bioTasks = new(); // in flight, or succeeded
@@ -37,8 +41,6 @@ public partial class CompareViewModel : ObservableObject
     private bool _suppress;
     private string _validMode = "Season";
 
-    public IReadOnlyList<string> Seasons { get; }
-
     public ObservableCollection<PlayerChip> Players { get; } = new();
 
     /// <summary>"Season", "HeadToHead" or "Career". Remembered in the <c>compare.mode</c> setting.</summary>
@@ -47,9 +49,6 @@ public partial class CompareViewModel : ObservableObject
 
     [ObservableProperty]
     public partial StatView View { get; set; } = StatView.PerGame;
-
-    [ObservableProperty]
-    public partial string Season { get; set; }
 
     [ObservableProperty]
     public partial string ChartStat { get; set; } = "PTS";
@@ -78,8 +77,7 @@ public partial class CompareViewModel : ObservableObject
         _bios = bios;
         _today = today;
         _dispatch = dispatch ?? (a => a());
-        Seasons = Pivot.Core.Seasons.All(today());
-        Season = Pivot.Core.Seasons.Current(today());
+        _currentSeason = Seasons.Current(today());
 
         string? saved = null;
         try { using var db = openDb(); saved = db.GetSetting(ModeSetting); }
@@ -117,13 +115,12 @@ public partial class CompareViewModel : ObservableObject
     }
 
     partial void OnViewChanged(StatView value) => RecalculateUnlessSuppressed();
-    partial void OnSeasonChanged(string value) => RecalculateUnlessSuppressed();
     partial void OnChartStatChanged(string value) => RecalculateUnlessSuppressed();
     partial void OnCareerSeasonTypeChanged(string value) => RecalculateUnlessSuppressed();
 
     private void RecalculateUnlessSuppressed()
     {
-        if (!_suppress && Season != null) Recalculate();
+        if (!_suppress) Recalculate();
     }
 
     private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -138,19 +135,35 @@ public partial class CompareViewModel : ObservableObject
     {
         if (Players.Count >= MaxPlayers || Players.Any(p => p.PlayerId == playerId)) return false;
         Player? player;
+        ComparedPlayer compared;
         try
         {
             using var db = _openDb();
             player = db.GetPlayer(playerId);
+            if (player == null) return false;
+            compared = Read(db, player); // read once: the chip's seasons come from it, and Recalculate reuses it
         }
         catch (Exception ex) when (IsDbFailure(ex))
         {
             Message = ReadFailure(ex);
             return false;
         }
-        if (player == null) return false;
-        Players.Add(Chip(player));
+        lock (_gate) _cache[playerId] = compared;
+        Players.Add(Chip(player, compared.Games, null));
         return true;
+    }
+
+    /// <summary>
+    /// Compares this player in <paramref name="season"/>: replaces their chip in place and recalculates.
+    /// Ignored for a player not in the comparison, a season not in their <see cref="PlayerChip.Seasons"/>, or the season they already have.
+    /// </summary>
+    public void SetPlayerSeason(int playerId, string season)
+    {
+        var index = Players.ToList().FindIndex(p => p.PlayerId == playerId);
+        if (index < 0) return;
+        var chip = Players[index];
+        if (chip.Season == season || !chip.Seasons.Contains(season)) return;
+        Players[index] = chip with { Season = season }; // a Replace, which recalculates
     }
 
     public void RemovePlayer(int playerId)
@@ -159,7 +172,23 @@ public partial class CompareViewModel : ObservableObject
         if (chip != null) Players.Remove(chip);
     }
 
-    private static PlayerChip Chip(Player p) => new(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}");
+    /// <summary>
+    /// The chip for <paramref name="p"/>, in <paramref name="wanted"/> when that is one of their Regular Season seasons,
+    /// otherwise in the newest one with minutes played, otherwise in the current season.
+    /// </summary>
+    private PlayerChip Chip(Player p, IReadOnlyList<PlayerGameRow> games, string? wanted)
+    {
+        var regular = games.Where(g => g.SeasonType == Regular).ToList();
+        var seasons = regular.Select(g => g.Season).Distinct().OrderByDescending(s => s, StringComparer.Ordinal).ToList();
+        var season = wanted != null && seasons.Contains(wanted)
+            ? wanted
+            : regular.Where(g => g.Line.Min > 0).Select(g => g.Season).OrderByDescending(s => s, StringComparer.Ordinal).FirstOrDefault()
+              ?? _currentSeason;
+        return new PlayerChip(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}", season, seasons);
+    }
+
+    private static ComparedPlayer Read(PivotDb db, Player p) =>
+        new(p.PlayerId, p.Name, p.FromYear, db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
 
     private static bool IsDbFailure(Exception ex) => ex is SqliteException or IOException or UnauthorizedAccessException;
 
@@ -189,8 +218,9 @@ public partial class CompareViewModel : ObservableObject
             }
 
             List<ComparedPlayer> players;
+            List<string> seasons;
             LeagueAverages league;
-            try { (players, league) = ComparedPlayers(); }
+            try { (players, seasons, league) = ComparedPlayers(); }
             catch (Exception ex) when (IsDbFailure(ex))
             {
                 SeasonData = null; H2HData = null; CareerData = null;
@@ -217,8 +247,8 @@ public partial class CompareViewModel : ObservableObject
                         messages.Add(BiosLoading() ? "Loading ages…" : "Ages unavailable — showing season of career");
                     break;
                 default:
-                    season = Comparisons.ThisSeason(players, Season, View, ChartStat, league);
-                    if (season.GamesPlayed.All(g => g == 0)) messages.Add($"No games for these players in {Season}");
+                    season = Comparisons.ThisSeason(players, seasons, View, ChartStat, league);
+                    if (season.GamesPlayed.All(g => g == 0)) messages.Add("No games for these players in the chosen seasons");
                     break;
             }
 
@@ -231,10 +261,10 @@ public partial class CompareViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The current players and the league averages from memory, reading from SQLite only what isn't loaded yet.
-    /// Throws on database failure.
+    /// The current players, each one's chosen season (aligned with the players) and the league averages from memory,
+    /// reading from SQLite only what isn't loaded yet. Throws on database failure.
     /// </summary>
-    private (List<ComparedPlayer> Players, LeagueAverages League) ComparedPlayers()
+    private (List<ComparedPlayer> Players, List<string> Seasons, LeagueAverages League) ComparedPlayers()
     {
         var ids = Players.Select(p => p.PlayerId).ToHashSet();
         foreach (var gone in _cache.Keys.Where(id => !ids.Contains(id)).ToList()) _cache.Remove(gone);
@@ -247,11 +277,11 @@ public partial class CompareViewModel : ObservableObject
             foreach (var chip in missing)
             {
                 var p = db.GetPlayer(chip.PlayerId);
-                _cache[chip.PlayerId] = p == null ? null : new ComparedPlayer(p.PlayerId, p.Name, p.FromYear,
-                    db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
+                _cache[chip.PlayerId] = p == null ? null : Read(db, p);
             }
         }
-        return (Players.Select(c => _cache[c.PlayerId]).OfType<ComparedPlayer>().ToList(), _league);
+        var present = Players.Where(c => _cache[c.PlayerId] != null).ToList();
+        return (present.Select(c => _cache[c.PlayerId]!).ToList(), present.Select(c => c.Season).ToList(), _league);
     }
 
     /// <summary>A current player's bio fetch has started and its result isn't in yet.</summary>
@@ -324,7 +354,7 @@ public partial class CompareViewModel : ObservableObject
         return words.LastOrDefault(w => !NameSuffixes.Contains(w)) ?? words.LastOrDefault() ?? name;
     }
 
-    /// <summary>Saves the players and mode. Returns the new id, or 0 when there are no players or the database fails (see <see cref="Message"/>).</summary>
+    /// <summary>Saves the players, each one's season and the mode. Returns the new id, or 0 when there are no players or the database fails (see <see cref="Message"/>).</summary>
     public long Save(string? name)
     {
         if (Players.Count == 0) return 0;
@@ -334,7 +364,8 @@ public partial class CompareViewModel : ObservableObject
         try
         {
             using var db = _openDb();
-            return db.SaveComparison(finalName, Players.Select(p => p.PlayerId).ToList(), Mode, DateTimeOffset.UtcNow);
+            return db.SaveComparison(finalName, Players.Select(p => p.PlayerId).ToList(), Players.Select(p => p.Season).ToList(),
+                Mode, DateTimeOffset.UtcNow);
         }
         catch (Exception ex) when (IsDbFailure(ex))
         {
@@ -344,19 +375,25 @@ public partial class CompareViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Replaces the players and mode with a saved comparison, re-reading their games and recalculating once.
+    /// Replaces the players, their seasons and the mode with a saved comparison, re-reading their games and recalculating once.
+    /// A stored season the player has no Regular Season games in (or none stored) gives that player's default season.
     /// On a database failure the current comparison stays and <see cref="Message"/> says why.
     /// </summary>
     public void Load(SavedComparison saved)
     {
         var chips = new List<PlayerChip>();
+        var read = new Dictionary<int, ComparedPlayer?>();
         try
         {
             using var db = _openDb();
-            foreach (var id in saved.PlayerIds)
+            for (var i = 0; i < saved.PlayerIds.Count; i++)
             {
+                var id = saved.PlayerIds[i];
                 if (chips.Count >= MaxPlayers || chips.Any(c => c.PlayerId == id)) continue;
-                if (db.GetPlayer(id) is { } p) chips.Add(Chip(p));
+                if (db.GetPlayer(id) is not { } p) continue;
+                var compared = Read(db, p);
+                read[id] = compared;
+                chips.Add(Chip(p, compared.Games, i < saved.Seasons.Count ? saved.Seasons[i] : null));
             }
         }
         catch (Exception ex) when (IsDbFailure(ex))
@@ -374,7 +411,12 @@ public partial class CompareViewModel : ObservableObject
         }
         finally { _suppress = false; }
 
-        lock (_gate) { _cache.Clear(); _league = null; }
+        lock (_gate)
+        {
+            _cache.Clear();
+            foreach (var (id, compared) in read) _cache[id] = compared;
+            _league = null;
+        }
         try { using var db = _openDb(); db.SetSetting(ModeSetting, Mode); }
         catch (Exception) { /* remembering the mode is best effort */ }
         if (Mode == "Career") StartBioLoad();
