@@ -125,7 +125,7 @@ public sealed partial class PlayerPage : Page, IPageState
         if (ViewModel.AgeText is { Length: > 0 } ageText) parts.Add(ageText);
         if (Draft(bio) is { } draft) parts.Add(draft);
         DetailsText.Text = string.Join(" · ", parts);
-        DetailsText.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DetailsCard.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>"6-9" → "6′9″"; anything else as given.</summary>

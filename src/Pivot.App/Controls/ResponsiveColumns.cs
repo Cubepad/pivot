@@ -6,7 +6,8 @@ using Windows.Foundation;
 namespace Pivot.App.Controls;
 
 /// <summary>
-/// Two children side by side (top-aligned) when its own width is at least <see cref="Breakpoint"/>, otherwise
+/// Two children side by side (top-aligned, both as tall as the taller) when its own width is at least
+/// <see cref="Breakpoint"/>, otherwise
 /// stacked with the first on top. Widths come from <see cref="ColumnLayout.Split"/>. Collapsed children take no
 /// space; a lone visible child gets the full width. Unbounded width (a horizontal ScrollViewer) gives one column.
 /// </summary>
@@ -60,9 +61,11 @@ public sealed partial class ResponsiveColumns : Panel
         return (Visible(Children.Count > 0 ? Children[0] : null), Visible(Children.Count > 1 ? Children[1] : null));
     }
 
-    // The mode measure chose. Arrange keeps it, so a panel measured at unbounded width (one column) is not
-    // arranged side by side when a horizontal ScrollViewer then hands it its finite viewport width.
-    private bool _measuredTwoColumns;
+    // The two-column split measure chose, or null when it chose one column. Arrange reuses it rather than
+    // re-splitting its final width, so the children are arranged at the widths their heights were measured at,
+    // and a panel measured at unbounded width (one column) is not arranged side by side when a horizontal
+    // ScrollViewer then hands it its finite viewport width.
+    private ColumnSplit? _twoColumnSplit;
 
     private ColumnSplit Split(double width) => ColumnLayout.Split(width, Breakpoint, LeftFraction, ColumnSpacing);
 
@@ -72,6 +75,7 @@ public sealed partial class ResponsiveColumns : Panel
 
         if (first is null || second is null)
         {
+            _twoColumnSplit = null;
             var only = first ?? second;
             if (only is null) return new Size(0, 0);
             only.Measure(availableSize);
@@ -79,7 +83,7 @@ public sealed partial class ResponsiveColumns : Panel
         }
 
         var split = Split(availableSize.Width);
-        _measuredTwoColumns = split.TwoColumns;
+        _twoColumnSplit = split.TwoColumns ? split : null;
         if (split.TwoColumns)
         {
             first.Measure(new Size(split.LeftWidth, availableSize.Height));
@@ -105,11 +109,14 @@ public sealed partial class ResponsiveColumns : Panel
             return finalSize;
         }
 
-        var split = Split(finalSize.Width);
-        if (_measuredTwoColumns && split.TwoColumns)
+        if (_twoColumnSplit is { } split)
         {
-            first.Arrange(new Rect(0, 0, split.LeftWidth, first.DesiredSize.Height));
-            second.Arrange(new Rect(split.LeftWidth + ColumnSpacing, 0, split.RightWidth, second.DesiredSize.Height));
+            // The measured widths even if finalSize.Width differs (a width change re-measures, so only briefly):
+            // a child arranged narrower than it was measured would wrap taller than its measured height and be
+            // clipped at the bottom. Both at the row's height, so a stretching card fills it.
+            var rowHeight = Math.Max(first.DesiredSize.Height, second.DesiredSize.Height);
+            first.Arrange(new Rect(0, 0, split.LeftWidth, rowHeight));
+            second.Arrange(new Rect(split.LeftWidth + ColumnSpacing, 0, split.RightWidth, rowHeight));
         }
         else
         {

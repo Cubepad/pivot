@@ -215,120 +215,125 @@
                         </SelectorBar>
                     </StackPanel>
 
-                    <!-- Stat sections -->
-                    <ItemsRepeater x:Name="SectionsRepeater">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Orientation="Vertical" Spacing="16" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="views:RowSection">
-                                <Border Style="{StaticResource CardStyle}">
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
-                                        <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource StatRowTemplate}" />
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-
-                    <!-- This season: last 10 games -->
-                    <Border Style="{StaticResource CardStyle}"
-                            Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}">
-                        <StackPanel Spacing="12">
-                            <Grid>
-                                <TextBlock Text="Last 10 games" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                                <SelectorBar x:Name="SeasonChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
-                                    <SelectorBarItem Text="PTS" Tag="PTS" />
-                                    <SelectorBarItem Text="REB" Tag="REB" />
-                                    <SelectorBarItem Text="AST" Tag="AST" />
-                                </SelectorBar>
-                            </Grid>
-                            <controls:LineChart Height="260"
-                                                Series="{x:Bind LastTen(ViewModel.SeasonData), Mode=OneWay}"
-                                                XTitle="Game"
-                                                YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Head-to-head: the shared games -->
-                    <Border Style="{StaticResource CardStyle}"
-                            Visibility="{x:Bind GamesVisible(ViewModel.Mode, ViewModel.H2HData), Mode=OneWay}">
-                        <StackPanel>
-                            <TextBlock Text="{x:Bind GamesTitle(ViewModel.H2HData), Mode=OneWay}" Style="{StaticResource SectionTitleStyle}" />
-                            <!-- Which dot is whom; each name opens the player page. -->
-                            <ItemsRepeater x:Name="LegendRepeater" Margin="0,0,0,8">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="16" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="views:ChipItem">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
-                                            <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
-                                                             Padding="0" VerticalAlignment="Center"
-                                                             ToolTipService.ToolTip="Open player page"
-                                                             AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}" />
+                    <!-- Wide windows: stat rows on the left, the mode's chart (or the shared games) on the right. -->
+                    <controls:ResponsiveColumns LeftFraction="0.55">
+                        <!-- Stat sections -->
+                        <ItemsRepeater x:Name="SectionsRepeater">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Vertical" Spacing="16" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="views:RowSection">
+                                    <Border Style="{StaticResource CardStyle}">
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
+                                            <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource StatRowTemplate}" />
                                         </StackPanel>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <!-- Each shared game opens its Game page. -->
-                            <ListView x:Name="GamesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GamesList_ItemClick"
-                                      ItemContainerStyle="{StaticResource H2HGameRowStyle}" AutomationProperties.Name="Shared games">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="views:H2HGameItem">
-                                        <Grid MinHeight="44" Padding="0,8" ColumnSpacing="16"
-                                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="112" />
-                                                <ColumnDefinition Width="112" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind SeasonType}" VerticalAlignment="Center"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock Grid.Column="2" Text="{x:Bind Teams}" VerticalAlignment="Center" />
-                                            <ItemsRepeater Grid.Column="3" ItemsSource="{x:Bind Points}" VerticalAlignment="Center">
-                                                <ItemsRepeater.Layout>
-                                                    <StackLayout Orientation="Horizontal" Spacing="8" />
-                                                </ItemsRepeater.Layout>
-                                                <ItemsRepeater.ItemTemplate>
-                                                    <DataTemplate x:DataType="views:PointsItem">
-                                                        <StackPanel Orientation="Horizontal" Spacing="6" Width="56">
-                                                            <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{x:Bind Text}" Style="{StaticResource NumberStyle}" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsRepeater.ItemTemplate>
-                                            </ItemsRepeater>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </StackPanel>
-                    </Border>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
 
-                    <!-- Career: per-game values by age or season of career -->
-                    <Border Style="{StaticResource CardStyle}"
-                            Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
-                        <StackPanel Spacing="12">
-                            <Grid>
-                                <TextBlock Text="{x:Bind CareerTitle(ViewModel.CareerData), Mode=OneWay}"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                                <SelectorBar x:Name="CareerChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
-                                    <SelectorBarItem Text="PTS" Tag="PTS" />
-                                    <SelectorBarItem Text="REB" Tag="REB" />
-                                    <SelectorBarItem Text="AST" Tag="AST" />
-                                </SelectorBar>
-                            </Grid>
-                            <controls:LineChart Height="260"
-                                                Series="{x:Bind CareerSeries(ViewModel.CareerData), Mode=OneWay}"
-                                                XTitle="{x:Bind CareerXTitle(ViewModel.CareerData), Mode=OneWay}"
-                                                YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                        <StackPanel Spacing="16">
+                            <!-- This season: last 10 games -->
+                            <Border Style="{StaticResource CardStyle}"
+                                    Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Season'), Mode=OneWay}">
+                                <StackPanel Spacing="12">
+                                    <Grid>
+                                        <TextBlock Text="Last 10 games" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                        <SelectorBar x:Name="SeasonChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
+                                            <SelectorBarItem Text="PTS" Tag="PTS" />
+                                            <SelectorBarItem Text="REB" Tag="REB" />
+                                            <SelectorBarItem Text="AST" Tag="AST" />
+                                        </SelectorBar>
+                                    </Grid>
+                                    <controls:LineChart Height="260"
+                                                        Series="{x:Bind LastTen(ViewModel.SeasonData), Mode=OneWay}"
+                                                        XTitle="Game"
+                                                        YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Head-to-head: the shared games -->
+                            <Border Style="{StaticResource CardStyle}"
+                                    Visibility="{x:Bind GamesVisible(ViewModel.Mode, ViewModel.H2HData), Mode=OneWay}">
+                                <StackPanel>
+                                    <TextBlock Text="{x:Bind GamesTitle(ViewModel.H2HData), Mode=OneWay}" Style="{StaticResource SectionTitleStyle}" />
+                                    <!-- Which dot is whom; each name opens the player page. -->
+                                    <ItemsRepeater x:Name="LegendRepeater" Margin="0,0,0,8">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Orientation="Horizontal" Spacing="16" />
+                                        </ItemsRepeater.Layout>
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="views:ChipItem">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
+                                                    <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
+                                                                     Padding="0" VerticalAlignment="Center"
+                                                                     ToolTipService.ToolTip="Open player page"
+                                                                     AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                    <!-- Each shared game opens its Game page. -->
+                                    <ListView x:Name="GamesList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="GamesList_ItemClick"
+                                              ItemContainerStyle="{StaticResource H2HGameRowStyle}" AutomationProperties.Name="Shared games">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="views:H2HGameItem">
+                                                <Grid MinHeight="44" Padding="0,8" ColumnSpacing="16"
+                                                      BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="112" />
+                                                        <ColumnDefinition Width="112" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind SeasonType}" VerticalAlignment="Center"
+                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <ItemsRepeater Grid.Column="3" ItemsSource="{x:Bind Points}" VerticalAlignment="Center">
+                                                        <ItemsRepeater.Layout>
+                                                            <StackLayout Orientation="Horizontal" Spacing="8" />
+                                                        </ItemsRepeater.Layout>
+                                                        <ItemsRepeater.ItemTemplate>
+                                                            <DataTemplate x:DataType="views:PointsItem">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" Width="56">
+                                                                    <Ellipse Width="8" Height="8" Fill="{x:Bind Brush}" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource NumberStyle}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsRepeater.ItemTemplate>
+                                                    </ItemsRepeater>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Career: per-game values by age or season of career -->
+                            <Border Style="{StaticResource CardStyle}"
+                                    Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
+                                <StackPanel Spacing="12">
+                                    <Grid>
+                                        <TextBlock Text="{x:Bind CareerTitle(ViewModel.CareerData), Mode=OneWay}"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                        <SelectorBar x:Name="CareerChartBar" HorizontalAlignment="Right" SelectionChanged="ChartBar_SelectionChanged">
+                                            <SelectorBarItem Text="PTS" Tag="PTS" />
+                                            <SelectorBarItem Text="REB" Tag="REB" />
+                                            <SelectorBarItem Text="AST" Tag="AST" />
+                                        </SelectorBar>
+                                    </Grid>
+                                    <controls:LineChart Height="260"
+                                                        Series="{x:Bind CareerSeries(ViewModel.CareerData), Mode=OneWay}"
+                                                        XTitle="{x:Bind CareerXTitle(ViewModel.CareerData), Mode=OneWay}"
+                                                        YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
-                    </Border>
+                    </controls:ResponsiveColumns>
                 </StackPanel>
             </controls:PageColumn>
         </ScrollViewer>
