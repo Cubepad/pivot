@@ -1,0 +1,23 @@
+{"meta":{"version":1,"request":"https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_0022400001.json","time":"2024-10-23 02:00:00.000"},
+"game":{"gameId":"0022400001","videoAvailable":1,"actions":[
+{"actionNumber":7,"clock":"PT10M20.00S","period":1,"teamId":1610612738,"teamTricode":"BOS","personId":1628369,"scoreHome":"2","scoreAway":"3","description":"Tatum 26' 3PT Jump Shot (3 PTS)","actionType":"3pt","subType":"Jump Shot"},
+{"actionNumber":2,"clock":"PT12M00.00S","period":1,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"0","scoreAway":"0","description":"Period Start","actionType":"period","subType":"start"},
+{"actionNumber":5,"clock":"PT11M00.00S","period":1,"teamId":1610612747,"teamTricode":"LAL","personId":2544,"scoreHome":"2","scoreAway":"0","description":"James layup (2 PTS)","actionType":"2pt","subType":"Layup"},
+{"actionNumber":4,"clock":"PT11M30.00S","period":1,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Jump Ball","actionType":"jumpball","subType":""},
+{"actionNumber":6,"clock":"PT10M40.00S","period":1,"teamId":1610612747,"teamTricode":"LAL","personId":2544,"scoreHome":"","scoreAway":"","description":"MISS James 12' Jump Shot","actionType":"2pt","subType":"Jump Shot"},
+{"actionNumber":8,"clock":"PT00M00.00S","period":1,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Period End","actionType":"period","subType":"end"},
+{"actionNumber":12,"clock":"PT05M00.00S","period":2,"teamId":1610612738,"teamTricode":"BOS","personId":1628369,"scoreHome":"4","scoreAway":"5","description":"Tatum free throw (5 PTS)","actionType":"freethrow","subType":"1 of 2"},
+{"actionNumber":10,"clock":"PT12M00.00S","period":2,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"2","scoreAway":"3","description":"Period Start","actionType":"period","subType":"start"},
+{"actionNumber":11,"clock":"PT07M42.00S","period":2,"teamId":1610612747,"teamTricode":"LAL","personId":1629029,"scoreHome":"4","scoreAway":"3","description":"Davis dunk (4 PTS)","actionType":"2pt","subType":"Dunk"},
+{"actionNumber":20,"clock":"PT12M00.00S","period":3,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Period Start","actionType":"period","subType":"start"},
+{"actionNumber":21,"clock":"PT09M10.50S","period":3,"teamId":1610612747,"teamTricode":"LAL","personId":2544,"scoreHome":"7","scoreAway":"5","description":"James 3PT (7 PTS)","actionType":"3pt","subType":"Jump Shot"},
+{"actionNumber":99,"period":3,"teamId":1610612747,"teamTricode":"LAL","personId":2544,"scoreHome":"50","scoreAway":"50","description":"Malformed action without a clock","actionType":"2pt","subType":""},
+{"actionNumber":30,"clock":"PT12M00.00S","period":4,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Period Start","actionType":"period","subType":"start"},
+{"actionNumber":31,"clock":"PT02M00.00S","period":4,"teamId":1610612738,"teamTricode":"BOS","personId":1628369,"scoreHome":"9","scoreAway":"8","description":"Mixed update","actionType":"2pt","subType":"Layup"},
+{"actionNumber":32,"clock":"PT00M05.40S","period":4,"teamId":1610612738,"teamTricode":"BOS","personId":1627759,"scoreHome":"9","scoreAway":"9","description":"Brown layup (9 PTS)","actionType":"2pt","subType":"Layup"},
+{"actionNumber":33,"clock":"PT00M00.00S","period":4,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Period End","actionType":"period","subType":"end"},
+{"actionNumber":40,"clock":"PT05M00.00S","period":5,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Period Start","actionType":"period","subType":"start"},
+{"actionNumber":42,"clock":"PT01M00.00S","period":5,"teamId":1610612747,"teamTricode":"LAL","personId":2544,"scoreHome":"12","scoreAway":"11","description":"James 3PT (12 PTS)","actionType":"3pt","subType":"Jump Shot"},
+{"actionNumber":41,"clock":"PT04M10.00S","period":5,"teamId":1610612738,"teamTricode":"BOS","personId":1628369,"scoreHome":"9","scoreAway":"11","description":"Tatum 2PT (11 PTS)","actionType":"2pt","subType":"Jump Shot"},
+{"actionNumber":43,"clock":"PT00M00.00S","period":5,"teamId":0,"teamTricode":"","personId":0,"scoreHome":"","scoreAway":"","description":"Game End","actionType":"game","subType":"end"}
+]}}
