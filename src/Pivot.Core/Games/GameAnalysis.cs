@@ -8,6 +8,9 @@ public sealed record Run(bool Home, int Points, int StartIndex, int EndIndex);
 /// <summary>Points scored in each period (totals are left to the view).</summary>
 public sealed record LineScore(IReadOnlyList<string> PeriodLabels, IReadOnlyList<int> Home, IReadOnlyList<int> Away);
 
+/// <summary>One sparkline sample: X in 0..1 across the game, Margin = home − away at that moment.</summary>
+public readonly record struct SparkPoint(double X, double Margin);
+
 public sealed record FlowSummary(
     int LargestHomeLead, int LargestAwayLead, int LeadChanges, int TimesTied,
     IReadOnlyList<Run> Runs, LineScore LineScore);
@@ -104,14 +107,14 @@ public static class GameAnalysis
         return new LineScore(labels, home, away);
     }
 
-    public static IReadOnlyList<(double X, double Margin)> Sparkline(GameFlow flow, int buckets)
+    public static IReadOnlyList<SparkPoint> Sparkline(GameFlow flow, int buckets)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(buckets, 1);
         var pts = flow.Points;
         var total = 0;
         for (var p = 1; p <= flow.Periods; p++) total += Clock.PeriodLength(p);
 
-        var result = new List<(double X, double Margin)>(buckets);
+        var result = new List<SparkPoint>(buckets);
         var idx = 0; // index of the last point with Elapsed <= threshold
         for (var i = 1; i <= buckets; i++)
         {
@@ -125,7 +128,7 @@ public static class GameAnalysis
                 var threshold = x * total;
                 while (idx + 1 < pts.Count && pts[idx + 1].Elapsed <= threshold) idx++;
             }
-            result.Add((x, pts.Count == 0 ? 0 : pts[idx].Home - pts[idx].Away));
+            result.Add(new SparkPoint(x, pts.Count == 0 ? 0 : pts[idx].Home - pts[idx].Away));
         }
         return result;
     }

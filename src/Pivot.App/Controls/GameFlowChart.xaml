@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.GameFlowChart"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <!-- Probes: ThemeResource keeps these in step with the control's theme; Redraw reads their brushes. -->
+        <Border x:Name="TextProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Border x:Name="LineProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Border x:Name="GridProbe" Visibility="Collapsed" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+        <!-- Transparent background so the whole plot receives pointer events. -->
+        <Canvas
+            x:Name="Plot"
+            MinHeight="200"
+            Background="Transparent"
+            PointerExited="Plot_PointerExited"
+            PointerMoved="Plot_PointerMoved"
+            SizeChanged="Plot_SizeChanged" />
+
+        <!-- Hover overlay sits above the plot and never takes the pointer. -->
+        <Canvas x:Name="Overlay" IsHitTestVisible="False">
+            <Line
+                x:Name="HoverLine"
+                Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                StrokeThickness="1"
+                Visibility="Collapsed" />
+            <Border
+                x:Name="HoverTip"
+                Padding="8,4"
+                Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                Visibility="Collapsed">
+                <TextBlock x:Name="HoverText" FontSize="12" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+            </Border>
+        </Canvas>
+    </Grid>
+</UserControl>

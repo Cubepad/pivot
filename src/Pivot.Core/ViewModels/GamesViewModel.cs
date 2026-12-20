@@ -6,7 +6,7 @@ namespace Pivot.Core.ViewModels;
 
 /// <summary>One game in the day's list. The sparkline comes from the cached flow only; Status is "Final", "Final/OT" or "Not final".</summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
-    IReadOnlyList<(double X, double Margin)>? Sparkline);
+    IReadOnlyList<SparkPoint>? Sparkline);
 
 /// <summary>Browse games by date. Reads SQLite only; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
