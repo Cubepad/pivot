@@ -50,107 +50,135 @@
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
+        <!-- Not found -->
         <controls:PageColumn>
-            <Grid>
-                <!-- Not found -->
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
-                            Visibility="{x:Bind Visible(ViewModel.NotFound), Mode=OneWay}">
-                    <FontIcon Glyph="&#xE77B;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                    <TextBlock Text="Player not found" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Search for a player in the box at the top left."
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
-                </StackPanel>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
+                        Visibility="{x:Bind Visible(ViewModel.NotFound), Mode=OneWay}">
+                <FontIcon Glyph="&#xE77B;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <TextBlock Text="Player not found" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="Search for a player in the box at the top left."
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </controls:PageColumn>
 
-                <ScrollViewer Margin="-32,0" Padding="32,0">
-                    <StackPanel Spacing="16" Padding="0,0,0,32">
-                        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
+        <ScrollViewer Margin="-32,0" Padding="32,0">
+            <controls:PageColumn>
+                <StackPanel Spacing="16" Padding="0,0,0,32">
+                    <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
 
-                        <StackPanel Spacing="16" Visibility="{x:Bind Collapsed(ViewModel.NotFound), Mode=OneWay}">
+                    <StackPanel Spacing="16" Visibility="{x:Bind Collapsed(ViewModel.NotFound), Mode=OneWay}">
 
-                            <!-- Header -->
-                            <Border Style="{StaticResource CardStyle}">
-                                <Grid ColumnSpacing="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <PersonPicture DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72" />
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}"
-                                                   TextWrapping="Wrap" />
-                                        <!-- Set from code: the bio and age arrive later and may be missing. -->
-                                        <TextBlock x:Name="DetailsText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock Text="{x:Bind ViewModel.Years, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   Typography.NumeralAlignment="Tabular" />
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
-                                            Click="Compare_Click" AutomationProperties.Name="{x:Bind CompareLabel(ViewModel.Name), Mode=OneWay}">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <SymbolIcon Symbol="Switch" />
-                                            <TextBlock Text="Compare" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </Border>
-
-                            <!-- This season -->
-                            <Border Style="{StaticResource CardStyle}">
-                                <StackPanel Spacing="12">
-                                    <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionTitleStyle}" />
-                                    <TextBlock x:Name="NoSeasonText" Text="No games this season"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <Grid x:Name="TilesGrid" ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Style="{StaticResource TileStyle}">
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="Points" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock x:Name="PtsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Grid.Column="1" Style="{StaticResource TileStyle}">
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="Rebounds" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock x:Name="RebTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Grid.Column="2" Style="{StaticResource TileStyle}">
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="Assists" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock x:Name="AstTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
-                                            </StackPanel>
-                                        </Border>
-                                        <Border Grid.Column="3" Style="{StaticResource TileStyle}">
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="TS%" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock x:Name="TsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
-                                            </StackPanel>
-                                        </Border>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Career -->
-                            <Border Style="{StaticResource CardStyle}">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="Career · regular season, per game" Style="{StaticResource SectionTitleStyle}" />
-                                    <TextBlock Text="Career stats from 1996-97 on" Style="{StaticResource CaptionTextBlockStyle}"
+                        <!-- Header -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <PersonPicture DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                    <TextBlock Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}"
+                                               TextWrapping="Wrap" />
+                                    <!-- Set from code: the bio and age arrive later and may be missing. -->
+                                    <TextBlock x:Name="DetailsText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
+                                    <TextBlock Text="{x:Bind ViewModel.Years, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               Visibility="{x:Bind Visible(ViewModel.PartialCareer), Mode=OneWay}" />
-                                    <TextBlock x:Name="NoCareerText" Text="No regular season games"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                                    <ListView x:Name="CareerList" SelectionMode="None" IsItemClickEnabled="False"
-                                              ItemContainerStyle="{StaticResource TableRowStyle}"
-                                              AutomationProperties.Name="Career stats by season">
-                                        <ListView.Header>
-                                            <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                               Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                                <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
+                                        Click="Compare_Click" AutomationProperties.Name="{x:Bind CompareLabel(ViewModel.Name), Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="Switch" />
+                                        <TextBlock Text="Compare" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- This season -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel Spacing="12">
+                                <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock x:Name="NoSeasonText" Text="No games this season"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Grid x:Name="TilesGrid" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource TileStyle}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="Points" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock x:Name="PtsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Style="{StaticResource TileStyle}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="Rebounds" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock x:Name="RebTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="2" Style="{StaticResource TileStyle}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="Assists" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock x:Name="AstTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="3" Style="{StaticResource TileStyle}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="TS%" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock x:Name="TsTile" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Career -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Career · regular season, per game" Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock Text="Career stats from 1996-97 on" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Visibility="{x:Bind Visible(ViewModel.PartialCareer), Mode=OneWay}" />
+                                <TextBlock x:Name="NoCareerText" Text="No regular season games"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                <ListView x:Name="CareerList" SelectionMode="None" IsItemClickEnabled="False"
+                                          ItemContainerStyle="{StaticResource TableRowStyle}"
+                                          AutomationProperties.Name="Career stats by season">
+                                    <ListView.Header>
+                                        <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="40" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="60" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Season" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock Grid.Column="1" Text="Team" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock Grid.Column="2" Text="GP" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="3" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="4" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="5" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="6" Text="FG%" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="7" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="8" Text="FT%" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="9" Text="TS%" Style="{StaticResource NumberHeaderStyle}" />
+                                        </Grid>
+                                    </ListView.Header>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="views:CareerItem">
+                                            <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="72" />
                                                     <ColumnDefinition Width="*" />
@@ -163,66 +191,62 @@
                                                     <ColumnDefinition Width="60" />
                                                     <ColumnDefinition Width="60" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Season" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="1" Text="Team" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="2" Text="GP" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="3" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="4" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="5" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="6" Text="FG%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="7" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="8" Text="FT%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="9" Text="TS%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="5" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="6" Text="{x:Bind FgPct}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="7" Text="{x:Bind Fg3Pct}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="8" Text="{x:Bind FtPct}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="9" Text="{x:Bind TsPct}" Style="{StaticResource NumberStyle}" />
                                             </Grid>
-                                        </ListView.Header>
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate x:DataType="views:CareerItem">
-                                                <Grid ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="72" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="40" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="60" />
-                                                        <ColumnDefinition Width="60" />
-                                                        <ColumnDefinition Width="60" />
-                                                        <ColumnDefinition Width="60" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="3" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="4" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="5" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="6" Text="{x:Bind FgPct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="7" Text="{x:Bind Fg3Pct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="8" Text="{x:Bind FtPct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="9" Text="{x:Bind TsPct}" Style="{StaticResource NumberStyle}" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
-                                </StackPanel>
-                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
 
-                            <!-- Game log -->
-                            <Border Style="{StaticResource CardStyle}">
-                                <StackPanel Spacing="8">
-                                    <Grid>
-                                        <TextBlock Text="Game log" Style="{StaticResource SectionTitleStyle}" />
-                                        <ComboBox x:Name="LogSeasonBox" HorizontalAlignment="Right" MinWidth="140"
-                                                  AutomationProperties.Name="Game log season"
-                                                  SelectionChanged="LogSeasonBox_SelectionChanged" />
-                                    </Grid>
-                                    <TextBlock x:Name="NoLogText" Text="No games"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                                    <ListView x:Name="LogList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LogList_ItemClick"
-                                              ItemContainerStyle="{StaticResource TableRowStyle}"
-                                              AutomationProperties.Name="Game log">
-                                        <ListView.Header>
-                                            <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                        <!-- Game log -->
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel Spacing="8">
+                                <Grid>
+                                    <TextBlock Text="Game log" Style="{StaticResource SectionTitleStyle}" />
+                                    <ComboBox x:Name="LogSeasonBox" HorizontalAlignment="Right" MinWidth="140"
+                                              AutomationProperties.Name="Game log season"
+                                              SelectionChanged="LogSeasonBox_SelectionChanged" />
+                                </Grid>
+                                <TextBlock x:Name="NoLogText" Text="No games"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+                                <ListView x:Name="LogList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LogList_ItemClick"
+                                          ItemContainerStyle="{StaticResource TableRowStyle}"
+                                          AutomationProperties.Name="Game log">
+                                    <ListView.Header>
+                                        <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="96" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="32" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="52" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock Grid.Column="2" Text="W/L" Style="{StaticResource ColumnHeaderStyle}" />
+                                            <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="7" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
+                                        </Grid>
+                                    </ListView.Header>
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="views:GameLogItem">
+                                            <Grid ColumnSpacing="8">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="96" />
                                                     <ColumnDefinition Width="*" />
@@ -233,47 +257,23 @@
                                                     <ColumnDefinition Width="52" />
                                                     <ColumnDefinition Width="52" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="2" Text="W/L" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="7" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Matchup}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Result}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="5" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="6" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
+                                                <TextBlock Grid.Column="7" Text="{x:Bind PlusMinus}" Style="{StaticResource NumberStyle}" />
                                             </Grid>
-                                        </ListView.Header>
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate x:DataType="views:GameLogItem">
-                                                <Grid ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="96" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="32" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                        <ColumnDefinition Width="52" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind Matchup}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="2" Text="{x:Bind Result}" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="3" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="4" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="5" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="6" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="7" Text="{x:Bind PlusMinus}" Style="{StaticResource NumberStyle}" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </ScrollViewer>
-            </Grid>
-        </controls:PageColumn>
+                </StackPanel>
+            </controls:PageColumn>
+        </ScrollViewer>
     </Grid>
 </Page>

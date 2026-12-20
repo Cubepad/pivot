@@ -30,35 +30,45 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="{StaticResource PagePadding}">
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
         <controls:PageColumn>
             <Grid RowSpacing="12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <TextBlock x:Name="TitleText" Text="Teams" Style="{StaticResource TitleTextBlockStyle}"
                            HorizontalAlignment="Stretch" />
 
                 <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
-
-                <ScrollViewer x:Name="ContentScroll" Grid.Row="2" Margin="-32,0" Padding="32,0">
-                    <!-- One column per group (East, West, or a single "Teams"), built in code. -->
-                    <Grid x:Name="GroupsGrid" ColumnSpacing="24" Padding="0,0,0,32" />
-                </ScrollViewer>
-
-                <!-- Empty or failed: the view model's message. -->
-                <TextBlock x:Name="MessageText" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Margin="0,0,0,64" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-
-                <StackPanel x:Name="LoadingPanel" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Top"
-                            Margin="0,64,0,0" Spacing="8" Visibility="Collapsed">
-                    <ProgressRing IsActive="True" HorizontalAlignment="Center" />
-                    <TextBlock Text="Loading teams…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                </StackPanel>
             </Grid>
+        </controls:PageColumn>
+
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
+            <controls:PageColumn>
+                <!-- One column per group (East, West, or a single "Teams"), built in code. -->
+                <Grid x:Name="GroupsGrid" ColumnSpacing="24" Padding="0,0,0,32" />
+            </controls:PageColumn>
+        </ScrollViewer>
+
+        <!-- Empty or failed: the view model's message. -->
+        <controls:PageColumn Grid.Row="1">
+            <TextBlock x:Name="MessageText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Margin="0,0,0,64" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+        </controls:PageColumn>
+
+        <controls:PageColumn Grid.Row="1">
+            <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top"
+                        Margin="0,64,0,0" Spacing="8" Visibility="Collapsed">
+                <ProgressRing IsActive="True" HorizontalAlignment="Center" />
+                <TextBlock Text="Loading teams…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
         </controls:PageColumn>
     </Grid>
 </Page>

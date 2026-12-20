@@ -46,38 +46,46 @@
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
-        <controls:PageColumn>
-            <Grid x:Name="PagePanel" RowSpacing="12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+        <Grid x:Name="PagePanel" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                <!-- Header: "{TitleA} vs {TitleB} · {Season}"; each title opens that team's page. -->
-                <Border Style="{StaticResource CardStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <Border x:Name="AccentA" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
-                        <HyperlinkButton x:Name="TitleALink" Padding="0" VerticalAlignment="Center" Click="TitleALink_Click"
-                                         ToolTipService.ToolTip="Open team page">
-                            <TextBlock x:Name="TitleAText" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        </HyperlinkButton>
-                        <TextBlock x:Name="VsText" Text="vs" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <Border x:Name="AccentB" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
-                        <HyperlinkButton x:Name="TitleBLink" Padding="0" VerticalAlignment="Center" Click="TitleBLink_Click"
-                                         ToolTipService.ToolTip="Open team page">
-                            <TextBlock x:Name="TitleBText" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        </HyperlinkButton>
-                        <TextBlock x:Name="SeasonText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
-                    </StackPanel>
-                </Border>
+            <controls:PageColumn>
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+                    <!-- Header: "{TitleA} vs {TitleB} · {Season}"; each title opens that team's page. -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Border x:Name="AccentA" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
+                            <HyperlinkButton x:Name="TitleALink" Padding="0" VerticalAlignment="Center" Click="TitleALink_Click"
+                                             ToolTipService.ToolTip="Open team page">
+                                <TextBlock x:Name="TitleAText" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            </HyperlinkButton>
+                            <TextBlock x:Name="VsText" Text="vs" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Border x:Name="AccentB" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
+                            <HyperlinkButton x:Name="TitleBLink" Padding="0" VerticalAlignment="Center" Click="TitleBLink_Click"
+                                             ToolTipService.ToolTip="Open team page">
+                                <TextBlock x:Name="TitleBText" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            </HyperlinkButton>
+                            <TextBlock x:Name="SeasonText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                    </Border>
 
-                <Grid Grid.Row="2">
-                    <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0">
+                    <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+                </Grid>
+            </controls:PageColumn>
+
+            <Grid Grid.Row="1">
+                <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0">
+                    <controls:PageColumn>
                         <StackPanel Spacing="16" Padding="0,0,0,32">
 
                             <!-- Team stats side by side; the better value is bold, and its row says "better" to screen readers. -->
@@ -170,16 +178,18 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                    </ScrollViewer>
+                    </controls:PageColumn>
+                </ScrollViewer>
 
-                    <!-- Loading: the content dims and this sits over it. -->
+                <!-- Loading: the content dims and this sits over it. -->
+                <controls:PageColumn>
                     <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,64,0,0"
                                 Spacing="8" Visibility="Collapsed">
                         <ProgressRing IsActive="True" HorizontalAlignment="Center" />
                         <TextBlock Text="Loading comparison…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                </Grid>
+                </controls:PageColumn>
             </Grid>
-        </controls:PageColumn>
+        </Grid>
     </Grid>
 </Page>
