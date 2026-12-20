@@ -11,7 +11,7 @@ public sealed class CompareViewModelTests : IDisposable
 {
     private const int T1 = 1610612747, T2 = 1610612744;
     private const int A = 2544, B = 201935, C = 900001, Old = 900009;
-    private const int Kobe = 900020, Curry = 900021, PlayoffsOnly = 900022;
+    private const int Kobe = 900020, Curry = 900021, PlayoffsOnly = 900022, NoMinutes = 900023;
 
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-compare-{Guid.NewGuid():N}.db");
     private readonly string _cs;
@@ -33,6 +33,7 @@ public sealed class CompareViewModelTests : IDisposable
             new Player(Kobe, "Kobe Bryant", 1996, 2015),
             new Player(Curry, "Stephen Curry", 2009, 2025),
             new Player(PlayoffsOnly, "Playoff Only", 2010, 2010),
+            new Player(NoMinutes, "No Minutes", 2012, 2013),
         });
         db.UpsertGames(new[]
         {
@@ -60,7 +61,8 @@ public sealed class CompareViewModelTests : IDisposable
 
     /// <summary>
     /// Kobe: 2005-06 (35, 36 points), 2015-16 (20), a 2016-17 regular season game with no minutes and a 2016-17 playoff game.
-    /// Curry: 2005-06 (4) and 2015-16 (30, 30.2 on average). Playoff Only: one playoff game in 2010-11.
+    /// Curry: 2005-06 (4) and 2015-16 (30, 31). Playoff Only: one playoff game in 2010-11.
+    /// No Minutes: regular season games in 2012-13 and 2013-14, all without minutes.
     /// </summary>
     private void AddSeasonPlayers()
     {
@@ -74,6 +76,8 @@ public sealed class CompareViewModelTests : IDisposable
         AddGame(db, "S2", "2015-16", "Regular Season", new DateOnly(2015, 11, 2), Curry, 30);
         AddGame(db, "S3", "2015-16", "Regular Season", new DateOnly(2015, 12, 2), Curry, 31);
         AddGame(db, "P1", "2010-11", "Playoffs", new DateOnly(2011, 4, 20), PlayoffsOnly, 12);
+        AddGame(db, "N1", "2012-13", "Regular Season", new DateOnly(2012, 11, 1), NoMinutes, 0, min: 0);
+        AddGame(db, "N2", "2013-14", "Regular Season", new DateOnly(2013, 11, 1), NoMinutes, 0, min: 0);
     }
 
     private static double? Pts(CompareViewModel vm, int index) => vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values[index];
@@ -472,6 +476,17 @@ public sealed class CompareViewModelTests : IDisposable
         vm.AddPlayer(A);
         Assert.Equal("2024-25", vm.Players[1].Season);
         Assert.Equal(new[] { "2024-25", "2023-24" }, vm.Players[1].Seasons);
+    }
+
+    [Fact]
+    public void Player_without_minutes_defaults_to_their_newest_listed_season()
+    {
+        AddSeasonPlayers();
+        var vm = Vm();
+        vm.AddPlayer(NoMinutes);
+        var chip = vm.Players.Single();
+        Assert.Equal(new[] { "2013-14", "2012-13" }, chip.Seasons);
+        Assert.Equal("2013-14", chip.Season); // inside their list, not the current season
     }
 
     [Fact]

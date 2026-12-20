@@ -16,6 +16,7 @@ public sealed partial class ComparePage : Page
     private readonly Func<PivotDb> _openDb;
     private readonly Navigator _navigator;
     private bool _rebuildQueued;
+    private bool _preparingChip; // set while a chip's season picker is filled from code: its selection events are not choices
 
     public CompareViewModel ViewModel { get; }
 
@@ -279,12 +280,43 @@ public sealed partial class ComparePage : Page
         if (sender is Button { Tag: int id }) ViewModel.RemovePlayer(id);
     }
 
+    /// <summary>
+    /// Fills a chip's season picker each time ItemsRepeater prepares (or recycles) its element, with selection events ignored,
+    /// so only a person's pick reaches <see cref="CompareViewModel.SetPlayerSeason"/>.
+    /// </summary>
+    private void ChipsRepeater_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (sender.ItemsSourceView?.GetAt(args.Index) is not ChipItem item || FindComboBox(args.Element) is not { } box) return;
+        // The view model's chip, not the item: after a season-only change the chips aren't rebuilt (see OnPlayersChanged).
+        var season = ViewModel.Players.FirstOrDefault(p => p.PlayerId == item.PlayerId)?.Season ?? item.Season;
+        _preparingChip = true;
+        try
+        {
+            box.ItemsSource = item.Seasons;
+            box.SelectedItem = item.Seasons.Contains(season) ? season : null;
+            box.PlaceholderText = season;
+        }
+        finally { _preparingChip = false; }
+    }
+
+    private static ComboBox? FindComboBox(DependencyObject root)
+    {
+        if (root is ComboBox box) return box;
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindComboBox(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
+    }
+
     private void ChipSeason_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not ComboBox { Tag: int id, SelectedItem: string season }) return;
-        // Echo guard: building or replacing a chip selects the season it already has, which is not a change.
-        if (ViewModel.Players.FirstOrDefault(p => p.PlayerId == id) is not { } chip || chip.Season == season) return;
-        ViewModel.SetPlayerSeason(id, season);
+        if (_preparingChip) return; // filling the picker, not a choice
+        // The player comes from the element's own item: ItemsRepeater recycles chip elements between players.
+        if (sender is not ComboBox { DataContext: ChipItem item, SelectedItem: string season }) return;
+        if (!item.Seasons.Contains(season)) return;
+        // Compare with the view model's chip, not the item: after a season-only change the chips aren't rebuilt (see
+        // OnPlayersChanged), so the item's Season can be the one picked before.
+        if (ViewModel.Players.FirstOrDefault(p => p.PlayerId == item.PlayerId) is not { } chip || chip.Season == season) return;
+        ViewModel.SetPlayerSeason(item.PlayerId, season);
     }
 
     private void AddBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

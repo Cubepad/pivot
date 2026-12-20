@@ -174,7 +174,8 @@ public partial class CompareViewModel : ObservableObject
 
     /// <summary>
     /// The chip for <paramref name="p"/>, in <paramref name="wanted"/> when that is one of their Regular Season seasons,
-    /// otherwise in the newest one with minutes played, otherwise in the current season.
+    /// otherwise in the newest one with minutes played, otherwise in the newest of their Regular Season seasons,
+    /// and only when they have none, in the current season.
     /// </summary>
     private PlayerChip Chip(Player p, IReadOnlyList<PlayerGameRow> games, string? wanted)
     {
@@ -183,6 +184,7 @@ public partial class CompareViewModel : ObservableObject
         var season = wanted != null && seasons.Contains(wanted)
             ? wanted
             : regular.Where(g => g.Line.Min > 0).Select(g => g.Season).OrderByDescending(s => s, StringComparer.Ordinal).FirstOrDefault()
+              ?? seasons.FirstOrDefault()
               ?? _currentSeason;
         return new PlayerChip(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}", season, seasons);
     }
