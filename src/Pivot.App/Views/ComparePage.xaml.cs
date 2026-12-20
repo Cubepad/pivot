@@ -165,6 +165,7 @@ public sealed partial class ComparePage : Page
     private void RebuildChips()
     {
         ChipsRepeater.ItemsSource = ChipItems();
+        ChipsRepeater.Visibility = Collapsed(ViewModel.Players.Count == 0);
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
         AddBox.IsEnabled = !full;
         AddBox.PlaceholderText = full ? "Four players at most" : "Add player";

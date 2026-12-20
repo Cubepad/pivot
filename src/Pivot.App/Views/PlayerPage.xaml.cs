@@ -19,6 +19,9 @@ public sealed record CareerItem(string Season, string Teams, string Games, strin
     public override string ToString() => AutomationName;
 }
 
+/// <summary>One "this season" tile: a stat's name and its formatted per-game value.</summary>
+public sealed record SeasonTile(string Label, string Value);
+
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
     string PlusMinus, string AutomationName, string GameId)
@@ -151,12 +154,15 @@ public sealed partial class PlayerPage : Page, IPageState
             ? $"{season} regular season"
             : $"{season} regular season · {totals.Games} {(totals.Games == 1 ? "game" : "games")}";
         NoSeasonText.Visibility = Visible(totals == null);
-        TilesGrid.Visibility = Collapsed(totals == null);
-        PtsTile.Text = StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame);
-        RebTile.Text = StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame);
-        AstTile.Text = StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame);
-        TsTile.Text = StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame);
-        RtsTile.Text = StatFormat.Format("rTS%", ViewModel.CurrentRts, StatView.PerGame);
+        TilesRepeater.Visibility = Collapsed(totals == null);
+        TilesRepeater.ItemsSource = new List<SeasonTile>
+        {
+            new("Points", StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame)),
+            new("Rebounds", StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame)),
+            new("Assists", StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame)),
+            new("TS%", StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame)),
+            new("rTS%", StatFormat.Format("rTS%", ViewModel.CurrentRts, StatView.PerGame)),
+        };
     }
 
     private void RenderCareer()
@@ -173,7 +179,7 @@ public sealed partial class PlayerPage : Page, IPageState
             };
         }).ToList();
         CareerList.ItemsSource = items;
-        CareerList.Visibility = Collapsed(items.Count == 0);
+        CareerScroll.Visibility = Collapsed(items.Count == 0);
         NoCareerText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
     }
 
@@ -228,6 +234,9 @@ public sealed partial class PlayerPage : Page, IPageState
             ErrorBar.IsOpen = true;
         }
     }
+
+    /// <summary>The career list fills the viewport; its MinWidth makes the viewer scroll when the viewport is narrower.</summary>
+    private void CareerScroll_SizeChanged(object sender, SizeChangedEventArgs e) => CareerList.Width = e.NewSize.Width;
 
     private void LogList_ItemClick(object sender, ItemClickEventArgs e)
     {

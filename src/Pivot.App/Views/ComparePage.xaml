@@ -102,15 +102,12 @@
                     </Button>
                 </Grid>
 
-                <!-- Player chips and the add box -->
-                <Grid Grid.Row="1" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ItemsRepeater x:Name="ChipsRepeater" VerticalAlignment="Center" ElementPrepared="ChipsRepeater_ElementPrepared">
+                <!-- Player chips, wrapping onto more lines as needed, then the add box on its own line. The repeater is
+                     collapsed while there are no chips (see RebuildChips), so no gap sits above the box. -->
+                <StackPanel Grid.Row="1" Spacing="12">
+                    <ItemsRepeater x:Name="ChipsRepeater" ElementPrepared="ChipsRepeater_ElementPrepared">
                         <ItemsRepeater.Layout>
-                            <StackLayout Orientation="Horizontal" Spacing="8" />
+                            <controls:WrapRepeaterLayout Spacing="8" LineSpacing="8" />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="views:ChipItem">
@@ -150,25 +147,30 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <AutoSuggestBox x:Name="AddBox" Grid.Column="1" MaxWidth="420" HorizontalAlignment="Left"
-                                    VerticalAlignment="Center"
-                                    PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
-                                    AutomationProperties.Name="Add player"
-                                    TextChanged="AddBox_TextChanged"
-                                    SuggestionChosen="AddBox_SuggestionChosen"
-                                    QuerySubmitted="AddBox_QuerySubmitted">
-                        <AutoSuggestBox.ItemTemplate>
-                            <DataTemplate x:DataType="data:Player">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{x:Bind Name}" />
-                                    <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               Typography.NumeralAlignment="Tabular" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </AutoSuggestBox.ItemTemplate>
-                    </AutoSuggestBox>
-                </Grid>
+                    <!-- Up to 420 wide, left-aligned: a star column with a MaxWidth leaves the rest of the row empty. -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="420" />
+                        </Grid.ColumnDefinitions>
+                        <AutoSuggestBox x:Name="AddBox"
+                                        PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
+                                        AutomationProperties.Name="Add player"
+                                        TextChanged="AddBox_TextChanged"
+                                        SuggestionChosen="AddBox_SuggestionChosen"
+                                        QuerySubmitted="AddBox_QuerySubmitted">
+                            <AutoSuggestBox.ItemTemplate>
+                                <DataTemplate x:DataType="data:Player">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{x:Bind Name}" />
+                                        <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </AutoSuggestBox.ItemTemplate>
+                        </AutoSuggestBox>
+                    </Grid>
+                </StackPanel>
 
                 <!-- Mode switcher -->
                 <SelectorBar x:Name="ModeBar" Grid.Row="2" HorizontalAlignment="Stretch"
