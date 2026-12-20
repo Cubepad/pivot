@@ -1,0 +1,2 @@
+ALTER TABLE games ADD COLUMN start_time_utc TEXT;
+ALTER TABLE games ADD COLUMN status INTEGER;

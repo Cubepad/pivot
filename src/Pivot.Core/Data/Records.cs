@@ -21,7 +21,25 @@ public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds
 
 public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin);
 
-public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts);
+/// <param name="StartUtc">Scheduled tip-off, from the league schedule; null when unknown.</param>
+/// <param name="Status">League schedule status (see <see cref="GameStatus"/>); null for games only seen in a game log.</param>
+public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts,
+    DateTimeOffset? StartUtc = null, int? Status = null);
+
+/// <summary>A game from the league schedule (scheduleleaguev2): played or not, without points.</summary>
+/// <param name="Date">The game's day in Eastern time, as in the game logs.</param>
+/// <param name="StartUtc">Tip-off; null when unknown or TBD.</param>
+/// <param name="Status">1 scheduled, 2 live, 3 final (see <see cref="GameStatus"/>).</param>
+public record ScheduledGame(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId,
+    DateTimeOffset? StartUtc, int Status);
+
+/// <summary>scheduleleaguev2's gameStatus values.</summary>
+public static class GameStatus
+{
+    public const int Scheduled = 1;
+    public const int Live = 2;
+    public const int Final = 3;
+}
 
 public record BoxLine(PlayerGameLine Line, string Name);
 

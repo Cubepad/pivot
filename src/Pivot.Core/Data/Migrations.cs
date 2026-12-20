@@ -10,6 +10,7 @@ internal static class Migrations
         (2, "002_players_compare.sql"),
         (3, "003_games.sql"),
         (4, "004_compare_seasons.sql"),
+        (5, "005_game_schedule.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

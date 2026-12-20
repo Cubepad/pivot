@@ -126,6 +126,24 @@ public sealed class PivotDb : IDisposable
             c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId); c.Set("$hp", r.HomePts); c.Set("$ap", r.AwayPts);
         });
 
+    /// <summary>
+    /// League schedule rows. New games come in without points. An existing game only gets its tip-off time and status,
+    /// plus its date while it has no score (postponed games move); points, season type and teams stay the game log's.
+    /// </summary>
+    public void UpsertSchedule(IEnumerable<ScheduledGame> rows) => Batch(
+        "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts, start_time_utc, status) " +
+        "VALUES ($id, $season, $type, $date, $home, $away, NULL, NULL, $start, $status) " +
+        "ON CONFLICT(game_id) DO UPDATE SET start_time_utc=excluded.start_time_utc, status=excluded.status, " +
+        "date=CASE WHEN games.home_pts IS NOT NULL AND games.away_pts IS NOT NULL THEN games.date ELSE excluded.date END",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.GameId); c.Set("$season", r.Season); c.Set("$type", r.SeasonType);
+            c.Set("$date", FormatDate(r.Date));
+            c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId);
+            c.Set("$start", r.StartUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            c.Set("$status", r.Status);
+        });
+
     public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
         $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
         $"VALUES ($game, $player, $team, $min, {StatParams}) " +
@@ -327,13 +345,14 @@ public sealed class PivotDb : IDisposable
     private const string GameSelect =
         "SELECT g.game_id, g.season, g.season_type, g.date, g.home_team_id, COALESCE(h.abbreviation, CAST(g.home_team_id AS TEXT)), " +
         "COALESCE(h.name, CAST(g.home_team_id AS TEXT)), g.home_pts, g.away_team_id, COALESCE(a.abbreviation, CAST(g.away_team_id AS TEXT)), " +
-        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts FROM games g " +
+        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts, g.start_time_utc, g.status FROM games g " +
         "LEFT JOIN team_seasons h ON h.team_id = g.home_team_id AND h.season = g.season " +
         "LEFT JOIN team_seasons a ON a.team_id = g.away_team_id AND a.season = g.season ";
 
     private static GameSummary ReadGame(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2),
         ParseDate(r.GetString(3)), r.GetInt32(4), r.GetString(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetInt32(7),
-        r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11));
+        r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11),
+        r.IsDBNull(12) ? null : ParseTime(r.GetString(12)), r.IsDBNull(13) ? null : r.GetInt32(13));
 
     private static DateOnly ParseDate(string s) => DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
