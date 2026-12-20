@@ -64,6 +64,17 @@ public sealed class StandingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Rows_carry_their_team_id_for_the_team_link()
+    {
+        SeedSeason("2025-26");
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        Assert.Equal(new[] { 1, 2 }, vm.Rows.Select(r => r.TeamId));
+        vm.View = "League";
+        Assert.Equal(new[] { 3, 1, 4, 2 }, vm.Rows.Select(r => r.TeamId));
+    }
+
+    [Fact]
     public void League_view_sorts_by_win_pct()
     {
         SeedSeason("2025-26");

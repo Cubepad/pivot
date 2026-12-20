@@ -107,7 +107,10 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{x:Bind Rank}" Style="{StaticResource CellStyle}" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind Team}" />
+                            <!-- Opens the Team page for this season. -->
+                            <HyperlinkButton Content="{x:Bind Team}" Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
+                                             VerticalAlignment="Center" ToolTipService.ToolTip="Open team page"
+                                             AutomationProperties.Name="{x:Bind views:StandingsPage.TeamLabel(Team)}" />
                             <TextBlock Text="{x:Bind Abbreviation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <TextBlock Grid.Column="2" Text="{x:Bind Wins}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />

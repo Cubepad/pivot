@@ -63,7 +63,11 @@
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="AwayAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
-                                        <TextBlock x:Name="AwayNameText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <!-- Opens the Team page for the game's season. -->
+                                        <HyperlinkButton x:Name="AwayNameLink" Padding="0" Click="AwayNameLink_Click"
+                                                         ToolTipService.ToolTip="Open team page">
+                                            <TextBlock x:Name="AwayNameText" />
+                                        </HyperlinkButton>
                                     </StackPanel>
                                     <TextBlock x:Name="AwayScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
                                                VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
@@ -75,7 +79,11 @@
                                                VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="HomeAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
-                                        <TextBlock x:Name="HomeNameText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <!-- Opens the Team page for the game's season. -->
+                                        <HyperlinkButton x:Name="HomeNameLink" Padding="0" Click="HomeNameLink_Click"
+                                                         ToolTipService.ToolTip="Open team page">
+                                            <TextBlock x:Name="HomeNameText" />
+                                        </HyperlinkButton>
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
@@ -120,7 +128,11 @@
                             <DataTemplate x:DataType="views:BoxTeamItem">
                                 <Border Style="{StaticResource CardStyle}">
                                     <StackPanel Spacing="8">
-                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
+                                        <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
+                                                         ToolTipService.ToolTip="Open team page"
+                                                         AutomationProperties.Name="{x:Bind OpenLabel}">
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
+                                        </HyperlinkButton>
                                         <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
                                                       VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
                                             <StackPanel HorizontalAlignment="Left" Padding="0,0,0,12">

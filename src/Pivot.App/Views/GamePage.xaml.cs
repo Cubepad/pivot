@@ -3,8 +3,10 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
 
@@ -21,7 +23,7 @@ public sealed record BoxLineItem(
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border,
     string OpenLabel, string AddLabel, string AutomationName);
 
-public sealed record BoxTeamItem(string Title, IReadOnlyList<BoxLineItem> Lines);
+public sealed record BoxTeamItem(int TeamId, string Title, string OpenLabel, IReadOnlyList<BoxLineItem> Lines);
 
 public sealed partial class GamePage : Page
 {
@@ -109,6 +111,8 @@ public sealed partial class GamePage : Page
         AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         HomeAbbrText.Text = game.HomeAbbr;
         HomeNameText.Text = game.HomeName;
+        AutomationProperties.SetName(AwayNameLink, $"{game.AwayName}, team page");
+        AutomationProperties.SetName(HomeNameLink, $"{game.HomeName}, team page");
         HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         SeparatorText.Text = final ? "–" : "@";
         SubTextBlock.Text = ViewModel.SubText;
@@ -233,7 +237,7 @@ public sealed partial class GamePage : Page
         }
         lines.Add(Line(team.Totals, totals: true));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
-        return new BoxTeamItem(title, lines);
+        return new BoxTeamItem(team.TeamId, title, $"{title}, team page", lines);
     }
 
     private static BoxLineItem Heading(string text, bool note) => new(
@@ -262,6 +266,27 @@ public sealed partial class GamePage : Page
     private void PlayerLink_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
+    }
+
+    private void AwayNameLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Game is { } g) GoToTeam(g.AwayTeamId, g.Season);
+    }
+
+    private void HomeNameLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Game is { } g) GoToTeam(g.HomeTeamId, g.Season);
+    }
+
+    /// <summary>A box score heading: the team's page for the game's season.</summary>
+    private void TeamLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id } && ViewModel.Game is { } g) GoToTeam(id, g.Season);
+    }
+
+    private void GoToTeam(int teamId, string season)
+    {
+        if (teamId != 0) _navigator.Go("Team", new TeamRef(teamId, season.Length > 0 ? season : null));
     }
 
     private void AddToCompare_Click(object sender, RoutedEventArgs e)

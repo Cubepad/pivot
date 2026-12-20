@@ -86,6 +86,15 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a())));
 
+        services.AddTransient(sp => new TeamsViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
+
+        services.AddTransient(sp => new TeamCompareViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            a => ui.TryEnqueue(() => a())));
+
         services.AddTransient(sp => new GamesViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));

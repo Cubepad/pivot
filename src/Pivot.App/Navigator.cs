@@ -51,8 +51,8 @@ public sealed class Navigator
             "Player" => (typeof(PlayerPage), parameter), // the int player id
             "Game" => (typeof(GamePage), parameter), // the string game id
             "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard below works
-            // Placeholder until the Team compare page exists: it shows the tag and ignores the TeamPair.
-            "TeamCompare" => (typeof(PlaceholderPage), (object?)tag),
+            "Teams" => (typeof(TeamsPage), parameter),
+            "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
             _ => (typeof(PlaceholderPage), (object?)tag),
         };
 
