@@ -11,7 +11,7 @@ public record CareerSeasonRow(string Season, string Teams, int Games, double? Pt
     double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct);
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
-public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus);
+public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId);
 
 /// <summary>A player's page: header, current season, career by season and a game log. Reads SQLite; only the bio is fetched.</summary>
 public partial class PlayerViewModel : ObservableObject
@@ -187,7 +187,7 @@ public partial class PlayerViewModel : ObservableObject
             .Select(g => new GameLogRow(g.Date,
                 (g.IsHome ? "vs " : "@ ") + Abbreviation(g.OpponentTeamId, g.Season),
                 g.Won ? "W" : "L",
-                g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus))
+                g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus, g.Line.GameId))
             .ToList();
     }
 

@@ -1,0 +1,11 @@
+{"resource":"boxscoretraditionalv2","resultSets":[{"name":"PlayerStats","headers":["GAME_ID","TEAM_ID","TEAM_ABBREVIATION","TEAM_CITY","PLAYER_ID","PLAYER_NAME","NICKNAME","START_POSITION","COMMENT","MIN","PTS"],"rowSet":[
+["0022400001",1610612747,"LAL","City",2544,"LeBron James","LeBron","F","","35:12",28],
+["0022400001",1610612747,"LAL","City",1629029,"Anthony Davis","Anthony","C","","34:00",22],
+["0022400001",1610612747,"LAL","City",1630559,"Austin Reaves","Austin","G","","33:10",17],
+["0022400001",1610612747,"LAL","City",1630560,"Max Christie","Max","","","15:30",4],
+["0022400001",1610612747,"LAL","City",1631111,"Jaxson Hayes","Jaxson",null,"DNP - Coach","12:00",3],
+["0022400001",1610612738,"BOS","City",1628369,"Jayson Tatum","Jayson","F","","38:00",31],
+["0022400001",1610612738,"BOS","City",1626179,"Kristaps Porzingis","Kristaps","C","","30:00",18],
+["0022400001",1610612738,"BOS","City",201950,"Jrue Holiday","Jrue","G","","32:15",10],
+["0022400001",1610612738,"BOS","City",1630202,"Payton Pritchard","Payton",null,"","20:10",8]
+]},{"name":"TeamStats","headers":["GAME_ID","TEAM_ID","TEAM_NAME","MIN","PTS"],"rowSet":[["0022400001",1610612747,"Lakers","240:00",12],["0022400001",1610612738,"Celtics","240:00",11]]}]}

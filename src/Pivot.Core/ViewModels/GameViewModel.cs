@@ -1,0 +1,249 @@
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+
+namespace Pivot.Core.ViewModels;
+
+/// <summary>One player (or the totals) in a box score. Min reads like "34:12", Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
+public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int Reb, int Ast, int Stl, int Blk,
+    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus);
+
+/// <summary>One team's box score. Without known starters everyone is in <see cref="Starters"/>, by minutes.</summary>
+public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
+    IReadOnlyList<BoxRow> Bench, bool StartersKnown, BoxRow Totals);
+
+/// <summary>A game's page: box score from SQLite, then starters and game flow fetched (or cached) in the background.</summary>
+public partial class GameViewModel : ObservableObject
+{
+    public const string OfflineMessage = "Game flow needs a connection the first time you open a game";
+    public const string UnavailableMessage = "Play-by-play isn't available for this game";
+
+    private readonly Func<PivotDb> _openDb;
+    private readonly GameDetailsService _details;
+    private readonly Action<Action> _dispatch;
+    private IReadOnlyList<BoxLine> _box = [];
+    private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
+    private int _loadVersion;
+
+    [ObservableProperty]
+    public partial GameSummary? Game { get; set; }
+
+    [ObservableProperty]
+    public partial bool NotFound { get; set; }
+
+    [ObservableProperty]
+    public partial string HeaderText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string SubText { get; set; } = "";
+
+    /// <summary>Away first, then home.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
+
+    [ObservableProperty]
+    public partial GameFlow? Flow { get; set; }
+
+    [ObservableProperty]
+    public partial FlowSummary? Summary { get; set; }
+
+    [ObservableProperty]
+    public partial bool FlowLoading { get; set; }
+
+    [ObservableProperty]
+    public partial string? FlowMessage { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<string> RunLabels { get; set; } = [];
+
+    /// <summary>The most recent <see cref="Load"/>'s background work; lets tests (and callers) wait for it. Never faults.</summary>
+    public Task? LastLoad { get; private set; }
+
+    public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null)
+    {
+        _openDb = openDb;
+        _details = details;
+        _dispatch = dispatch ?? (a => a());
+    }
+
+    /// <summary>Builds the box score from SQLite now, then loads starters and flow. An unknown id sets <see cref="NotFound"/> and fetches nothing.</summary>
+    public void Load(string gameId)
+    {
+        var version = ++_loadVersion;
+        Flow = null;
+        Summary = null;
+        FlowMessage = null;
+        RunLabels = [];
+
+        GameSummary? game;
+        List<BoxLine> box = [];
+        Dictionary<int, TeamGameLine> teamLines = new();
+        using (var db = _openDb())
+        {
+            game = db.GetGame(gameId);
+            if (game != null)
+            {
+                box = db.GetBoxScore(gameId).ToList();
+                foreach (var id in new[] { game.AwayTeamId, game.HomeTeamId })
+                    if (db.GetTeamLine(gameId, id) is { } line) teamLines[id] = line;
+            }
+        }
+
+        Game = game;
+        NotFound = game == null;
+        if (game == null)
+        {
+            _box = [];
+            _teamLines = teamLines;
+            Teams = [];
+            HeaderText = "";
+            SubText = "";
+            FlowLoading = false;
+            LastLoad = Task.CompletedTask;
+            return;
+        }
+
+        _box = box;
+        _teamLines = teamLines;
+        HeaderText = Header(game);
+        SubText = Sub(game, null);
+        Teams = BuildTeams(game, []);
+        FlowLoading = true;
+        LastLoad = LoadDetailsAsync(game, version);
+    }
+
+    private async Task LoadDetailsAsync(GameSummary game, int version)
+    {
+        GameDetails? details = null;
+        try { details = await _details.GetAsync(game.GameId, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception) { /* the service doesn't throw for us; stay safe anyway */ }
+        try
+        {
+            _dispatch(() =>
+            {
+                if (version != _loadVersion) return;
+                Apply(game, details);
+            });
+        }
+        catch (Exception) { /* a dispatcher that is shutting down must not leave an unobserved exception */ }
+    }
+
+    private void Apply(GameSummary game, GameDetails? details)
+    {
+        FlowLoading = false;
+        if (details == null)
+        {
+            FlowMessage = OfflineMessage;
+            return;
+        }
+        Flow = details.Flow;
+        Summary = details.Flow == null ? null : GameAnalysis.Summarize(details.Flow);
+        FlowMessage = details.Flow != null ? null
+            : details.FlowUnavailable ? UnavailableMessage
+            : OfflineMessage;
+        RunLabels = details.Flow == null || Summary == null ? [] : Summary.Runs.Select(r => RunLabel(game, details.Flow, r)).ToList();
+        Teams = BuildTeams(game, details.Starters);
+        SubText = Sub(game, details.Flow);
+    }
+
+    private static string RunLabel(GameSummary game, GameFlow flow, Run run)
+    {
+        var abbr = run.Home ? game.HomeAbbr : game.AwayAbbr;
+        var index = Math.Clamp(run.StartIndex, 0, flow.Points.Count - 1);
+        // StartIndex is the point before the run's first score; the first scoring point is the next one.
+        var first = flow.Points[Math.Min(index + 1, flow.Points.Count - 1)];
+        return $"{abbr} {run.Points}\u20130 run \u00b7 {Clock.PeriodLabel(first.Period)}";
+    }
+
+    private static bool IsFinal(GameSummary g) => g.HomePts != null && g.AwayPts != null;
+
+    private static string Header(GameSummary g) =>
+        IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}" : $"{g.AwayAbbr} @ {g.HomeAbbr}";
+
+    private static string Sub(GameSummary g, GameFlow? flow)
+    {
+        var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)} \u00b7 {g.SeasonType}";
+        if (!IsFinal(g)) return text + " \u00b7 Not final";
+        if (flow is { Periods: > 4 })
+            return text + (flow.Periods == 5 ? " \u00b7 Final/OT" : $" \u00b7 Final/{flow.Periods - 4}OT");
+        return text + " \u00b7 Final";
+    }
+
+    private IReadOnlyList<BoxTeam> BuildTeams(GameSummary game, IReadOnlyList<StarterInfo> starters)
+    {
+        return
+        [
+            BuildTeam(game.AwayTeamId, game.AwayAbbr, game.AwayName, false, starters),
+            BuildTeam(game.HomeTeamId, game.HomeAbbr, game.HomeName, true, starters),
+        ];
+    }
+
+    private BoxTeam BuildTeam(int teamId, string abbr, string name, bool isHome, IReadOnlyList<StarterInfo> starters)
+    {
+        var lines = _box.Where(b => b.Line.TeamId == teamId).ToList();
+        var mine = starters.Where(s => s.TeamId == teamId).ToList();
+        var startersKnown = mine.Any(s => s.Starter);
+        var position = mine.GroupBy(s => s.PlayerId).ToDictionary(g => g.Key, g => g.First().Position);
+        var starterIds = mine.Where(s => s.Starter).Select(s => s.PlayerId).ToHashSet();
+
+        BoxRow Row(BoxLine b) => ToRow(b, position.GetValueOrDefault(b.Line.PlayerId) ?? "");
+
+        IReadOnlyList<BoxRow> first, bench;
+        if (startersKnown)
+        {
+            first = lines.Where(b => starterIds.Contains(b.Line.PlayerId))
+                .OrderBy(b => PositionRank(position.GetValueOrDefault(b.Line.PlayerId)))
+                .ThenByDescending(b => b.Line.Min)
+                .Select(Row).ToList();
+            bench = lines.Where(b => !starterIds.Contains(b.Line.PlayerId))
+                .OrderByDescending(b => b.Line.Min)
+                .Select(Row).ToList();
+        }
+        else
+        {
+            first = lines.OrderByDescending(b => b.Line.Min).Select(Row).ToList();
+            bench = [];
+        }
+        return new BoxTeam(teamId, abbr, name, isHome, first, bench, startersKnown, Totals(teamId, lines));
+    }
+
+    private static int PositionRank(string? position) => position is { Length: > 0 } ? char.ToUpperInvariant(position[0]) switch
+    {
+        'G' => 0,
+        'F' => 1,
+        'C' => 2,
+        _ => 3,
+    } : 3;
+
+    private BoxRow Totals(int teamId, List<BoxLine> lines)
+    {
+        var minutes = lines.Sum(b => b.Line.Min);
+        if (_teamLines.TryGetValue(teamId, out var t))
+            return new BoxRow(0, "Totals", "", Minutes(minutes), t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
+                Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus));
+        var l = lines.Select(b => b.Line).ToList();
+        return new BoxRow(0, "Totals", "", Minutes(minutes), l.Sum(x => x.Pts), l.Sum(x => x.Reb), l.Sum(x => x.Ast),
+            l.Sum(x => x.Stl), l.Sum(x => x.Blk), l.Sum(x => x.Tov), l.Sum(x => x.Pf),
+            Shots(l.Sum(x => x.Fgm), l.Sum(x => x.Fga)), Shots(l.Sum(x => x.Fg3m), l.Sum(x => x.Fg3a)),
+            Shots(l.Sum(x => x.Ftm), l.Sum(x => x.Fta)), PlusMinus(l.Sum(x => x.PlusMinus)));
+    }
+
+    private static BoxRow ToRow(BoxLine b, string position)
+    {
+        var l = b.Line;
+        return new BoxRow(l.PlayerId, b.Name, position, Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
+            Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus));
+    }
+
+    private static string Minutes(double min)
+    {
+        var seconds = (int)Math.Round(Math.Max(0, min) * 60, MidpointRounding.AwayFromZero);
+        return $"{seconds / 60}:{seconds % 60:00}";
+    }
+
+    private static string Shots(int made, int attempted) => $"{made}-{attempted}";
+
+    private static string PlusMinus(int value) =>
+        value > 0 ? $"+{value}" : value < 0 ? $"\u2212{-value}" : "0";
+}

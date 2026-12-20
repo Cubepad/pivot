@@ -80,10 +80,18 @@ public sealed class PlayerViewModelTests : IDisposable
 
     private sealed class GatedClient(FakeStatsClient inner, Task gate) : INbaStatsClient
     {
-        public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
         {
             await gate;
-            return await inner.GetAsync(endpoint, parameters, ct);
+            return await inner.GetAsync(endpoint, parameters, ct, options);
+        }
+
+        public async Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
+        {
+            await gate;
+            return await inner.GetJsonAsync(endpoint, parameters, ct, options);
         }
     }
 
@@ -124,7 +132,7 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.LogSeasons);
         Assert.Equal("2026-27", vm.LogSeason);
         var only = Assert.Single(vm.GameLog);
-        Assert.Equal(new GameLogRow(new DateOnly(2026, 11, 1), "@ BOS", "L", 34, 24, 10, 6, 7), only);
+        Assert.Equal(new GameLogRow(new DateOnly(2026, 11, 1), "@ BOS", "L", 34, 24, 10, 6, 7, "G5"), only);
 
         vm.LogSeason = "2025-26"; // both season types, newest first
         Assert.Equal(new[] { new DateOnly(2026, 4, 20), new DateOnly(2026, 2, 1), new DateOnly(2026, 1, 10), new DateOnly(2025, 11, 1) },

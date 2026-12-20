@@ -323,6 +323,172 @@ public sealed class PivotDb : IDisposable
         cmd.ExecuteNonQuery();
     }
 
+    private const string GameSelect =
+        "SELECT g.game_id, g.season, g.season_type, g.date, g.home_team_id, COALESCE(h.abbreviation, CAST(g.home_team_id AS TEXT)), " +
+        "COALESCE(h.name, CAST(g.home_team_id AS TEXT)), g.home_pts, g.away_team_id, COALESCE(a.abbreviation, CAST(g.away_team_id AS TEXT)), " +
+        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts FROM games g " +
+        "LEFT JOIN team_seasons h ON h.team_id = g.home_team_id AND h.season = g.season " +
+        "LEFT JOIN team_seasons a ON a.team_id = g.away_team_id AND a.season = g.season ";
+
+    private static GameSummary ReadGame(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2),
+        ParseDate(r.GetString(3)), r.GetInt32(4), r.GetString(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetInt32(7),
+        r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11));
+
+    private static DateOnly ParseDate(string s) => DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string FormatDate(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public GameSummary? GetGame(string gameId)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE g.game_id = $id");
+        cmd.Set("$id", gameId);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? ReadGame(r) : null;
+    }
+
+    public IReadOnlyList<GameSummary> GetGamesOn(DateOnly date)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE g.date = $date ORDER BY g.game_id");
+        cmd.Set("$date", FormatDate(date));
+        using var r = cmd.ExecuteReader();
+        var list = new List<GameSummary>();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
+    }
+
+    public DateOnly? LatestGameDateOnOrBefore(DateOnly date)
+    {
+        using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date");
+        cmd.Set("$date", FormatDate(date));
+        return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
+    }
+
+    public DateOnly? AdjacentGameDate(DateOnly date, int direction)
+    {
+        using var cmd = Cmd(direction < 0
+            ? "SELECT MAX(date) FROM games WHERE date < $date"
+            : "SELECT MIN(date) FROM games WHERE date > $date");
+        cmd.Set("$date", FormatDate(date));
+        return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
+    }
+
+    public IReadOnlyList<BoxLine> GetBoxScore(string gameId)
+    {
+        var cols = string.Join(", ", StatCols.Split(", ").Select(c => "p." + c));
+        using var cmd = Cmd(
+            $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, " +
+            "COALESCE(pl.name, CAST(p.player_id AS TEXT)) FROM player_game_lines p " +
+            "LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $id " +
+            "ORDER BY p.team_id, p.min DESC, p.player_id");
+        cmd.Set("$id", gameId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<BoxLine>();
+        while (r.Read())
+        {
+            var line = new PlayerGameLine(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3),
+                r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
+                r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16),
+                r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
+            list.Add(new BoxLine(line, r.GetString(20)));
+        }
+        return list;
+    }
+
+    public TeamGameLine? GetTeamLine(string gameId, int teamId)
+    {
+        using var cmd = Cmd($"SELECT is_home, won, {StatCols} FROM team_game_lines WHERE game_id = $id AND team_id = $team");
+        cmd.Set("$id", gameId);
+        cmd.Set("$team", teamId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new TeamGameLine(gameId, teamId, r.GetInt32(0) != 0, r.GetInt32(1) != 0,
+            r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8),
+            r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15),
+            r.GetInt32(16), r.GetInt32(17));
+    }
+
+    public IReadOnlyList<StarterInfo> GetStarters(string gameId)
+    {
+        using var cmd = Cmd("SELECT player_id, team_id, starter, position FROM game_starters WHERE game_id = $id ORDER BY team_id, player_id");
+        cmd.Set("$id", gameId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<StarterInfo>();
+        while (r.Read()) list.Add(new StarterInfo(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2) != 0, r.GetString(3)));
+        return list;
+    }
+
+    public void SaveStarters(string gameId, IReadOnlyList<StarterInfo> rows, DateTimeOffset at) => Atomic(() =>
+    {
+        using (var del = Cmd("DELETE FROM game_starters WHERE game_id = $id"))
+        {
+            del.Set("$id", gameId);
+            del.ExecuteNonQuery();
+        }
+        using (var ins = Cmd("INSERT INTO game_starters (game_id, player_id, team_id, starter, position) VALUES ($id, $player, $team, $starter, $pos)"))
+        {
+            foreach (var s in rows)
+            {
+                ins.Set("$id", gameId); ins.Set("$player", s.PlayerId); ins.Set("$team", s.TeamId);
+                ins.Set("$starter", s.Starter ? 1 : 0); ins.Set("$pos", s.Position);
+                ins.ExecuteNonQuery();
+            }
+        }
+        using var upd = Cmd(
+            "INSERT INTO game_details (game_id, starters_fetched_at) VALUES ($id, $at) " +
+            "ON CONFLICT(game_id) DO UPDATE SET starters_fetched_at=excluded.starters_fetched_at");
+        upd.Set("$id", gameId);
+        upd.Set("$at", at.ToString("O", CultureInfo.InvariantCulture));
+        upd.ExecuteNonQuery();
+    });
+
+    public string? GetFlowJson(string gameId)
+    {
+        using var cmd = Cmd("SELECT json FROM pbp_cache WHERE game_id = $id");
+        cmd.Set("$id", gameId);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void SaveFlowJson(string gameId, string json, DateTimeOffset at) => Atomic(() =>
+    {
+        var stamp = at.ToString("O", CultureInfo.InvariantCulture);
+        using (var cmd = Cmd(
+            "INSERT INTO pbp_cache (game_id, json, fetched_at) VALUES ($id, $json, $at) " +
+            "ON CONFLICT(game_id) DO UPDATE SET json=excluded.json, fetched_at=excluded.fetched_at"))
+        {
+            cmd.Set("$id", gameId); cmd.Set("$json", json); cmd.Set("$at", stamp);
+            cmd.ExecuteNonQuery();
+        }
+        using var upd = Cmd(
+            "INSERT INTO game_details (game_id, flow_fetched_at) VALUES ($id, $at) " +
+            "ON CONFLICT(game_id) DO UPDATE SET flow_fetched_at=excluded.flow_fetched_at");
+        upd.Set("$id", gameId); upd.Set("$at", stamp);
+        upd.ExecuteNonQuery();
+    });
+
+    public void MarkFlowUnavailable(string gameId, DateTimeOffset at)
+    {
+        using var cmd = Cmd(
+            "INSERT INTO game_details (game_id, flow_fetched_at, flow_unavailable) VALUES ($id, $at, 1) " +
+            "ON CONFLICT(game_id) DO UPDATE SET flow_fetched_at=excluded.flow_fetched_at, flow_unavailable=1");
+        cmd.Set("$id", gameId);
+        cmd.Set("$at", at.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
+    public GameDetailsState GetDetailsState(string gameId)
+    {
+        using var cmd = Cmd(
+            "SELECT starters_fetched_at IS NOT NULL, " +
+            "EXISTS (SELECT 1 FROM pbp_cache c WHERE c.game_id = d.game_id), flow_unavailable, flow_fetched_at " +
+            "FROM game_details d WHERE d.game_id = $id");
+        cmd.Set("$id", gameId);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return new GameDetailsState(false, false, false);
+        var fetchedAt = r.IsDBNull(3) || !DateTimeOffset.TryParse(r.GetString(3), CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind, out var at) ? (DateTimeOffset?)null : at;
+        return new GameDetailsState(r.GetInt32(0) != 0, r.GetInt32(1) != 0, r.GetInt32(2) != 0, fetchedAt);
+    }
+
     public string? GetSetting(string key)
     {
         using var cmd = Cmd("SELECT value FROM settings WHERE key = $key");

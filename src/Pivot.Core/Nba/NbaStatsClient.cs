@@ -4,15 +4,33 @@ using System.Text.Json;
 
 namespace Pivot.Core.Nba;
 
+/// <summary>How hard to try one request.</summary>
+/// <param name="MaxAttempts">Attempts in all, including the first (at most 4: the backoff has three steps).</param>
+/// <param name="Timeout">Per-attempt wait, on top of the HttpClient's own timeout; null leaves only the HttpClient's.</param>
+public sealed record RequestOptions(int MaxAttempts = 4, TimeSpan? Timeout = null)
+{
+    /// <summary>Sync: retries 429/5xx/timeouts with backoff.</summary>
+    public static readonly RequestOptions Default = new();
+
+    /// <summary>A page waiting on the answer: one try, 10 s at most, so offline shows quickly.</summary>
+    public static readonly RequestOptions OnDemand = new(1, TimeSpan.FromSeconds(10));
+}
+
 public interface INbaStatsClient
 {
-    Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct);
+    Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+        RequestOptions? options = null);
+
+    /// <summary>Same request pipeline as <see cref="GetAsync"/>, but returns the cloned JSON root (v3 endpoints have no resultSets).</summary>
+    Task<JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+        RequestOptions? options = null);
 }
 
 /// <summary>
 /// Client for https://stats.nba.com/stats/{endpoint}. Serialises calls, paces them to at least
-/// <c>minInterval</c> apart, and retries 429/5xx/timeouts with 2s, 4s, 8s backoff.
-/// The request timeout (30 s) is configured on the supplied HttpClient.
+/// <c>minInterval</c> apart, and retries 429/5xx/timeouts with 2s, 4s, 8s backoff
+/// (fewer, or none, when <see cref="RequestOptions.MaxAttempts"/> says so).
+/// The request timeout (30 s) is configured on the supplied HttpClient; <see cref="RequestOptions.Timeout"/> can shorten it.
 /// </summary>
 public sealed class NbaStatsClient : INbaStatsClient
 {
@@ -36,9 +54,30 @@ public sealed class NbaStatsClient : INbaStatsClient
     }
 
     public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint,
-        IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        IReadOnlyDictionary<string, string> parameters, CancellationToken ct, RequestOptions? options = null)
+        => Parse(endpoint, "application/json", await SendAsync(endpoint, parameters, options ?? RequestOptions.Default, ct).ConfigureAwait(false));
+
+    public async Task<JsonElement> GetJsonAsync(string endpoint,
+        IReadOnlyDictionary<string, string> parameters, CancellationToken ct, RequestOptions? options = null)
+    {
+        var body = await SendAsync(endpoint, parameters, options ?? RequestOptions.Default, ct).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            throw new NbaApiException($"{endpoint} returned invalid JSON", null, ex);
+        }
+    }
+
+    // The one send loop: gate, pacing, headers, retries. Returns the body of a successful JSON response.
+    private async Task<string> SendAsync(string endpoint,
+        IReadOnlyDictionary<string, string> parameters, RequestOptions options, CancellationToken ct)
     {
         var url = BuildUrl(endpoint, parameters);
+        var retries = Math.Clamp(options.MaxAttempts - 1, 0, Backoff.Length);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -48,16 +87,23 @@ public sealed class NbaStatsClient : INbaStatsClient
                 _lastAttemptStamp = _time.GetTimestamp();
 
                 NbaApiException failure;
+                // The per-attempt wait, if any, cancels this token; the caller's own cancellation still wins below.
+                using var attemptCts = options.Timeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (options.Timeout is { } limit) attemptCts!.CancelAfter(limit);
+                var token = attemptCts?.Token ?? ct;
                 try
                 {
                     using var request = BuildRequest(url);
-                    using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+                    using var response = await _http.SendAsync(request, token).ConfigureAwait(false);
                     var status = (int)response.StatusCode;
 
                     if (response.IsSuccessStatusCode)
                     {
-                        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                        return Parse(endpoint, response.Content.Headers.ContentType?.MediaType, body);
+                        var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                        var mediaType = response.Content.Headers.ContentType?.MediaType;
+                        if (mediaType == null || !mediaType.Contains("json", StringComparison.OrdinalIgnoreCase))
+                            throw new NbaApiException($"{endpoint} returned HTML instead of JSON");
+                        return body;
                     }
 
                     failure = new NbaApiException($"HTTP {status} from {endpoint}", status);
@@ -67,7 +113,7 @@ public sealed class NbaStatsClient : INbaStatsClient
                 {
                     throw;
                 }
-                catch (OperationCanceledException ex) // request timeout
+                catch (OperationCanceledException ex) // request timeout (the HttpClient's or the attempt's own)
                 {
                     failure = new NbaApiException($"Request to {endpoint} timed out", null, ex);
                 }
@@ -76,7 +122,7 @@ public sealed class NbaStatsClient : INbaStatsClient
                     failure = new NbaApiException($"Network error calling {endpoint}: {ex.Message}", null, ex);
                 }
 
-                if (attempt >= Backoff.Length) throw failure;
+                if (attempt >= retries) throw failure;
                 await _delay(Backoff[attempt], ct).ConfigureAwait(false);
             }
         }

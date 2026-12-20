@@ -1,0 +1,145 @@
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.Games;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.App.Views;
+
+/// <summary>A game in the day's list, formatted for display. Scores are blank until the game has one.</summary>
+public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScore, string HomeAbbr, string HomeScore,
+    string Status, IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
+
+public sealed partial class GamesPage : Page
+{
+    private readonly ShellViewModel _shell;
+    private readonly Navigator _navigator;
+    private bool _syncingDate;
+
+    public GamesViewModel ViewModel { get; }
+
+    public GamesPage()
+    {
+        var services = ((App)Application.Current).Services;
+        // Transient and owned by this page, so this subscription dies with it.
+        ViewModel = services.GetRequiredService<GamesViewModel>();
+        _shell = services.GetRequiredService<ShellViewModel>();
+        _navigator = services.GetRequiredService<Navigator>();
+        InitializeComponent();
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+        // The shell outlives this page: listen for finished syncs only while loaded.
+        Loaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
+            _shell.SyncCompleted += OnSyncCompleted;
+        };
+        Unloaded += (_, _) => _shell.SyncCompleted -= OnSyncCompleted;
+
+        RenderDate();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        // The first database read happens here, not in the constructor (inside Frame.Navigate), so a failure is shown
+        // in the page instead of crashing navigation.
+        try { ViewModel.Load(); }
+        catch (Exception ex) { ShowError("Couldn't load the games", ex); }
+        RenderDate();
+        RenderGames();
+    }
+
+    /// <summary>Raised on the UI thread (ShellViewModel dispatches it), so the view model can be touched directly.</summary>
+    private void OnSyncCompleted(object? sender, EventArgs e)
+    {
+        try { ViewModel.Refresh(); }
+        catch (Exception ex) { ShowError("Couldn't refresh the games", ex); }
+    }
+
+    // ---- View model → UI ----
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(GamesViewModel.Date):
+                RenderDate();
+                break;
+            case nameof(GamesViewModel.Games):
+            case nameof(GamesViewModel.Message):
+                RenderGames();
+                break;
+        }
+    }
+
+    private void RenderDate()
+    {
+        _syncingDate = true;
+        try { DatePicker.Date = new DateTimeOffset(ViewModel.Date.ToDateTime(TimeOnly.MinValue)); }
+        finally { _syncingDate = false; }
+    }
+
+    private void RenderGames()
+    {
+        var items = ViewModel.Games.Select(Item).ToList();
+        GamesList.ItemsSource = items;
+        GamesList.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        MessageText.Text = ViewModel.Message ?? "";
+        MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static GameRowItem Item(GameListItem g)
+    {
+        var away = g.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        var home = g.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        var score = g.AwayPts != null && g.HomePts != null ? $"{g.AwayAbbr} {away}, {g.HomeAbbr} {home}" : $"{g.AwayAbbr} at {g.HomeAbbr}";
+        return new GameRowItem(g.GameId, g.AwayAbbr, away, g.HomeAbbr, home, g.Status, g.Sparkline,
+            g.AwayTeamId, g.HomeTeamId, g.Season, $"{score}, {g.Status}");
+    }
+
+    // ---- UI → view model ----
+
+    private void DatePicker_DateChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args)
+    {
+        if (_syncingDate) return;
+        if (args.NewDate is not { } picked)
+        {
+            RenderDate(); // cleared: put the current day back
+            return;
+        }
+        try { ViewModel.GoTo(DateOnly.FromDateTime(picked.Date)); }
+        catch (Exception ex) { ShowError("Couldn't show that day", ex); }
+    }
+
+    private void Previous_Click(object sender, RoutedEventArgs e)
+    {
+        try { ViewModel.Previous(); }
+        catch (Exception ex) { ShowError("Couldn't show the previous day", ex); }
+    }
+
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        try { ViewModel.Next(); }
+        catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
+    }
+
+    private void GamesList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is GameRowItem game) _navigator.Go("Game", game.GameId);
+    }
+
+    private void ShowError(string title, Exception ex)
+    {
+        ErrorBar.Title = title;
+        ErrorBar.Message = ex.Message;
+        ErrorBar.IsOpen = true;
+    }
+}

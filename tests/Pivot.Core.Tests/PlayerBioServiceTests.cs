@@ -119,12 +119,17 @@ public sealed class PlayerBioServiceTests : IDisposable
     {
         public readonly TaskCompletionSource Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Calls;
-        public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        public async Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
         {
             Interlocked.Increment(ref Calls);
             await Gate.Task;
             return [FakeStatsClient.Load("commonplayerinfo.json")];
         }
+
+        public Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
+            => throw new NotSupportedException();
     }
 
     [Fact]

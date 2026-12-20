@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Pivot.Core.Data;
+using Pivot.Core.Games;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
 using Pivot.Core.Sync;
@@ -71,6 +72,19 @@ internal static class AppServices
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a())));
+
+        services.AddSingleton(sp => new GameDetailsService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>()));
+
+        services.AddTransient(sp => new GameViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            sp.GetRequiredService<GameDetailsService>(),
+            a => ui.TryEnqueue(() => a())));
+
+        services.AddTransient(sp => new GamesViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
 
         return services.BuildServiceProvider();
     }

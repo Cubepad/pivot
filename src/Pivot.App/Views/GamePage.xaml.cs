@@ -1,0 +1,309 @@
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.ViewModels;
+using Windows.UI.Text;
+
+namespace Pivot.App.Views;
+
+/// <summary>
+/// One line of a team's box score list: a heading ("Starters", "Bench"), a note ("Starters not loaded"), a player
+/// or the totals. Exactly one of the three visibilities is Visible.
+/// </summary>
+public sealed record BoxLineItem(
+    string Heading, Visibility HeadingVisibility, Visibility NoteVisibility, Visibility RowVisibility,
+    int PlayerId, string Name, string Position, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
+    string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
+    Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border,
+    string OpenLabel, string AddLabel, string AutomationName);
+
+public sealed record BoxTeamItem(string Title, IReadOnlyList<BoxLineItem> Lines);
+
+public sealed partial class GamePage : Page
+{
+    private readonly CompareViewModel _compare;
+    private readonly Navigator _navigator;
+    private DispatcherQueueTimer? _noteTimer;
+
+    public GameViewModel ViewModel { get; }
+
+    public GamePage()
+    {
+        var services = ((App)Application.Current).Services;
+        // Transient and owned by this page, so the subscription below dies with it.
+        ViewModel = services.GetRequiredService<GameViewModel>();
+        _compare = services.GetRequiredService<CompareViewModel>();
+        _navigator = services.GetRequiredService<Navigator>();
+        InitializeComponent();
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Unloaded += (_, _) => _noteTimer?.Stop();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        // A new page per navigation, and Navigator won't re-navigate to the same id, so each arrival loads its game.
+        try
+        {
+            ViewModel.Load(e.Parameter as string ?? "");
+        }
+        catch (Exception ex)
+        {
+            ShowError("Couldn't load the game", ex);
+        }
+        RenderAll();
+    }
+
+    // ---- View model → UI ----
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(GameViewModel.Game):
+            case nameof(GameViewModel.NotFound):
+            case nameof(GameViewModel.SubText):
+                RenderHeader();
+                break;
+            case nameof(GameViewModel.Summary):
+                RenderLineScore();
+                RenderFlow();
+                break;
+            case nameof(GameViewModel.Flow):
+            case nameof(GameViewModel.FlowLoading):
+            case nameof(GameViewModel.FlowMessage):
+            case nameof(GameViewModel.RunLabels):
+                RenderFlow();
+                break;
+            case nameof(GameViewModel.Teams):
+                RenderBox();
+                break;
+        }
+    }
+
+    private void RenderAll()
+    {
+        RenderHeader();
+        RenderLineScore();
+        RenderFlow();
+        RenderBox();
+    }
+
+    private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+    private void RenderHeader()
+    {
+        var game = ViewModel.Game;
+        NotFoundPanel.Visibility = Visible(ViewModel.NotFound);
+        ContentPanel.Visibility = Visible(game != null);
+        if (game == null) return;
+
+        var final = game.HomePts != null && game.AwayPts != null;
+        AwayAbbrText.Text = game.AwayAbbr;
+        AwayNameText.Text = game.AwayName;
+        AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HomeAbbrText.Text = game.HomeAbbr;
+        HomeNameText.Text = game.HomeName;
+        HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        SeparatorText.Text = final ? "–" : "@";
+        SubTextBlock.Text = ViewModel.SubText;
+    }
+
+    /// <summary>Team abbreviation, one column per period (OT included), then "T" from the game's final points.</summary>
+    private void RenderLineScore()
+    {
+        var grid = LineScoreGrid;
+        grid.Children.Clear();
+        grid.ColumnDefinitions.Clear();
+        grid.RowDefinitions.Clear();
+        var game = ViewModel.Game;
+        var line = ViewModel.Summary?.LineScore;
+        if (game == null || line == null || line.PeriodLabels.Count == 0)
+        {
+            grid.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var periods = line.PeriodLabels.Count;
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        for (var i = 0; i <= periods; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+        for (var r = 0; r < 3; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // Page styles carry ThemeResource foregrounds, so the headers follow a theme change.
+        var headerStyle = (Style)Resources["NumberHeaderStyle"];
+        void Add(int row, int column, string text, bool header, bool number, bool strong = false)
+        {
+            var block = new TextBlock
+            {
+                Text = text,
+                HorizontalAlignment = number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
+            };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(block, FontNumeralAlignment.Tabular);
+            if (header) block.Style = headerStyle;
+            Grid.SetRow(block, row);
+            Grid.SetColumn(block, column);
+            grid.Children.Add(block);
+        }
+
+        for (var i = 0; i < periods; i++) Add(0, i + 1, line.PeriodLabels[i], header: true, number: true);
+        Add(0, periods + 1, "T", header: true, number: true);
+
+        void TeamRow(int row, string abbr, IReadOnlyList<int> points, int? total)
+        {
+            Add(row, 0, abbr, header: false, number: false, strong: true);
+            for (var i = 0; i < periods; i++)
+                Add(row, i + 1, i < points.Count ? points[i].ToString(CultureInfo.InvariantCulture) : "", header: false, number: true);
+            Add(row, periods + 1, (total ?? points.Sum()).ToString(CultureInfo.InvariantCulture), header: false, number: true, strong: true);
+        }
+
+        TeamRow(1, game.AwayAbbr, line.Away, game.AwayPts);
+        TeamRow(2, game.HomeAbbr, line.Home, game.HomePts);
+        grid.Visibility = Visibility.Visible;
+    }
+
+    private void RenderFlow()
+    {
+        var game = ViewModel.Game;
+        if (game != null)
+        {
+            // Teams and season first, so the chart draws the flow in the right colours.
+            FlowChart.HomeTeamId = game.HomeTeamId;
+            FlowChart.AwayTeamId = game.AwayTeamId;
+            FlowChart.Season = game.Season;
+            FlowChart.HomeAbbr = game.HomeAbbr;
+            FlowChart.AwayAbbr = game.AwayAbbr;
+        }
+        FlowChart.Summary = ViewModel.Summary;
+        FlowChart.Flow = ViewModel.Flow;
+        FlowChart.Visibility = Visible(ViewModel.Flow != null);
+        FlowLoadingPanel.Visibility = Visible(ViewModel.FlowLoading);
+        FlowArea.Visibility = Visible(ViewModel.Flow != null || ViewModel.FlowLoading); // no empty gap under the message
+
+        FlowBar.Message = ViewModel.FlowMessage ?? "";
+        FlowBar.IsOpen = !string.IsNullOrEmpty(ViewModel.FlowMessage);
+
+        var summary = ViewModel.Summary;
+        if (game != null && summary != null && ViewModel.Flow != null)
+        {
+            SummaryText.Text = $"Largest lead {game.AwayAbbr} {summary.LargestAwayLead} · {game.HomeAbbr} {summary.LargestHomeLead} · " +
+                $"{Count(summary.LeadChanges, "lead change", "lead changes")} · {Count(summary.TimesTied, "time tied", "times tied")}";
+            SummaryText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SummaryText.Visibility = Visibility.Collapsed;
+        }
+
+        RunsText.Text = string.Join("   ·   ", ViewModel.RunLabels);
+        RunsText.Visibility = Visible(ViewModel.RunLabels.Count > 0);
+    }
+
+    private static string Count(int n, string one, string many) =>
+        $"{n.ToString(CultureInfo.InvariantCulture)} {(n == 1 ? one : many)}";
+
+    private void RenderBox()
+    {
+        TeamsRepeater.ItemsSource = ViewModel.Teams.Select(TeamItem).ToList();
+    }
+
+    private static BoxTeamItem TeamItem(BoxTeam team)
+    {
+        var lines = new List<BoxLineItem>();
+        if (team.StartersKnown)
+        {
+            lines.Add(Heading("Starters", note: false));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false)));
+            if (team.Bench.Count > 0)
+            {
+                lines.Add(Heading("Bench", note: false));
+                lines.AddRange(team.Bench.Select(r => Line(r, totals: false)));
+            }
+        }
+        else
+        {
+            lines.Add(Heading("Starters not loaded", note: true));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false)));
+        }
+        lines.Add(Line(team.Totals, totals: true));
+        var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
+        return new BoxTeamItem(title, lines);
+    }
+
+    private static BoxLineItem Heading(string text, bool note) => new(
+        text, Visible(!note), Visible(note), Visibility.Collapsed,
+        0, "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+        Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), "", "", text);
+
+    private static BoxLineItem Line(BoxRow r, bool totals)
+    {
+        string N(int v) => v.ToString(CultureInfo.InvariantCulture);
+        var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {r.Min} minutes, {r.Pts} points, " +
+            $"{r.Reb} rebounds, {r.Ast} assists, {r.Stl} steals, {r.Blk} blocks, {r.Tov} turnovers, {r.Pf} fouls, " +
+            $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, plus-minus {r.PlusMinus}";
+        // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
+        var link = !totals && r.PlayerId != 0;
+        return new BoxLineItem("", Visibility.Collapsed, Visibility.Collapsed, Visibility.Visible,
+            r.PlayerId, r.Name, r.Position, r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
+            r.Fg, r.Fg3, r.Ft, r.PlusMinus,
+            Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
+            totals ? new Thickness(0, 1, 0, 0) : new Thickness(0),
+            $"Open {r.Name}", $"Add {r.Name} to Compare", automation);
+    }
+
+    // ---- UI → navigation and Compare ----
+
+    private void PlayerLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
+    }
+
+    private void AddToCompare_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: BoxLineItem item } || item.PlayerId == 0) return;
+        string note;
+        try
+        {
+            if (_compare.AddPlayer(item.PlayerId)) note = $"Added {item.Name} to Compare";
+            else if (_compare.Players.Any(p => p.PlayerId == item.PlayerId)) note = $"{item.Name} is already in Compare";
+            else if (_compare.Players.Count >= CompareViewModel.MaxPlayers) note = $"Compare already has {CompareViewModel.MaxPlayers} players";
+            else note = $"Couldn't add {item.Name} to Compare"; // not in the local players table, or a database failure
+        }
+        catch (Exception ex)
+        {
+            ShowError("Couldn't add the player to Compare", ex);
+            return;
+        }
+        ShowNote(note);
+    }
+
+    /// <summary>A short note at the top of the page that closes itself after about three seconds.</summary>
+    private void ShowNote(string text)
+    {
+        CompareBar.Title = text;
+        CompareBar.Message = "";
+        CompareBar.IsOpen = true;
+        if (_noteTimer == null)
+        {
+            _noteTimer = DispatcherQueue.CreateTimer();
+            _noteTimer.Interval = TimeSpan.FromSeconds(3);
+            _noteTimer.IsRepeating = false;
+            _noteTimer.Tick += (_, _) => CompareBar.IsOpen = false;
+        }
+        _noteTimer.Stop(); // restart the countdown for a new note
+        _noteTimer.Start();
+    }
+
+    private void ShowError(string title, Exception ex)
+    {
+        ErrorBar.Title = title;
+        ErrorBar.Message = ex.Message;
+        ErrorBar.IsOpen = true;
+    }
+}
