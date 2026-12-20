@@ -27,7 +27,7 @@ public sealed record GameLogItem(string Date, string Matchup, string Result, str
     public override string ToString() => AutomationName;
 }
 
-public sealed partial class PlayerPage : Page
+public sealed partial class PlayerPage : Page, IPageState
 {
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
@@ -60,6 +60,25 @@ public sealed partial class PlayerPage : Page
             ErrorBar.IsOpen = true;
         }
         RenderAll();
+    }
+
+    /// <summary>The game log's season, the page's only choice; the player is the parameter.</summary>
+    private sealed record State(string LogSeason);
+
+    public object? SaveState() => ViewModel.LogSeason.Length > 0 ? new State(ViewModel.LogSeason) : null;
+
+    /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s || s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
+        try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't show the game log";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+        }
+        RenderSeasonPicker();
     }
 
     // ---- x:Bind helpers ----

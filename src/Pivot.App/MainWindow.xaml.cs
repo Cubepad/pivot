@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Pivot.Core.Data;
 using Pivot.Core.ViewModels;
 
@@ -23,6 +24,10 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
 
+        // Mouse side buttons: handledEventsToo, so a page control that handles the press doesn't swallow them.
+        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootGrid_PointerPressed), true);
+
+        navigator.HistoryChanged += (_, _) => UpdateHistoryButtons();
         navigator.Attach(ContentFrame, Nav);
         navigator.Go("Home");
     }
@@ -34,6 +39,45 @@ public sealed partial class MainWindow : Window
     {
         AppErrorBar.Message = message;
         AppErrorBar.IsOpen = true;
+    }
+
+    // ---- Back and forward ----
+
+    private void UpdateHistoryButtons()
+    {
+        BackButton.IsEnabled = _navigator.CanGoBack;
+        ForwardButton.IsEnabled = _navigator.CanGoForward;
+    }
+
+    private void BackButton_Click(object sender, RoutedEventArgs e) => _navigator.GoBack();
+
+    private void ForwardButton_Click(object sender, RoutedEventArgs e) => _navigator.GoForward();
+
+    private void BackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _navigator.GoBack();
+    }
+
+    private void ForwardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _navigator.GoForward();
+    }
+
+    private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var properties = e.GetCurrentPoint(RootGrid).Properties;
+        if (properties.IsXButton1Pressed)
+        {
+            e.Handled = true;
+            _navigator.GoBack();
+        }
+        else if (properties.IsXButton2Pressed)
+        {
+            e.Handled = true;
+            _navigator.GoForward();
+        }
     }
 
     public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";

@@ -17,7 +17,7 @@ public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScor
     public override string ToString() => AutomationName;
 }
 
-public sealed partial class GamesPage : Page
+public sealed partial class GamesPage : Page, IPageState
 {
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
@@ -55,6 +55,19 @@ public sealed partial class GamesPage : Page
         catch (Exception ex) { ShowError("Couldn't load the games", ex); }
         RenderDate();
         RenderGames();
+    }
+
+    /// <summary>The day shown.</summary>
+    private sealed record State(DateOnly Date);
+
+    public object? SaveState() => new State(ViewModel.Date);
+
+    /// <summary>Called after OnNavigatedTo has listed the default day. Any day can be shown, with or without games.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s || s.Date == ViewModel.Date) return;
+        try { ViewModel.GoTo(s.Date); } // re-renders the date and games through PropertyChanged
+        catch (Exception ex) { ShowError("Couldn't show that day", ex); }
     }
 
     /// <summary>Raised on the UI thread (ShellViewModel dispatches it), so the view model can be touched directly.</summary>

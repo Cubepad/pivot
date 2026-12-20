@@ -7,7 +7,7 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-public sealed partial class StandingsPage : Page
+public sealed partial class StandingsPage : Page, IPageState
 {
     private static readonly (string Tag, string Label)[] Columns =
     {
@@ -46,6 +46,32 @@ public sealed partial class StandingsPage : Page
     }
 
     private void OnSyncDataChanged(object? sender, EventArgs e) => ViewModel.Refresh();
+
+    private sealed record State(string Season, string View, string SortColumn, bool SortDescending);
+
+    public object? SaveState() =>
+        new State(ViewModel.SelectedSeason, ViewModel.View, ViewModel.SortColumn, ViewModel.SortDescending);
+
+    /// <summary>
+    /// Called before Loaded, so the view model's PropertyChanged isn't subscribed yet: the headers are updated here.
+    /// The season and view each reset the sort, so the sort comes last.
+    /// </summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s) return;
+        if (s.Season != ViewModel.SelectedSeason && ViewModel.SeasonOptions.Contains(s.Season))
+            ViewModel.SelectedSeason = s.Season; // the season box follows through its x:Bind
+        if (s.View != ViewModel.View && ViewBar.Items.FirstOrDefault(i => (string)i.Tag == s.View) is { } view)
+        {
+            ViewBar.SelectedItem = view;
+            ViewModel.View = s.View; // ViewBar_SelectionChanged normally has already; setting the same value is a no-op
+        }
+        if (s.SortColumn != ViewModel.SortColumn && Columns.Any(c => c.Tag == s.SortColumn))
+            ViewModel.SortBy(s.SortColumn);
+        if (s.SortColumn == ViewModel.SortColumn && s.SortDescending != ViewModel.SortDescending)
+            ViewModel.SortBy(s.SortColumn); // the same column again flips the direction
+        UpdateHeaders();
+    }
 
     public Visibility ShowWhenEmpty(bool isEmpty) => isEmpty ? Visibility.Visible : Visibility.Collapsed;
 
