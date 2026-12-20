@@ -49,8 +49,8 @@ public static class TeamSplits
             Make("Rest", "Rested", games.Where(g => !BackToBack(g)).ToList()),
         };
 
-        foreach (var m in games.GroupBy(g => g.Date.Month).OrderBy(m => m.Key < 7 ? m.Key + 12 : m.Key))
-            rows.Add(Make("Month", MonthNames[m.Key - 1], m.ToList()));
+        foreach (var m in games.GroupBy(g => (g.Date.Year, g.Date.Month)).OrderBy(m => m.Min(g => g.Date)))
+            rows.Add(Make("Month", MonthNames[m.Key.Month - 1], m.ToList()));
         return rows;
     }
 }

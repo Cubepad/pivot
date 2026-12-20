@@ -139,4 +139,30 @@ public class TeamSplitsTests
         Assert.Equal((1, 0), (home.Wins, home.Losses));
         Assert.Single(rows, r => r.Group == "Month");
     }
+
+    [Fact]
+    public void Months_ordered_by_date_across_bubble_season()
+    {
+        var games = new List<TeamGameRow>
+        {
+            G("2020-08-01", 100, 90), G("2020-07-30", 100, 90), G("2020-03-05", 100, 90), G("2019-10-25", 100, 90),
+        };
+        var rows = TeamSplits.Compute(games, Season(2, 5, 5));
+        Assert.Equal(["October", "March", "July", "August"], rows.Where(r => r.Group == "Month").Select(r => r.Label));
+    }
+
+    [Fact]
+    public void Opponent_missing_from_season_counts_as_under_500()
+    {
+        var rows = TeamSplits.Compute([G("2025-11-01", 100, 90, oppId: 77)], Season(2, 5, 5));
+        Assert.Equal(0, Row(rows, "Opponent", "vs .500 or better").Wins);
+        Assert.Equal(1, Row(rows, "Opponent", "vs under .500").Wins);
+    }
+
+    [Fact]
+    public void Not_final_game_excluded_from_margin_and_opponent_splits()
+    {
+        var rows = TeamSplits.Compute([G("2025-11-01", 0, 0, final: false)], Season(2, 5, 5));
+        Assert.All(rows, r => Assert.Equal(0, r.Wins + r.Losses));
+    }
 }
