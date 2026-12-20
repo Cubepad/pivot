@@ -8,6 +8,7 @@ internal static class Migrations
     public static readonly (int Version, string ResourceName)[] All =
     {
         (2, "002_players_compare.sql"),
+        (3, "003_games.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

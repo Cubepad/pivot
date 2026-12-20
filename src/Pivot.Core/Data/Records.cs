@@ -19,3 +19,11 @@ public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, stri
 public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, string Mode, DateTimeOffset CreatedAt);
 
 public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin);
+
+public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts);
+
+public record BoxLine(PlayerGameLine Line, string Name);
+
+public record StarterInfo(int PlayerId, int TeamId, bool Starter, string Position);
+
+public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUnavailable);
