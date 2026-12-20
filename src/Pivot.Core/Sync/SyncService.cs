@@ -9,6 +9,8 @@ public sealed class SyncService
     private static readonly string[] SeasonTypes = ["Regular Season", "Playoffs"];
     // sync_state season type for a season's standings, fetched after its Regular Season logs.
     private const string StandingsType = "Standings";
+    // sync_state season type for the current season's league schedule (today's and upcoming games).
+    private const string ScheduleType = "Schedule";
     private const int MaxTransportFailures = 3;
     private const string Unreachable = "NBA.com unreachable — will retry next launch";
 
@@ -41,6 +43,20 @@ public sealed class SyncService
 
             progress?.Report(new SyncProgress("players", "", 0, total, null));
             await SyncPlayersAsync(db, streak, progress, total, ct);
+
+            // Before the logs, so the current season's log has the last word on games finished today.
+            try
+            {
+                await SyncScheduleAsync(db, streak, current, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (Fail(current, ScheduleType, ex)) return;
+            }
 
             foreach (var season in seasons)
             {
@@ -154,6 +170,26 @@ public sealed class SyncService
             d.UpsertTeamGameLines(teamLines);
             d.UpsertPlayerGameLines(playerLines);
             d.SetSyncState(new SeasonSyncState(season, type, now, null));
+            return 0;
+        });
+    }
+
+    // The schedule is its own uncounted unit, like standings: it adds unplayed games and never touches scores.
+    private async Task SyncScheduleAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    {
+        var json = await _client.GetJsonAsync("scheduleleaguev2", new Dictionary<string, string>
+        {
+            ["LeagueID"] = "00",
+            ["Season"] = season,
+        }, ct);
+        streak.TransportFailures = 0;
+        var games = Mappers.FromSchedule(json, season);
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.UpsertSchedule(games);
+            d.SetSyncState(new SeasonSyncState(season, ScheduleType, now, null));
             return 0;
         });
     }
