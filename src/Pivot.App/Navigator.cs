@@ -23,7 +23,10 @@ public sealed class Navigator
         nav.SelectionChanged += OnSelectionChanged;
     }
 
-    /// <summary>Tags: Home, Compare, Teams, Standings, Games, Saved, and Player (no nav item; takes an int player id).</summary>
+    /// <summary>
+/// Tags: Home, Compare, Teams, Standings, Games, Saved; and, with no nav item, Player (takes an int player id)
+/// and Game (takes a string game id).
+/// </summary>
     public void Go(string tag, object? parameter = null)
     {
         Navigate(tag, parameter);
@@ -44,7 +47,9 @@ public sealed class Navigator
             "Compare" => (typeof(ComparePage), parameter),
             "Saved" => (typeof(SavedPage), parameter),
             "Standings" => (typeof(StandingsPage), parameter),
+            "Games" => (typeof(GamesPage), parameter),
             "Player" => (typeof(PlayerPage), parameter), // the int player id
+            "Game" => (typeof(GamePage), parameter), // the string game id
             _ => (typeof(PlaceholderPage), (object?)tag),
         };
 
@@ -60,7 +65,7 @@ public sealed class Navigator
         var item = _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
         if (ReferenceEquals(_nav.SelectedItem, item)) return;
         _selecting = true;
-        try { _nav.SelectedItem = item; } // null for Player, which has no nav item
+        try { _nav.SelectedItem = item; } // null for Player and Game, which have no nav item
         finally { _selecting = false; }
     }
 }

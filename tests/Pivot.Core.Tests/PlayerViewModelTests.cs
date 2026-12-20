@@ -130,7 +130,7 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.LogSeasons);
         Assert.Equal("2026-27", vm.LogSeason);
         var only = Assert.Single(vm.GameLog);
-        Assert.Equal(new GameLogRow(new DateOnly(2026, 11, 1), "@ BOS", "L", 34, 24, 10, 6, 7), only);
+        Assert.Equal(new GameLogRow(new DateOnly(2026, 11, 1), "@ BOS", "L", 34, 24, 10, 6, 7, "G5"), only);
 
         vm.LogSeason = "2025-26"; // both season types, newest first
         Assert.Equal(new[] { new DateOnly(2026, 4, 20), new DateOnly(2026, 2, 1), new DateOnly(2026, 1, 10), new DateOnly(2025, 11, 1) },

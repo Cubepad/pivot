@@ -215,7 +215,7 @@
                             </Grid>
                             <TextBlock x:Name="NoLogText" Text="No games"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
-                            <ListView x:Name="LogList" SelectionMode="None" IsItemClickEnabled="False"
+                            <ListView x:Name="LogList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="LogList_ItemClick"
                                       ItemContainerStyle="{StaticResource TableRowStyle}"
                                       AutomationProperties.Name="Game log">
                                 <ListView.Header>

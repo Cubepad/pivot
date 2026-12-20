@@ -15,9 +15,9 @@ namespace Pivot.App.Views;
 public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
     string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName);
 
-/// <summary>A game log row, formatted for display.</summary>
+/// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
-    string PlusMinus, string AutomationName);
+    string PlusMinus, string AutomationName, string GameId);
 
 public sealed partial class PlayerPage : Page
 {
@@ -172,7 +172,8 @@ public sealed partial class PlayerPage : Page
             return new GameLogItem(date, g.Matchup, g.Result, min,
                 g.Pts.ToString(CultureInfo.InvariantCulture), g.Reb.ToString(CultureInfo.InvariantCulture),
                 g.Ast.ToString(CultureInfo.InvariantCulture), pm,
-                $"{date}, {g.Matchup}, {result}: {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}");
+                $"{date}, {g.Matchup}, {result}: {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}",
+                g.GameId);
         }).ToList();
         LogList.ItemsSource = items;
         LogList.Visibility = Collapsed(items.Count == 0);
@@ -198,6 +199,11 @@ public sealed partial class PlayerPage : Page
             ErrorBar.Message = ex.Message;
             ErrorBar.IsOpen = true;
         }
+    }
+
+    private void LogList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is GameLogItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
     }
 
     private void Compare_Click(object sender, RoutedEventArgs e)

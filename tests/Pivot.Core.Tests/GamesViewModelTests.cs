@@ -60,6 +60,9 @@ public sealed class GamesViewModelTests : IDisposable
         Assert.Equal("Final", vm.Games[0].Status);
         Assert.Equal("LAL", vm.Games[0].AwayAbbr);
         Assert.Equal(112, vm.Games[0].AwayPts);
+        Assert.Equal(Lal, vm.Games[0].AwayTeamId); // the sparkline's colours need the teams and season
+        Assert.Equal(Bos, vm.Games[0].HomeTeamId);
+        Assert.Equal("2024-25", vm.Games[0].Season);
 
         vm.Next();
         Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
@@ -81,6 +84,52 @@ public sealed class GamesViewModelTests : IDisposable
         Assert.Equal("No games synced yet", vm.Message);
         Assert.False(vm.HasPrevious);
         Assert.False(vm.HasNext);
+    }
+
+    [Fact]
+    public void Refresh_after_first_sync_moves_to_the_latest_game_day()
+    {
+        Seed(games: false);
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        Assert.Equal("No games synced yet", vm.Message);
+
+        Seed(); // the first sync lands
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+        Assert.Single(vm.Games);
+        Assert.True(vm.HasPrevious);
+        Assert.Null(vm.Message);
+    }
+
+    [Fact]
+    public void Refresh_keeps_the_chosen_day_and_shows_new_results()
+    {
+        Seed();
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        vm.GoTo(new DateOnly(2025, 2, 4));
+        Assert.Equal("Not final", vm.Games[1].Status);
+
+        using (var db = Open())
+            db.UpsertGames(new[] { new Game("A2", "2024-25", "Regular Season", new DateOnly(2025, 2, 4), Lal, Bos, 99, 101) });
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+        Assert.Equal("Final", vm.Games[1].Status);
+        Assert.Equal(101, vm.Games[1].AwayPts);
+    }
+
+    [Fact]
+    public void Refresh_on_an_empty_day_that_gains_games_stays_there()
+    {
+        Seed();
+        var vm = Vm(new DateOnly(2025, 2, 20));
+        vm.GoTo(new DateOnly(2025, 2, 10));
+        Assert.Empty(vm.Games);
+
+        using (var db = Open())
+            db.UpsertGames(new[] { new Game("C1", "2024-25", "Regular Season", new DateOnly(2025, 2, 10), Bos, Lal, 95, 94) });
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 10), vm.Date);
+        Assert.Equal("C1", Assert.Single(vm.Games).GameId);
     }
 
     [Fact]

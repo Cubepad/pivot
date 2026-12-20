@@ -175,7 +175,7 @@ public sealed partial class ComparePage : Page
         };
         SectionsRepeater.ItemsSource = sections;
         var showGames = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
-        GamesRepeater.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
+        GamesList.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
         LegendRepeater.ItemsSource = showGames ? ChipItems() : null;
     }
 
@@ -196,15 +196,26 @@ public sealed partial class ComparePage : Page
         }
 
         // Newest first: the most recent meetings matter most.
-        return games.AsEnumerable().Reverse().Select(g => new H2HGameItem(
-            g.Date.ToString("d MMM yyyy"),
-            g.SeasonType == "Playoffs" ? "Playoffs" : "Regular season",
-            string.Join(" vs ", g.TeamIds.Select(t => Team(t, g.Season)).Distinct()),
-            g.Points.Select((p, i) => new PointsItem(StatFormat.Format("PTS", p, StatView.Totals), PlayerColors.BrushFor(i, ActualTheme))).ToList()
-        )).ToList();
+        var names = ViewModel.Players.Select(p => p.Name).ToList();
+        return games.AsEnumerable().Reverse().Select(g =>
+        {
+            var date = g.Date.ToString("d MMM yyyy");
+            var type = g.SeasonType == "Playoffs" ? "Playoffs" : "Regular season";
+            var teams = string.Join(" vs ", g.TeamIds.Select(t => Team(t, g.Season)).Distinct());
+            var points = g.Points.Select(p => StatFormat.Format("PTS", p, StatView.Totals)).ToList();
+            var scored = string.Join(", ", points.Select((p, i) => i < names.Count ? $"{names[i]} {p} points" : $"{p} points"));
+            return new H2HGameItem(date, type, teams,
+                points.Select((p, i) => new PointsItem(p, PlayerColors.BrushFor(i, ActualTheme))).ToList(),
+                g.GameId, $"{date}, {type}, {teams}: {scored}");
+        }).ToList();
     }
 
     // ---- UI → view model ----
+
+    private void GamesList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is H2HGameItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
+    }
 
     private void ModeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
