@@ -73,9 +73,16 @@ public sealed class TeamViewModelTests : IDisposable
     private static PlayerGameLine Pl(string g, int p, int t, double min) =>
         new(g, p, t, min, 20, 5, 1, 4, 5, 1, 1, 2, 2, 8, 16, 2, 6, 2, 3, 4);
 
-    private TeamViewModel Vm() => new(Open, a => _pending.Add(a));
+    private void Defer(Action a) { lock (_pending) _pending.Add(a); }
 
-    private void Flush() { var items = _pending.ToArray(); _pending.Clear(); foreach (var a in items) a(); }
+    private TeamViewModel Vm() => new(Open, Defer);
+
+    private void Flush()
+    {
+        Action[] items;
+        lock (_pending) { items = _pending.ToArray(); _pending.Clear(); }
+        foreach (var a in items) a();
+    }
 
     private async Task<TeamViewModel> Loaded(TeamRef team)
     {
@@ -193,14 +200,14 @@ public sealed class TeamViewModelTests : IDisposable
     {
         var vm = Vm();
         vm.Load(new TeamRef(Sea, "2005-06"));
-        var first = vm.LastLoad!;
+        await vm.LastLoad!; // the first result is queued before the second load starts
         vm.SelectSeason("2008-09");
-        var second = vm.LastLoad!;
-        await Task.WhenAll(first, second);
+        await vm.LastLoad!;
         // Apply the newer first, then the stale one: the stale result must be ignored.
-        Assert.Equal(2, _pending.Count);
-        _pending[1](); _pending[0]();
-        _pending.Clear();
+        Action[] queued;
+        lock (_pending) { queued = _pending.ToArray(); _pending.Clear(); }
+        Assert.Equal(2, queued.Length);
+        queued[1](); queued[0]();
         Assert.Equal("2008-09", vm.Season);
         Assert.False(vm.Loading);
     }
@@ -213,8 +220,9 @@ public sealed class TeamViewModelTests : IDisposable
         await vm.LastLoad!;
         Flush();
         vm.Load(new TeamRef(Lal, null));
+        var first = vm.LastLoad!;
         vm.SelectSeason("2005-06"); // before Lal's load applied
-        await vm.LastLoad!;
+        await Task.WhenAll(first, vm.LastLoad!); // both background loads finished; dispatches are only queued
         Flush();
         Assert.Equal(Lal, vm.TeamId);
         Assert.Equal("Los Angeles Lakers", vm.Title);
@@ -225,7 +233,7 @@ public sealed class TeamViewModelTests : IDisposable
     public async Task Failed_load_clears_previous_content_and_new_load_clears_message()
     {
         var fail = false;
-        var vm = new TeamViewModel(() => fail ? throw new InvalidOperationException("boom") : Open(), a => _pending.Add(a));
+        var vm = new TeamViewModel(() => fail ? throw new InvalidOperationException("boom") : Open(), Defer);
         vm.Load(new TeamRef(Sea, "2005-06"));
         await vm.LastLoad!;
         Flush();
@@ -272,7 +280,7 @@ public sealed class TeamViewModelTests : IDisposable
     [Fact]
     public async Task Failing_load_sets_message_and_does_not_throw()
     {
-        var vm = new TeamViewModel(() => throw new InvalidOperationException("boom"), a => _pending.Add(a));
+        var vm = new TeamViewModel(() => throw new InvalidOperationException("boom"), Defer);
         vm.Load(new TeamRef(Sea, null));
         await vm.LastLoad!;
         Flush();
