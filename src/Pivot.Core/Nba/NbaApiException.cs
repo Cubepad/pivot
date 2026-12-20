@@ -5,6 +5,10 @@ public class NbaApiException : Exception
 {
     public int? StatusCode { get; }
 
+    /// <summary>NBA.com could not be reached or did not answer in time. False for HTTP errors and odd responses.</summary>
+    public bool IsConnectionFailure =>
+        StatusCode is null && InnerException is HttpRequestException or OperationCanceledException;
+
     public NbaApiException(string message, int? statusCode = null, Exception? inner = null)
         : base(message, inner)
     {

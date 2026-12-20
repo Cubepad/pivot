@@ -6,7 +6,7 @@ namespace Pivot.Core.Tests.Fakes;
 /// <summary>Returns fixture tables by endpoint. Records calls; can fail per season, always, or run a callback.</summary>
 public sealed class FakeStatsClient : INbaStatsClient
 {
-    public record Call(string Endpoint, IReadOnlyDictionary<string, string> Parameters)
+    public record Call(string Endpoint, IReadOnlyDictionary<string, string> Parameters, RequestOptions? Options = null)
     {
         public string? Season => Parameters.GetValueOrDefault("Season");
         public string? SeasonType => Parameters.GetValueOrDefault("SeasonType");
@@ -25,6 +25,8 @@ public sealed class FakeStatsClient : INbaStatsClient
     public Func<Call, Exception?>? ThrowWhen { get; set; }
     /// <summary>Calls matching this get a result set with no rows.</summary>
     public Func<Call, bool>? EmptyWhen { get; set; }
+    /// <summary>Returns the result sets to answer a GetAsync call with, or null to answer normally.</summary>
+    public Func<Call, IReadOnlyList<StatsTable>?>? TablesWhen { get; set; }
 
     private readonly Dictionary<string, string> _json = new();
     private readonly Dictionary<string, int> _jsonCalls = new();
@@ -47,9 +49,10 @@ public sealed class FakeStatsClient : INbaStatsClient
     /// <summary>Number of GetJsonAsync calls made for the endpoint.</summary>
     public int JsonCallCount(string endpoint) { lock (Calls) return _jsonCalls.GetValueOrDefault(endpoint); }
 
-    public async Task<JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+    public async Task<JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+        RequestOptions? options = null)
     {
-        var call = new Call(endpoint, new Dictionary<string, string>(parameters));
+        var call = new Call(endpoint, new Dictionary<string, string>(parameters), options);
         lock (Calls)
         {
             Calls.Add(call);
@@ -67,15 +70,17 @@ public sealed class FakeStatsClient : INbaStatsClient
         return doc.RootElement.Clone();
     }
 
-    public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+    public Task<IReadOnlyList<StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+        RequestOptions? options = null)
     {
-        var call = new Call(endpoint, new Dictionary<string, string>(parameters));
+        var call = new Call(endpoint, new Dictionary<string, string>(parameters), options);
         lock (Calls) Calls.Add(call); // bio fetches run in parallel on the thread pool
         OnCall?.Invoke(call);
         ct.ThrowIfCancellationRequested();
         if (AlwaysThrow != null) throw AlwaysThrow;
         if (call.Season != null && ThrowForSeason.TryGetValue(call.Season, out var ex)) throw ex;
         if (ThrowWhen?.Invoke(call) is { } thrown) throw thrown;
+        if (TablesWhen?.Invoke(call) is { } tables) return Task.FromResult(tables);
         if (EmptyWhen?.Invoke(call) == true)
             return Task.FromResult<IReadOnlyList<StatsTable>>([Empty]);
 

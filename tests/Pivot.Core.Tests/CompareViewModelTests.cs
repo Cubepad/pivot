@@ -170,16 +170,18 @@ public sealed class CompareViewModelTests : IDisposable
 
     private sealed class GatedClient(FakeStatsClient inner, Task gate) : Pivot.Core.Nba.INbaStatsClient
     {
-        public async Task<IReadOnlyList<Pivot.Core.Nba.StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        public async Task<IReadOnlyList<Pivot.Core.Nba.StatsTable>> GetAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
         {
             await gate;
-            return await inner.GetAsync(endpoint, parameters, ct);
+            return await inner.GetAsync(endpoint, parameters, ct, options);
         }
 
-        public async Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct)
+        public async Task<System.Text.Json.JsonElement> GetJsonAsync(string endpoint, IReadOnlyDictionary<string, string> parameters, CancellationToken ct,
+            Pivot.Core.Nba.RequestOptions? options = null)
         {
             await gate;
-            return await inner.GetJsonAsync(endpoint, parameters, ct);
+            return await inner.GetJsonAsync(endpoint, parameters, ct, options);
         }
     }
 

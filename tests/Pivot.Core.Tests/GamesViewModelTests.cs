@@ -38,7 +38,40 @@ public sealed class GamesViewModelTests : IDisposable
         });
     }
 
-    private GamesViewModel Vm(DateOnly today) => new(Open, () => today);
+    private GamesViewModel Vm(DateOnly today)
+    {
+        var vm = new GamesViewModel(Open, () => today);
+        vm.Load();
+        return vm;
+    }
+
+    [Fact]
+    public void Constructing_reads_nothing_and_a_failed_load_throws_to_the_caller()
+    {
+        var opened = 0;
+        var vm = new GamesViewModel(() => { opened++; throw new InvalidOperationException("database is locked"); },
+            () => new DateOnly(2025, 2, 20));
+
+        Assert.Equal(0, opened); // the page constructs this inside Frame.Navigate: no database there
+        Assert.Equal(new DateOnly(2025, 2, 20), vm.Date);
+        Assert.Empty(vm.Games);
+        Assert.Null(vm.Message);
+
+        var ex = Assert.Throws<InvalidOperationException>(vm.Load);
+        Assert.Equal("database is locked", ex.Message);
+        Assert.Equal(new DateOnly(2025, 2, 20), vm.Date);
+    }
+
+    [Fact]
+    public void Load_after_construction_shows_the_default_day()
+    {
+        Seed();
+        var vm = new GamesViewModel(Open, () => new DateOnly(2025, 2, 20));
+        Assert.Empty(vm.Games);
+        vm.Load();
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+        Assert.Single(vm.Games);
+    }
 
     [Fact]
     public void Games_default_to_latest_date_and_step_over_empty_days()

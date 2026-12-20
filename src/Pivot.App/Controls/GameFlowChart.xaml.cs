@@ -17,7 +17,7 @@ namespace Pivot.App.Controls;
 public sealed partial class GameFlowChart : UserControl
 {
     private const double MarginLeft = 60, MarginRight = 8, MarginTop = 8, MarginBottom = 22;
-    private const double FillOpacity = 0.7, RunOpacity = 0.15;
+    private const double FillOpacity = 0.7, RunOpacity = 0.15, MinRunWidth = 4;
 
     public static readonly DependencyProperty FlowProperty = Register(nameof(Flow), typeof(GameFlow), null);
     public static readonly DependencyProperty SummaryProperty = Register(nameof(Summary), typeof(FlowSummary), null);
@@ -81,11 +81,15 @@ public sealed partial class GameFlowChart : UserControl
             foreach (var run in summary.Runs)
             {
                 if (run.StartIndex < 0 || run.EndIndex >= flow.Points.Count) continue;
-                var x1 = MarginLeft + g.Steps[2 * run.StartIndex].X;
+                // StartIndex is the point before the run; the band starts at its first score and ends at its last.
+                var first = Math.Min(run.StartIndex + 1, run.EndIndex);
+                var x1 = MarginLeft + g.Steps[2 * first].X;
                 var x2 = MarginLeft + g.Steps[2 * run.EndIndex].X;
+                var width = Math.Max(MinRunWidth, x2 - x1); // a run inside a few seconds is still visible
+                x1 = Math.Max(MarginLeft, Math.Min(x1, MarginLeft + w - width));
                 var band = new Rectangle
                 {
-                    Width = Math.Max(1, x2 - x1), Height = h, Fill = run.Home ? homeBrush : awayBrush,
+                    Width = width, Height = h, Fill = run.Home ? homeBrush : awayBrush,
                     Opacity = RunOpacity, IsHitTestVisible = false,
                 };
                 Canvas.SetLeft(band, x1);

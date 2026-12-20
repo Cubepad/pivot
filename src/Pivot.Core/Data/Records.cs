@@ -26,4 +26,5 @@ public record BoxLine(PlayerGameLine Line, string Name);
 
 public record StarterInfo(int PlayerId, int TeamId, bool Starter, string Position);
 
-public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUnavailable);
+/// <param name="FlowFetchedAt">When the flow was last saved or marked unavailable.</param>
+public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUnavailable, DateTimeOffset? FlowFetchedAt = null);

@@ -94,8 +94,6 @@
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel Spacing="8">
                             <TextBlock Text="Game flow" Style="{StaticResource SectionTitleStyle}" />
-                            <TextBlock x:Name="SummaryText" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
-                                       Visibility="Collapsed" />
                             <InfoBar x:Name="FlowBar" Severity="Informational" IsClosable="False" IsOpen="False" />
                             <Grid x:Name="FlowArea" Height="280">
                                 <controls:GameFlowChart x:Name="FlowChart" Visibility="Collapsed" />
@@ -105,6 +103,9 @@
                                     <TextBlock Text="Loading game flow…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </Grid>
+                            <!-- Below the graph (spec §6): the summary line, then the run labels. -->
+                            <TextBlock x:Name="SummaryText" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
                             <TextBlock x:Name="RunsText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        Visibility="Collapsed" />
                         </StackPanel>

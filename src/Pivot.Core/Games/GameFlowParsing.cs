@@ -10,18 +10,22 @@ namespace Pivot.Core.Games;
 /// <summary>Turns play-by-play and box score responses into a game flow and starter flags. Pure: no I/O.</summary>
 public static partial class GameFlowParsing
 {
-    private sealed record Raw(int Period, int Remaining, int? Home, int? Away, int? Order);
+    /// <param name="Index">Position in the response, the tie-break when two rows share a clock.</param>
+    private sealed record Raw(int Period, int Remaining, int? Home, int? Away, int Index);
 
     [GeneratedRegex(@"^PT(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$")]
     private static partial Regex IsoClock();
 
-    /// <summary>playbyplayv3: <c>game.actions[]</c> with period, clock, scoreHome, scoreAway, actionNumber.</summary>
-    public static GameFlow? FromV3(JsonElement root)
+    /// <summary>playbyplayv3: <c>game.actions[]</c> with period, clock, scoreHome, scoreAway.</summary>
+    /// <returns>False if the response isn't the shape we know (no <c>game</c> object, or no <c>actions</c> array), so it says
+    /// nothing about the game. True otherwise, with <paramref name="flow"/> null when the actions hold no scores.</returns>
+    public static bool TryFromV3(JsonElement root, out GameFlow? flow)
     {
+        flow = null;
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("game", out var game) || game.ValueKind != JsonValueKind.Object
             || !game.TryGetProperty("actions", out var actions) || actions.ValueKind != JsonValueKind.Array)
-            return null;
+            return false;
 
         var raws = new List<Raw>();
         foreach (var a in actions.EnumerateArray())
@@ -35,18 +39,25 @@ public static partial class GameFlowParsing
             var home = Int(a, "scoreHome");
             var away = Int(a, "scoreAway");
             if (home is null || away is null) { home = null; away = null; }
-            raws.Add(new Raw(period.Value, remaining.Value, home, away, Int(a, "actionNumber")));
+            raws.Add(new Raw(period.Value, remaining.Value, home, away, raws.Count));
         }
 
-        var ordered = raws.All(r => r.Order is not null)
-            ? raws.OrderBy(r => r.Order)
-            : raws.OrderBy(r => r.Period).ThenBy(r => Clock.Elapsed(r.Period, r.Remaining));
-        return Build(ordered.ToList());
+        flow = Build(raws);
+        return true;
     }
 
-    /// <summary>playbyplayv2: result set PlayByPlay with EVENTNUM, PERIOD, PCTIMESTRING ("7:42"), SCORE ("AWAY - HOME" or null).</summary>
-    public static GameFlow? FromV2(StatsTable playByPlay)
+    /// <summary>Like <see cref="TryFromV3"/>, but an unrecognised shape is also null.</summary>
+    public static GameFlow? FromV3(JsonElement root) => TryFromV3(root, out var flow) ? flow : null;
+
+    /// <summary>playbyplayv2: result set PlayByPlay with PERIOD, PCTIMESTRING ("7:42"), SCORE ("AWAY - HOME" or null).</summary>
+    /// <returns>False if there is no table or it lacks one of those columns. True otherwise, with <paramref name="flow"/>
+    /// null when no row has a score.</returns>
+    public static bool TryFromV2(StatsTable? playByPlay, out GameFlow? flow)
     {
+        flow = null;
+        if (playByPlay == null || !new[] { "PERIOD", "PCTIMESTRING", "SCORE" }.All(playByPlay.Headers.Contains))
+            return false;
+
         var raws = new List<Raw>();
         foreach (var row in playByPlay.Rows)
         {
@@ -63,16 +74,17 @@ public static partial class GameFlowParsing
                     && int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var host))
                 { away = visitor; home = host; }
 
-                raws.Add(new Raw(period.Value, remaining.Value, home, away, playByPlay.Get<int?>(row, "EVENTNUM")));
+                raws.Add(new Raw(period.Value, remaining.Value, home, away, raws.Count));
             }
             catch (NbaApiException) { /* malformed row: skip */ }
         }
 
-        var ordered = raws.All(r => r.Order is not null)
-            ? raws.OrderBy(r => r.Order)
-            : raws.OrderBy(r => r.Period).ThenBy(r => Clock.Elapsed(r.Period, r.Remaining));
-        return Build(ordered.ToList());
+        flow = Build(raws);
+        return true;
     }
+
+    /// <summary>Like <see cref="TryFromV2"/>, but an unrecognised shape is also null.</summary>
+    public static GameFlow? FromV2(StatsTable playByPlay) => TryFromV2(playByPlay, out var flow) ? flow : null;
 
     /// <summary>boxscoretraditionalv3: homeTeam/awayTeam players; a non-empty <c>position</c> marks a starter.</summary>
     public static IReadOnlyList<StarterInfo> StartersFromV3(JsonElement root)
@@ -120,9 +132,15 @@ public static partial class GameFlowParsing
         return list;
     }
 
-    private static GameFlow? Build(List<Raw> ordered)
+    /// <summary>Plays in game-clock order (event numbers are not reliably in time order); ties keep the response order.</summary>
+    private static GameFlow? Build(List<Raw> raws)
     {
-        if (ordered.Count == 0) return null;
+        if (raws.Count == 0) return null;
+        var ordered = raws
+            .OrderBy(r => r.Period)
+            .ThenBy(r => Clock.Elapsed(r.Period, r.Remaining))
+            .ThenBy(r => r.Index)
+            .ToList();
 
         var points = new List<ScorePoint> { new(1, 0, Clock.Format(Clock.PeriodLength(1)), 0, 0) };
         int home = 0, away = 0;

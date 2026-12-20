@@ -479,11 +479,14 @@ public sealed class PivotDb : IDisposable
     {
         using var cmd = Cmd(
             "SELECT starters_fetched_at IS NOT NULL, " +
-            "EXISTS (SELECT 1 FROM pbp_cache c WHERE c.game_id = d.game_id), flow_unavailable " +
+            "EXISTS (SELECT 1 FROM pbp_cache c WHERE c.game_id = d.game_id), flow_unavailable, flow_fetched_at " +
             "FROM game_details d WHERE d.game_id = $id");
         cmd.Set("$id", gameId);
         using var r = cmd.ExecuteReader();
-        return r.Read() ? new GameDetailsState(r.GetInt32(0) != 0, r.GetInt32(1) != 0, r.GetInt32(2) != 0) : new GameDetailsState(false, false, false);
+        if (!r.Read()) return new GameDetailsState(false, false, false);
+        var fetchedAt = r.IsDBNull(3) || !DateTimeOffset.TryParse(r.GetString(3), CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind, out var at) ? (DateTimeOffset?)null : at;
+        return new GameDetailsState(r.GetInt32(0) != 0, r.GetInt32(1) != 0, r.GetInt32(2) != 0, fetchedAt);
     }
 
     public string? GetSetting(string key)

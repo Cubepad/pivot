@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using Pivot.Core.Games;
 using Pivot.Core.ViewModels;
 
@@ -42,6 +43,16 @@ public sealed partial class GamesPage : Page
         };
         Unloaded += (_, _) => _shell.SyncCompleted -= OnSyncCompleted;
 
+        RenderDate();
+    }
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        // The first database read happens here, not in the constructor (inside Frame.Navigate), so a failure is shown
+        // in the page instead of crashing navigation.
+        try { ViewModel.Load(); }
+        catch (Exception ex) { ShowError("Couldn't load the games", ex); }
         RenderDate();
         RenderGames();
     }

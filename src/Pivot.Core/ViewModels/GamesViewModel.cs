@@ -11,7 +11,7 @@ namespace Pivot.Core.ViewModels;
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season);
 
-/// <summary>Browse games by date. Reads SQLite only; previous/next skip days without games.</summary>
+/// <summary>Browse games by date. Reads SQLite only, from <see cref="Load"/> on; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
 {
     private const int SparklineBuckets = 24;
@@ -39,6 +39,16 @@ public partial class GamesViewModel : ObservableObject
     {
         _openDb = openDb;
         _today = today;
+        // No database here: the page builds this inside Frame.Navigate, where a throw would crash navigation.
+        _suppress = true;
+        try { Date = today(); }
+        finally { _suppress = false; }
+    }
+
+    /// <summary>First read: moves to the default day (the latest game day on or before today) and lists it. Throws on a
+    /// database failure, for the page to show.</summary>
+    public void Load()
+    {
         SetDefaultDate();
         Reload();
     }

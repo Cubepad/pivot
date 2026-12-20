@@ -115,6 +115,107 @@ public class GameFlowParsingTests
         Assert.Null(GameFlowParsing.FromV2(PbpV2(new object?[] { 1, 1, "10:00", null }, new object?[] { 2, 1, "9:00", null })));
     }
 
+    private static JsonElement Doc(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    private static StatsTable V2Table(string name, string[] headers, params object?[][] rows)
+    {
+        var json = JsonSerializer.Serialize(new { resultSets = new[] { new { name, headers, rowSet = rows } } });
+        return NbaStatsClient.Parse("test", "application/json", json).Single();
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""{"resource":"playbyplay"}""")]
+    [InlineData("""{"game":null}""")]
+    [InlineData("""{"game":{"gameId":"1"}}""")]
+    [InlineData("""{"game":{"actions":{}}}""")]
+    [InlineData("""{"game":{"actions":null}}""")]
+    public void V3_unrecognised_shape_is_not_an_empty_game(string json)
+    {
+        Assert.False(GameFlowParsing.TryFromV3(Doc(json), out var flow));
+        Assert.Null(flow);
+    }
+
+    [Theory]
+    [InlineData("""{"game":{"actions":[]}}""")]
+    [InlineData("""{"game":{"actions":[{"actionNumber":1,"period":1,"clock":"PT12M00.00S","scoreHome":"","scoreAway":""}]}}""")]
+    public void V3_recognised_but_scoreless_is_an_empty_game(string json)
+    {
+        Assert.True(GameFlowParsing.TryFromV3(Doc(json), out var flow));
+        Assert.Null(flow);
+    }
+
+    [Fact]
+    public void V3_with_scores_is_recognised()
+    {
+        Assert.True(GameFlowParsing.TryFromV3(Json("playbyplayv3.json"), out var flow));
+        AssertExpected(flow!);
+    }
+
+    [Fact]
+    public void V2_shape_needs_the_table_and_its_columns()
+    {
+        Assert.False(GameFlowParsing.TryFromV2(null, out _));
+        Assert.False(GameFlowParsing.TryFromV2(V2Table("PlayByPlay", ["EVENTNUM", "PERIOD", "PCTIMESTRING"],
+            [1, 1, "10:00"]), out _));
+        Assert.False(GameFlowParsing.TryFromV2(V2Table("PlayByPlay", ["EVENTNUM", "PCTIMESTRING", "SCORE"],
+            [1, "10:00", "0 - 2"]), out _));
+        Assert.False(GameFlowParsing.TryFromV2(V2Table("PlayByPlay", ["EVENTNUM", "PERIOD", "SCORE"],
+            [1, 1, "0 - 2"]), out _));
+
+        Assert.True(GameFlowParsing.TryFromV2(PbpV2(), out var none));
+        Assert.Null(none);
+        Assert.True(GameFlowParsing.TryFromV2(PbpV2(new object?[] { 1, 1, "10:00", null }), out var scoreless));
+        Assert.Null(scoreless);
+        Assert.True(GameFlowParsing.TryFromV2(PbpV2(new object?[] { 1, 1, "10:00", "0 - 2" }), out var one));
+        Assert.Equal((2, 0), (one!.Points[^1].Home, one.Points[^1].Away));
+        // EVENTNUM is not needed any more.
+        Assert.True(GameFlowParsing.TryFromV2(V2Table("PlayByPlay", ["PERIOD", "PCTIMESTRING", "SCORE"],
+            [1, "10:00", "0 - 2"]), out var noEventNum));
+        Assert.NotNull(noEventNum);
+    }
+
+    [Fact]
+    public void V3_follows_the_clock_not_the_action_number()
+    {
+        // By action number this would run 4-3, 2-3, 2-0; by the clock it is 2-0, 2-3, 4-3.
+        var flow = GameFlowParsing.FromV3(Doc("""
+            {"game":{"actions":[
+              {"actionNumber":2,"period":1,"clock":"PT10M00.00S","scoreHome":"2","scoreAway":"3"},
+              {"actionNumber":3,"period":1,"clock":"PT11M00.00S","scoreHome":"2","scoreAway":"0"},
+              {"actionNumber":1,"period":2,"clock":"PT11M00.00S","scoreHome":"4","scoreAway":"3"}
+            ]}}
+            """))!;
+
+        Assert.Equal(new[] { (0, 0, 0), (60, 2, 0), (120, 2, 3), (780, 4, 3) },
+            flow.Points.Select(p => (p.Elapsed, p.Home, p.Away)));
+    }
+
+    [Fact]
+    public void V2_follows_the_clock_not_the_event_number()
+    {
+        var flow = GameFlowParsing.FromV2(PbpV2(
+            new object?[] { 9, 1, "11:00", "0 - 2" },
+            new object?[] { 8, 1, "10:00", "3 - 2" }))!; // event 8 comes later on the clock
+
+        Assert.Equal(new[] { (0, 0), (2, 0), (2, 3) }, flow.Points.Select(p => (p.Home, p.Away)));
+    }
+
+    [Fact]
+    public void Same_clock_keeps_response_order()
+    {
+        // Two free throws on one clock: the response order wins, whatever the action numbers say.
+        var flow = GameFlowParsing.FromV3(Doc("""
+            {"game":{"actions":[
+              {"actionNumber":9,"period":1,"clock":"PT05M00.00S","scoreHome":"1","scoreAway":"0"},
+              {"actionNumber":4,"period":1,"clock":"PT05M00.00S","scoreHome":"2","scoreAway":"0"}
+            ]}}
+            """))!;
+
+        Assert.Equal(new[] { 0, 1, 2 }, flow.Points.Select(p => p.Home));
+    }
+
     [Fact]
     public void Starters_from_v3_and_v2()
     {
