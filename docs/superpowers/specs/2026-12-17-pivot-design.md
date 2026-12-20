@@ -141,7 +141,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 1 | Foundation: navigation shell, NBA.com client, local database, background sync, Standings | Done (2026-12-18) |
 | 2 | Players and Compare: three modes, up to 4 players, saved comparisons, player page, player search | Done (2026-12-19) |
 | 3 | Game pages: box score, play-by-play on demand, game-flow graph, Games by date | Done (2026-12-20) |
-| 4 | Team pages: overview, schedule and sparklines, splits, roster, team vs team | Planned: `plans/2026-12-20-pivot-team-pages.md` |
+| 4 | Team pages: overview, schedule and sparklines, splits, roster, team vs team | Done (2026-12-20) |
 | 5 | Home, global search (teams and games), visual polish, **team logos and player headshots** | Not planned yet |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
