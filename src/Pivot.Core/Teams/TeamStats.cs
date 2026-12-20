@@ -18,7 +18,7 @@ public static class TeamStats
         ("ortg", false, 1), ("drtg", true, 1), ("net", false, 1), ("pace", false, 1),
     ];
 
-    static List<TeamGameRow> FinalRegular(IEnumerable<TeamGameRow> games) =>
+    internal static List<TeamGameRow> FinalRegular(IEnumerable<TeamGameRow> games) =>
         games.Where(g => g.SeasonType == Regular && g.Pts is not null && g.OppPts is not null)
              .OrderBy(g => g.Date).ThenBy(g => g.GameId, StringComparer.Ordinal).ToList();
 
