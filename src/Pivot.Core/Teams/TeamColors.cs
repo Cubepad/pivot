@@ -97,24 +97,44 @@ public static class TeamColors
         return Math.Sqrt(dr * dr + dg * dg + db * db);
     }
 
+    static readonly Rgb[] DarkNeutrals = [Rgb.Parse("#9E9E9E"), Rgb.Parse("#E0E0E0"), Rgb.Parse("#6A6A6A")];
+    static readonly Rgb[] LightNeutrals = [Rgb.Parse("#707070"), Rgb.Parse("#A8A8A8"), Rgb.Parse("#3A3A3A")];
+
+    static bool Visible(Rgb c, Rgb background) => Contrast(c, background) >= MinContrast;
+
     /// <summary>
-    /// Each team uses its primary unless contrast against the background is below 1.5:1 (then its secondary).
-    /// If the two colours are closer than 80 RGB distance, the away team switches to its other colour,
-    /// unless that colour is itself too low-contrast against the background.
+    /// 1. Each team uses its primary unless contrast against the background is below 1.5:1 (then its secondary).
+    /// 2. If the colours are closer than 80 RGB distance, away switches to its other colour (if visible).
+    /// 3. Still too close: home tries its other colour (if visible and it separates the pair).
+    /// 4. Still too close: away takes the first neutral for the background that is visible and far enough from home.
     /// </summary>
     public static (Rgb Home, Rgb Away) ForGame(int homeId, int awayId, string season, Rgb background)
     {
         var (hp, hs) = For(homeId, season);
         var (ap, as_) = For(awayId, season);
 
-        var home = Contrast(hp, background) < MinContrast ? hs : hp;
-        var awayUsesPrimary = Contrast(ap, background) >= MinContrast;
+        var homeUsesPrimary = Visible(hp, background);
+        var home = homeUsesPrimary ? hp : hs;
+        var awayUsesPrimary = Visible(ap, background);
         var away = awayUsesPrimary ? ap : as_;
 
         if (Distance(home, away) < MinDistance)
         {
             var other = awayUsesPrimary ? as_ : ap;
-            if (Contrast(other, background) >= MinContrast) away = other;
+            if (Visible(other, background)) away = other;
+        }
+
+        if (Distance(home, away) < MinDistance)
+        {
+            var otherHome = homeUsesPrimary ? hs : hp;
+            if (Visible(otherHome, background) && Distance(otherHome, away) >= MinDistance) home = otherHome;
+        }
+
+        if (Distance(home, away) < MinDistance)
+        {
+            var neutrals = Luminance(background) < 0.5 ? DarkNeutrals : LightNeutrals;
+            foreach (var n in neutrals)
+                if (Visible(n, background) && Distance(home, n) >= MinDistance) { away = n; break; }
         }
         return (home, away);
     }

@@ -74,4 +74,51 @@ public class TeamColorsTests
         Assert.Throws<FormatException>(() => Rgb.Parse("#12345"));
         Assert.Throws<FormatException>(() => Rgb.Parse("#GGGGGG"));
     }
+
+    [Fact]
+    public void Every_pairing_is_visible_and_distinct()
+    {
+        var ids = Enumerable.Range(1610612737, 30).ToList();
+        foreach (var bg in new[] { Light, Dark })
+            foreach (var season in new[] { "2024-25", "2005-06" })
+                foreach (var h in ids)
+                    foreach (var a in ids.Where(a => a != h))
+                    {
+                        var (home, away) = TeamColors.ForGame(h, a, season, bg);
+                        var tag = $"{h} vs {a} {season} on {bg.ToHex()}";
+                        Assert.True(TeamColors.Contrast(home, bg) >= 1.5, "home contrast " + tag);
+                        Assert.True(TeamColors.Contrast(away, bg) >= 1.5, "away contrast " + tag);
+                        Assert.True(Distance(home, away) >= 80, "distance " + tag);
+                    }
+    }
+
+    [Fact]
+    public void Identical_reds_on_dark_are_distinct()
+    {
+        var (home, away) = TeamColors.ForGame(1610612741, 1610612761, "2024-25", Dark); // CHI vs TOR
+        Assert.True(Distance(home, away) >= 80);
+        Assert.True(TeamColors.Contrast(away, Dark) >= 1.5);
+    }
+
+    [Fact]
+    public void Black_vs_black_on_light_are_distinct()
+    {
+        var (home, away) = TeamColors.ForGame(1610612759, 1610612751, "2024-25", Light); // SAS vs BKN
+        Assert.True(Distance(home, away) >= 80);
+    }
+
+    [Fact]
+    public void Away_switch_rejected_when_other_colour_is_invisible()
+    {
+        // HOU home (#CE1141) vs CHA away... use BKN away on dark: primary black invisible -> secondary white used.
+        // Then home MEM-like case: away secondary invisible on its own background keeps primary until later steps.
+        var (home, away) = TeamColors.ForGame(1610612745, 1610612741, "2024-25", Light); // HOU vs CHI, same red
+        Assert.True(Distance(home, away) >= 80);
+        // CHI's secondary is black (visible on light), so away switched to it rather than a neutral.
+        Assert.Equal(Rgb.Parse("#000000"), away);
+        var (_, away2) = TeamColors.ForGame(1610612745, 1610612741, "2024-25", Dark);
+        // On dark, black is invisible: switch rejected, home/neutral rules apply instead.
+        Assert.NotEqual(Rgb.Parse("#000000"), away2);
+        Assert.True(TeamColors.Contrast(away2, Dark) >= 1.5);
+    }
 }
