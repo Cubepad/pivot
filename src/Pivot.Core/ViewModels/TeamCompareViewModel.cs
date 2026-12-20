@@ -42,6 +42,7 @@ public partial class TeamCompareViewModel : ObservableObject
     public void Load(TeamPair pair)
     {
         var version = ++_loadVersion;
+        Message = null;
         Loading = true;
         LastLoad = Task.Run(() =>
         {
@@ -58,7 +59,12 @@ public partial class TeamCompareViewModel : ObservableObject
                 {
                     if (version != _loadVersion) return;
                     Loading = false;
-                    if (data == null) { Message = FailedMessage; return; }
+                    if (data == null)
+                    {
+                        TitleA = ""; TitleB = ""; Rows = []; Trend = []; Games = []; HeadToHeadText = "";
+                        Message = FailedMessage;
+                        return;
+                    }
                     Message = null;
                     TitleA = data.TitleA;
                     TitleB = data.TitleB;
@@ -93,7 +99,8 @@ public partial class TeamCompareViewModel : ObservableObject
         {
             var sa = va?.FirstOrDefault(x => x.Key == key);
             var sb = vb?.FirstOrDefault(x => x.Key == key);
-            var better = sa?.Value is { } x && sb?.Value is { } y && x != y ? ((lower ? x < y : x > y) ? -1 : 1) : 0;
+            var better = sa?.Value is { } x0 && sb?.Value is { } y0
+                && TeamStatText.Display(key, x0) is var x && TeamStatText.Display(key, y0) is var y && x != y ? ((lower ? x < y : x > y) ? -1 : 1) : 0;
             rows.Add(new TeamCompareRow(label, TeamStatText.Format(key, sa?.Value), Rank(sa), TeamStatText.Format(key, sb?.Value), Rank(sb), better));
         }
 

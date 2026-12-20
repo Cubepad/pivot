@@ -23,6 +23,7 @@ public partial class TeamViewModel : ObservableObject
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
     private int _loadVersion;
+    private int _requestedTeamId;
 
     [ObservableProperty] public partial bool Loading { get; set; }
     [ObservableProperty] public partial bool NotFound { get; set; }
@@ -51,11 +52,13 @@ public partial class TeamViewModel : ObservableObject
         _dispatch = dispatch ?? (a => a());
     }
 
-    public void SelectSeason(string season) => Load(new TeamRef(TeamId, season));
+    public void SelectSeason(string season) => Load(new TeamRef(_requestedTeamId, season));
 
     public void Load(TeamRef team)
     {
         var version = ++_loadVersion;
+        _requestedTeamId = team.TeamId;
+        Message = null;
         Loading = true;
         LastLoad = Task.Run(() =>
         {
@@ -89,6 +92,20 @@ public partial class TeamViewModel : ObservableObject
         Loading = false;
         if (d == null)
         {
+            NotFound = false;
+            Season = "";
+            SeasonOptions = [];
+            Title = "";
+            Abbr = "";
+            RecordText = "";
+            History = [];
+            Record = null;
+            Trend = [];
+            Stats = [];
+            Schedule = [];
+            Splits = [];
+            Roster = [];
+            OtherTeams = [];
             Message = FailedMessage;
             return;
         }
@@ -119,7 +136,7 @@ public partial class TeamViewModel : ObservableObject
         var history = db.GetFranchiseHistory(team.TeamId);
         var hasGames = seasons.Contains(season);
         var headerSeason = hasGames ? season : seasons[0];
-        var ts = db.GetTeamSeason(team.TeamId, headerSeason);
+        var ts = db.GetTeamSeason(team.TeamId, season) ?? db.GetTeamSeason(team.TeamId, headerSeason);
         var title = TeamStatText.Title(ts, team.TeamId);
         var abbr = ts?.Abbreviation ?? "";
 
@@ -137,7 +154,7 @@ public partial class TeamViewModel : ObservableObject
         recordText += $" · {record.Streak}";
 
         var table = TeamStats.SeasonTable(seasonGames);
-        var stats = table.TryGetValue(team.TeamId, out var values) ? StatRows(values) : [];
+        var stats = StatRows(table.TryGetValue(team.TeamId, out var values) ? values : []);
 
         var flows = db.GetFlowJsons(games.Select(g => g.GameId).ToList());
         var schedule = games.Select(g => Item(g, team.TeamId, flows)).ToList();

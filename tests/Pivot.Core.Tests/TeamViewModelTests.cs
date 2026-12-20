@@ -90,12 +90,14 @@ public sealed class TeamViewModelTests : IDisposable
     public async Task Loads_header_record_and_stats_off_the_ui_thread()
     {
         var vm = Vm();
+        var testThread = Environment.CurrentManagedThreadId;
         vm.Load(new TeamRef(Sea, "2005-06"));
         Assert.True(vm.Loading);
         await vm.LastLoad!;
         Assert.Equal("", vm.Title); // nothing applied until the dispatch runs
         Assert.True(vm.Loading);
-        Assert.DoesNotContain(Environment.CurrentManagedThreadId, _openThreads);
+        Assert.NotEmpty(_openThreads);
+        Assert.DoesNotContain(testThread, _openThreads);
         Flush();
 
         Assert.False(vm.Loading);
@@ -201,6 +203,70 @@ public sealed class TeamViewModelTests : IDisposable
         _pending.Clear();
         Assert.Equal("2008-09", vm.Season);
         Assert.False(vm.Loading);
+    }
+
+    [Fact]
+    public async Task SelectSeason_uses_latest_requested_team_before_it_applies()
+    {
+        var vm = Vm();
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        await vm.LastLoad!;
+        Flush();
+        vm.Load(new TeamRef(Lal, null));
+        vm.SelectSeason("2005-06"); // before Lal's load applied
+        await vm.LastLoad!;
+        Flush();
+        Assert.Equal(Lal, vm.TeamId);
+        Assert.Equal("Los Angeles Lakers", vm.Title);
+        Assert.Equal("2005-06", vm.Season);
+    }
+
+    [Fact]
+    public async Task Failed_load_clears_previous_content_and_new_load_clears_message()
+    {
+        var fail = false;
+        var vm = new TeamViewModel(() => fail ? throw new InvalidOperationException("boom") : Open(), a => _pending.Add(a));
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        await vm.LastLoad!;
+        Flush();
+        Assert.NotEmpty(vm.Schedule);
+        fail = true;
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        await vm.LastLoad!;
+        Flush();
+        Assert.Equal("Couldn't load this team", vm.Message);
+        Assert.Equal("", vm.Title);
+        Assert.Empty(vm.Stats);
+        Assert.Empty(vm.Schedule);
+        Assert.Empty(vm.Splits);
+        Assert.Empty(vm.Roster);
+        Assert.False(vm.NotFound);
+        fail = false;
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        Assert.Null(vm.Message);
+        await vm.LastLoad!;
+        Flush();
+        Assert.Equal("Seattle SuperSonics", vm.Title);
+    }
+
+    [Fact]
+    public async Task No_final_games_gives_dash_stats_rows()
+    {
+        using (var db = Open())
+            db.UpsertGames(new[] { new Game("N1", "2009-10", Reg, new DateOnly(2009, 11, 1), Sea, Lal, null, null) });
+        var vm = await Loaded(new TeamRef(Sea, "2009-10"));
+        Assert.Equal(13, vm.Stats.Count);
+        Assert.All(vm.Stats, r => Assert.Equal(("—", "—"), (r.Value, r.Rank)));
+        Assert.Equal("0-0 · —", vm.RecordText);
+    }
+
+    [Fact]
+    public async Task Missing_season_header_uses_requested_seasons_name_when_known()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2007-08")); // team_seasons row exists, no games synced
+        Assert.Equal("No games for this team in 2007-08", vm.Message);
+        Assert.Equal("Seattle SuperSonics", vm.Title);
+        Assert.Equal("SEA", vm.Abbr);
     }
 
     [Fact]

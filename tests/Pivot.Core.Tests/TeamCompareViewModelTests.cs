@@ -113,12 +113,47 @@ public sealed class TeamCompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Failing_load_sets_message()
+    public async Task Better_is_zero_when_values_show_the_same()
     {
-        var vm = new TeamCompareViewModel(() => throw new InvalidOperationException("boom"));
+        using (var db = Open())
+        {
+            db.UpsertTeamSeasons(new[]
+            {
+                new TeamSeason(Bos, "2010-11", "Boston", "Celtics", "BOS"), new TeamSeason(Lal, "2010-11", "Los Angeles", "Lakers", "LAL"),
+            });
+            // Bos scores 100, 101, 104 (avg 101.67); Lal scores 101, 102, 102 (avg 101.67): both show 101.7.
+            db.UpsertGames(new[]
+            {
+                new Game("S1", "2010-11", Reg, new DateOnly(2010, 11, 1), Bos, Lal, 100, 101),
+                new Game("S2", "2010-11", Reg, new DateOnly(2010, 11, 3), Bos, Lal, 101, 102),
+                new Game("S3", "2010-11", Reg, new DateOnly(2010, 11, 5), Bos, Lal, 104, 102),
+            });
+        }
+        var vm = await Loaded(new TeamPair(Bos, Lal, "2010-11"));
+        var pts = vm.Rows.Single(r => r.Label == "Points");
+        Assert.Equal(("101.7", "101.7", 0), (pts.ValueA, pts.ValueB, pts.Better));
+    }
+
+    [Fact]
+    public async Task Failing_load_clears_previous_content_and_new_load_clears_message()
+    {
+        var fail = false;
+        var vm = new TeamCompareViewModel(() => fail ? throw new InvalidOperationException("boom") : Open());
+        vm.Load(new TeamPair(Bos, Lal, "2024-25"));
+        await vm.LastLoad!;
+        Assert.NotEmpty(vm.Rows);
+        fail = true;
         vm.Load(new TeamPair(Bos, Lal, "2024-25"));
         await vm.LastLoad!;
         Assert.Equal("Couldn't load this comparison", vm.Message);
         Assert.False(vm.Loading);
+        Assert.Empty(vm.Rows);
+        Assert.Empty(vm.Games);
+        Assert.Equal("", vm.TitleA);
+        fail = false;
+        vm.Load(new TeamPair(Bos, Lal, "2024-25"));
+        Assert.Null(vm.Message);
+        await vm.LastLoad!;
+        Assert.NotEmpty(vm.Rows);
     }
 }

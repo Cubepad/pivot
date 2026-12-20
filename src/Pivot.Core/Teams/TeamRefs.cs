@@ -34,6 +34,10 @@ internal static class TeamStatText
         };
     }
 
+    /// <summary>The value rounded exactly as <see cref="Format"/> shows it.</summary>
+    public static double Display(string key, double v) =>
+        Math.Round(key is "fg_pct" or "fg3_pct" or "ft_pct" or "efg_pct" ? v * 100 : v, 1, MidpointRounding.AwayFromZero);
+
     public static string Percent(double fraction) => (fraction * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 
     /// <summary>One decimal with a sign: "+4.2", "−1.3" (U+2212), "0.0".</summary>
