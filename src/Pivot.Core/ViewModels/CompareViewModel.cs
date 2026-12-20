@@ -28,7 +28,6 @@ public partial class CompareViewModel : ObservableObject
 
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
-    private readonly Func<DateOnly> _today;
     private readonly string _currentSeason;
     private readonly Action<Action> _dispatch;
     // Ruling R17: a bio fetch is remembered only once it succeeds; a failed (null) one is dropped so the next trigger retries it.
@@ -75,7 +74,6 @@ public partial class CompareViewModel : ObservableObject
     {
         _openDb = openDb;
         _bios = bios;
-        _today = today;
         _dispatch = dispatch ?? (a => a());
         _currentSeason = Seasons.Current(today());
 

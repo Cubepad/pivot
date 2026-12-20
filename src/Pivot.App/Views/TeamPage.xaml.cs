@@ -114,7 +114,10 @@ public sealed partial class TeamPage : Page, IPageState
         RenderAll();
     }
 
-    /// <summary>The season the user picked (null when it is still the one the page opened on) and the tab.</summary>
+    /// <summary>
+    /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
+    /// none was picked) and the tab.
+    /// </summary>
     private sealed record State(string? Season, string? Tab);
 
     public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name);

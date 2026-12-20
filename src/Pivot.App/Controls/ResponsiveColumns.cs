@@ -7,9 +7,9 @@ namespace Pivot.App.Controls;
 
 /// <summary>
 /// Two children side by side (top-aligned, both as tall as the taller) when its own width is at least
-/// <see cref="Breakpoint"/>, otherwise
-/// stacked with the first on top. Widths come from <see cref="ColumnLayout.Split"/>. Collapsed children take no
-/// space; a lone visible child gets the full width. Unbounded width (a horizontal ScrollViewer) gives one column.
+/// <see cref="Breakpoint"/>, otherwise stacked with the first on top. Widths come from <see cref="ColumnLayout.Split"/>.
+/// Collapsed children take no space; a lone visible child gets the full width. Unbounded width (a horizontal
+/// ScrollViewer) gives one column.
 /// </summary>
 public sealed partial class ResponsiveColumns : Panel
 {
