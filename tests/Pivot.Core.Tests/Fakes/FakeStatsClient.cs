@@ -85,10 +85,15 @@ public sealed class FakeStatsClient : INbaStatsClient
             "commonallplayers" => "commonallplayers.json",
             "leaguestandingsv3" => "leaguestandingsv3.json",
             "commonplayerinfo" => "commonplayerinfo.json",
+            "playbyplayv2" => "playbyplayv2.json",
+            "boxscoretraditionalv2" => "boxscoretraditionalv2.json",
             _ => "empty_resultset.json",
         };
         if (endpoint != "commonallplayers" && FixtureOnlyForSeason != null && call.Season != FixtureOnlyForSeason)
             return Task.FromResult<IReadOnlyList<StatsTable>>([]);
+        if (endpoint is "playbyplayv2" or "boxscoretraditionalv2") // multi-result-set fixtures: return them all
+            return Task.FromResult<IReadOnlyList<StatsTable>>(NbaStatsClient.Parse("test", "application/json",
+                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture))));
         var table = FixtureOverride?.Invoke(fixture) ?? Load(fixture);
         return Task.FromResult<IReadOnlyList<StatsTable>>([table]);
     }
