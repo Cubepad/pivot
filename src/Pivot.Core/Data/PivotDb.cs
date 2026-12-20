@@ -448,6 +448,143 @@ public sealed class PivotDb : IDisposable
         return cmd.ExecuteScalar() as string;
     }
 
+    public IReadOnlyDictionary<string, string> GetFlowJsons(IReadOnlyCollection<string> gameIds)
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var chunk in gameIds.Distinct().Chunk(500))
+        {
+            using var cmd = Cmd($"SELECT game_id, json FROM pbp_cache WHERE game_id IN ({string.Join(", ", chunk.Select((_, i) => "$g" + i))})");
+            for (var i = 0; i < chunk.Length; i++) cmd.Set("$g" + i, chunk[i]);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) result[r.GetString(0)] = r.GetString(1);
+        }
+        return result;
+    }
+
+    // One row per team per game. Minutes come from the (game_id, player_id) primary key, so only
+    // the selected games' player lines are touched.
+    private const string TeamGameSelect =
+        "WITH sg AS (SELECT * FROM games g WHERE g.season = $season {0}), " +
+        "sides AS (" +
+        "SELECT game_id, season, season_type, date, 1 AS is_home, home_team_id AS team_id, away_team_id AS opp_id, home_pts AS pts, away_pts AS opp_pts FROM sg " +
+        "UNION ALL " +
+        "SELECT game_id, season, season_type, date, 0, away_team_id, home_team_id, away_pts, home_pts FROM sg) " +
+        "SELECT s.game_id, s.season, s.season_type, s.date, s.is_home, s.opp_id, COALESCE(os.abbreviation, CAST(s.opp_id AS TEXT)), " +
+        "s.pts, s.opp_pts, " +
+        "t.game_id, t.is_home, t.won, {1}, o.game_id, o.is_home, o.won, {2}, " +
+        "(SELECT SUM(p.min) FROM player_game_lines p WHERE p.game_id = s.game_id AND p.team_id = s.team_id), s.team_id " +
+        "FROM sides s " +
+        "LEFT JOIN team_seasons os ON os.team_id = s.opp_id AND os.season = s.season " +
+        "LEFT JOIN team_game_lines t ON t.game_id = s.game_id AND t.team_id = s.team_id " +
+        "LEFT JOIN team_game_lines o ON o.game_id = s.game_id AND o.team_id = s.opp_id " +
+        "{3} ORDER BY s.date, s.game_id, s.is_home DESC";
+
+    private static string TeamGameSql(string gameFilter, string sideFilter) => string.Format(CultureInfo.InvariantCulture,
+        TeamGameSelect, gameFilter,
+        string.Join(", ", StatCols.Split(", ").Select(c => "t." + c)),
+        string.Join(", ", StatCols.Split(", ").Select(c => "o." + c)), sideFilter);
+
+    private static TeamGameLine? ReadLine(SqliteDataReader r, int at, int teamId)
+    {
+        if (r.IsDBNull(at)) return null;
+        return new TeamGameLine(r.GetString(at), teamId, r.GetInt32(at + 1) != 0, r.GetInt32(at + 2) != 0,
+            r.GetInt32(at + 3), r.GetInt32(at + 4), r.GetInt32(at + 5), r.GetInt32(at + 6), r.GetInt32(at + 7), r.GetInt32(at + 8),
+            r.GetInt32(at + 9), r.GetInt32(at + 10), r.GetInt32(at + 11), r.GetInt32(at + 12), r.GetInt32(at + 13),
+            r.GetInt32(at + 14), r.GetInt32(at + 15), r.GetInt32(at + 16), r.GetInt32(at + 17), r.GetInt32(at + 18));
+    }
+
+    private static List<TeamGameRow> ReadTeamGames(SqliteCommand cmd)
+    {
+        var list = new List<TeamGameRow>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var opp = r.GetInt32(5);
+            var final = !r.IsDBNull(7) && !r.IsDBNull(8);
+            var minutes = r.IsDBNull(47) ? 240 : r.GetDouble(47);
+            if (minutes <= 0) minutes = 240;
+            list.Add(new TeamGameRow(r.GetString(0), r.GetString(1), r.GetString(2), ParseDate(r.GetString(3)), r.GetInt32(4) != 0,
+                opp, r.GetString(6), final ? r.GetInt32(7) : null, final ? r.GetInt32(8) : null,
+                ReadLine(r, 9, r.GetInt32(48)), ReadLine(r, 28, opp), minutes));
+        }
+        return list;
+    }
+
+    public IReadOnlyList<TeamGameRow> GetTeamGames(int teamId, string season)
+    {
+        using var cmd = Cmd(TeamGameSql("AND (g.home_team_id = $team OR g.away_team_id = $team)", "WHERE s.team_id = $team"));
+        cmd.Set("$season", season);
+        cmd.Set("$team", teamId);
+        return ReadTeamGames(cmd);
+    }
+
+    public IReadOnlyList<TeamGameRow> GetSeasonTeamGames(string season, string seasonType)
+    {
+        using var cmd = Cmd(TeamGameSql("AND g.season_type = $type", ""));
+        cmd.Set("$season", season);
+        cmd.Set("$type", seasonType);
+        return ReadTeamGames(cmd);
+    }
+
+    public IReadOnlyList<RosterLine> GetRoster(int teamId, string season)
+    {
+        using var cmd = Cmd(
+            "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
+            "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus) " +
+            "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
+            "LEFT JOIN players pl ON pl.player_id = p.player_id " +
+            "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
+            "AND p.team_id = $team GROUP BY p.player_id ORDER BY SUM(p.min) DESC, p.player_id");
+        cmd.Set("$season", season);
+        cmd.Set("$team", teamId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<RosterLine>();
+        while (r.Read())
+            list.Add(new RosterLine(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetInt32(5),
+                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12),
+                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16)));
+        return list;
+    }
+
+    public IReadOnlyList<FranchiseSpan> GetFranchiseHistory(int teamId)
+    {
+        using var cmd = Cmd("SELECT season, city, name, abbreviation FROM team_seasons WHERE team_id = $team ORDER BY season");
+        cmd.Set("$team", teamId);
+        using var r = cmd.ExecuteReader();
+        var spans = new List<FranchiseSpan>();
+        while (r.Read())
+        {
+            string season = r.GetString(0), city = r.GetString(1), name = r.GetString(2), abbr = r.GetString(3);
+            if (spans.Count > 0 && spans[^1] is var last && last.City == city && last.Name == name && last.Abbreviation == abbr)
+                spans[^1] = last with { LastSeason = season };
+            else spans.Add(new FranchiseSpan(city, name, abbr, season, season));
+        }
+        return spans;
+    }
+
+    public IReadOnlyList<string> GetTeamSeasons(int teamId)
+    {
+        using var cmd = Cmd("SELECT DISTINCT season FROM games WHERE home_team_id = $team OR away_team_id = $team ORDER BY season DESC");
+        cmd.Set("$team", teamId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    public IReadOnlyList<TeamSeason> GetTeamsInSeason(string season)
+    {
+        using var cmd = Cmd(
+            "SELECT team_id, season, city, name, abbreviation FROM team_seasons WHERE season = $season AND team_id IN " +
+            "(SELECT home_team_id FROM games WHERE season = $season UNION SELECT away_team_id FROM games WHERE season = $season) " +
+            "ORDER BY city, name");
+        cmd.Set("$season", season);
+        using var r = cmd.ExecuteReader();
+        var list = new List<TeamSeason>();
+        while (r.Read()) list.Add(new TeamSeason(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)));
+        return list;
+    }
+
     public void SaveFlowJson(string gameId, string json, DateTimeOffset at) => Atomic(() =>
     {
         var stamp = at.ToString("O", CultureInfo.InvariantCulture);
