@@ -105,6 +105,9 @@ public sealed partial class ComparePage : Page
                 UpdateMessage();
                 break;
             case nameof(CompareViewModel.Mode):
+                UpdateChartColumn();
+                SyncSelectors();
+                break;
             case nameof(CompareViewModel.View):
             case nameof(CompareViewModel.ChartStat):
             case nameof(CompareViewModel.CareerSeasonType):
@@ -174,10 +177,29 @@ public sealed partial class ComparePage : Page
             _ => [],
         };
         SectionsRepeater.ItemsSource = sections;
-        var showGames = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+        var showGames = ShowGames;
         GamesList.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
+        GamesList.MinWidth = showGames ? GamesRowWidth(ViewModel.Players.Count) : 0;
         LegendRepeater.ItemsSource = showGames ? ChipItems() : null;
+        UpdateChartColumn();
     }
+
+    /// <summary>Matches <see cref="GamesVisible"/>: head-to-head mode with at least one shared game.</summary>
+    private bool ShowGames => ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+
+    /// <summary>
+    /// The right column holds the mode's card: the season and career charts always show in their mode, the shared
+    /// games only when there are some. With nothing to show it collapses, so the stat rows get the full width.
+    /// </summary>
+    private void UpdateChartColumn() =>
+        ChartColumn.Visibility = Visible(ViewModel.Mode is "Season" or "Career" || ShowGames);
+
+    // A shared-game row: date and type (112 each), the teams (at least 160), one 56-wide points entry per player
+    // with 8 between, and 16 between the four columns.
+    private static double GamesRowWidth(int players) =>
+        112 + 112 + 160 + (players * 56 + Math.Max(players - 1, 0) * 8) + 3 * 16;
+
+    private void GamesScroll_SizeChanged(object sender, SizeChangedEventArgs e) => GamesList.Width = e.NewSize.Width;
 
     private List<H2HGameItem> GameItems(IReadOnlyList<H2HGame> games)
     {
