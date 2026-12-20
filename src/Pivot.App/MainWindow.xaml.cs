@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -10,6 +11,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Navigator _navigator;
     private readonly Func<PivotDb> _openDb;
+    private readonly DispatcherQueueTimer _lastUpdatedTimer;
 
     public ShellViewModel ViewModel { get; }
 
@@ -30,9 +32,22 @@ public sealed partial class MainWindow : Window
         navigator.HistoryChanged += (_, _) => UpdateHistoryButtons();
         navigator.Attach(ContentFrame, Nav);
         navigator.Go("Home");
+
+        // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
+        _lastUpdatedTimer = DispatcherQueue.CreateTimer();
+        _lastUpdatedTimer.Interval = TimeSpan.FromMinutes(1);
+        _lastUpdatedTimer.Tick += (_, _) => ViewModel.RefreshLastUpdatedText();
+        _lastUpdatedTimer.Start();
+        Closed += (_, _) => _lastUpdatedTimer.Stop();
     }
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
+
+    /// <summary>The ring-and-status line shows while syncing or once there is something to say.</summary>
+    public Visibility ShowStatus(bool isSyncing, string? status) =>
+        isSyncing || !string.IsNullOrEmpty(status) ? Visibility.Visible : Visibility.Collapsed;
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e) => _ = ViewModel.StartSyncAsync();
 
     /// <summary>Shows an unexpected error that the app survived. Safe to call before or during layout.</summary>
     public void ShowAppError(string message)

@@ -35,6 +35,9 @@ public partial class ShellViewModel : ObservableObject
     public string LastUpdatedText =>
         SyncText.LastUpdated(LastUpdated, _time.GetUtcNow(), TimeZoneInfo.Local, CultureInfo.CurrentCulture);
 
+    /// <summary>Re-reads LastUpdatedText for the current time, so "yesterday" turns correct as the clock moves on.</summary>
+    public void RefreshLastUpdatedText() => OnPropertyChanged(nameof(LastUpdatedText));
+
     /// <summary>Whether the app syncs when it starts. Changes are saved at once.</summary>
     [ObservableProperty]
     public partial bool SyncOnStartup { get; set; } = true;

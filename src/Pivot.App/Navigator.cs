@@ -36,7 +36,7 @@ public sealed class Navigator
     }
 
     /// <summary>
-    /// Tags: Home, Compare, Teams, Standings, Games, Saved; and, with no nav item, Player (takes an int player id),
+    /// Tags: Home, Compare, Teams, Standings, Games, Saved, Settings (the NavigationView's settings item); and, with no nav item, Player (takes an int player id),
     /// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
     /// </summary>
     public void Go(string tag, object? parameter = null)
@@ -52,7 +52,8 @@ public sealed class Navigator
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_selecting) return;
-        if (args.SelectedItem is NavigationViewItem { Tag: string tag }) Navigate(tag, null);
+        if (args.IsSettingsSelected) Navigate("Settings", null);
+        else if (args.SelectedItem is NavigationViewItem { Tag: string tag }) Navigate(tag, null);
     }
 
     /// <summary>A new navigation: adds a history entry, dropping anything forward of the current one.</summary>
@@ -113,6 +114,7 @@ public sealed class Navigator
         "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard works
         "Teams" => (typeof(TeamsPage), parameter),
         "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
+        "Settings" => (typeof(SettingsPage), parameter),
         _ => (typeof(PlaceholderPage), (object?)tag),
     };
 
@@ -141,7 +143,9 @@ public sealed class Navigator
     private void Select(string tag)
     {
         if (_nav == null) return;
-        var item = _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
+        var item = tag == "Settings"
+            ? _nav.SettingsItem
+            : _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
         if (ReferenceEquals(_nav.SelectedItem, item)) return;
         _selecting = true;
         try { _nav.SelectedItem = item; } // null for Player, Game, Team and TeamCompare, which have no nav item

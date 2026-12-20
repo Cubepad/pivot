@@ -45,7 +45,9 @@ internal static class AppServices
             var sync = sp.GetRequiredService<SyncService>();
             return new ShellViewModel(
                 (p, ct) => Task.Run(() => sync.RunAsync(p, ct), ct),
-                a => ui.TryEnqueue(() => a()));
+                a => ui.TryEnqueue(() => a()),
+                sp.GetRequiredService<Func<PivotDb>>(),
+                TimeProvider.System);
         });
 
         services.AddTransient(sp => new StandingsViewModel(

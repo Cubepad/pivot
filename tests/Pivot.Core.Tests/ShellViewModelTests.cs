@@ -66,6 +66,23 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshLastUpdatedText_rewords_for_the_current_time()
+    {
+        var time = new FakeTime(T0);
+        var vm = MakeWithDb(time: time);
+        await vm.StartSyncAsync();
+        var sameDay = vm.LastUpdatedText;
+
+        time.Now = T0.AddDays(2);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.RefreshLastUpdatedText();
+
+        Assert.Equal([nameof(ShellViewModel.LastUpdatedText)], changed);
+        Assert.NotEqual(sameDay, vm.LastUpdatedText);
+    }
+
+    [Fact]
     public async Task Run_with_progress_error_does_not_move_last_updated()
     {
         var vm = MakeWithDb((p, _) =>
