@@ -293,6 +293,9 @@ public sealed partial class ComparePage : Page
         _preparingChip = true;
         try
         {
+            // The picker's own player, set here because ItemsRepeater gives x:Bind templates no DataContext.
+            // Set first, so any selection event raised while filling already names this element's player.
+            box.Tag = item;
             box.ItemsSource = item.Seasons;
             box.SelectedItem = item.Seasons.Contains(season) ? season : null;
             box.PlaceholderText = season;
@@ -311,8 +314,9 @@ public sealed partial class ComparePage : Page
     private void ChipSeason_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_preparingChip) return; // filling the picker, not a choice
-        // The player comes from the element's own item: ItemsRepeater recycles chip elements between players.
-        if (sender is not ComboBox { DataContext: ChipItem item, SelectedItem: string season }) return;
+        // The player comes from the item stored when the element was last prepared: ItemsRepeater recycles chip elements
+        // between players, and gives x:Bind templates no DataContext.
+        if (sender is not ComboBox { Tag: ChipItem item, SelectedItem: string season }) return;
         if (!item.Seasons.Contains(season)) return;
         // Compare with the view model's chip, not the item: after a season-only change the chips aren't rebuilt (see
         // OnPlayersChanged), so the item's Season can be the one picked before.
