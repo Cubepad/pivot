@@ -252,12 +252,13 @@ public partial class GameViewModel : ObservableObject
 
     private BoxRow Totals(int teamId, List<BoxLine> lines)
     {
-        var minutes = lines.Sum(b => b.Line.Min);
+        // Whole minutes: a team always plays full ones ("240").
+        var minutes = Math.Round(lines.Sum(b => b.Line.Min), MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (_teamLines.TryGetValue(teamId, out var t))
-            return new BoxRow(0, "Totals", "", Minutes(minutes), t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
+            return new BoxRow(0, "Totals", "", minutes, t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
                 Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus));
         var l = lines.Select(b => b.Line).ToList();
-        return new BoxRow(0, "Totals", "", Minutes(minutes), l.Sum(x => x.Pts), l.Sum(x => x.Reb), l.Sum(x => x.Ast),
+        return new BoxRow(0, "Totals", "", minutes, l.Sum(x => x.Pts), l.Sum(x => x.Reb), l.Sum(x => x.Ast),
             l.Sum(x => x.Stl), l.Sum(x => x.Blk), l.Sum(x => x.Tov), l.Sum(x => x.Pf),
             Shots(l.Sum(x => x.Fgm), l.Sum(x => x.Fga)), Shots(l.Sum(x => x.Fg3m), l.Sum(x => x.Fg3a)),
             Shots(l.Sum(x => x.Ftm), l.Sum(x => x.Fta)), PlusMinus(l.Sum(x => x.PlusMinus)));

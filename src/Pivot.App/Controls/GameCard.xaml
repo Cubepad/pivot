@@ -23,7 +23,6 @@
         <Style x:Key="WinnerNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-            <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
@@ -42,41 +41,37 @@
             <!-- What makes the game special ("First Round · Game 3 · BOS leads 2–1"), across the whole card. -->
             <TextBlock x:Name="LabelText" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" HorizontalAlignment="Center"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="Collapsed" />
-        <Grid ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
 
-            <!-- Away -->
-            <StackPanel x:Name="AwayBlock" Width="96" HorizontalAlignment="Left" Spacing="4">
-                <controls:TeamLogo x:Name="AwayLogo" Size="56" HorizontalAlignment="Center" />
-                <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
-            </StackPanel>
-
-            <!-- Scores, then the status. -->
-            <Grid Grid.Column="1" VerticalAlignment="Center" RowSpacing="4">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
-                    <TextBlock x:Name="AwayScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
-                    <TextBlock Text="@" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+            <!-- Away logo, scores with the status below, home logo. -->
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <controls:TeamLogo x:Name="AwayLogo" Size="56" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                        <TextBlock x:Name="AwayScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
+                        <TextBlock Text="@" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock x:Name="HomeScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock x:Name="HomeScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock x:Name="StatusText" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <controls:TeamLogo x:Name="HomeLogo" Grid.Column="2" Size="56" />
             </Grid>
 
-            <!-- Home -->
-            <StackPanel x:Name="HomeBlock" Grid.Column="2" Width="96" HorizontalAlignment="Right" Spacing="4">
-                <controls:TeamLogo x:Name="HomeLogo" Size="56" HorizontalAlignment="Center" />
-                <TextBlock x:Name="HomeName" Style="{StaticResource WinnerNameStyle}" />
-            </StackPanel>
-        </Grid>
+            <!-- Half the card each, so full names fit. -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
+                <TextBlock x:Name="HomeName" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource WinnerNameStyle}" />
+            </Grid>
         </StackPanel>
     </controls:Card>
 </UserControl>

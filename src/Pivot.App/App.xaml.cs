@@ -150,7 +150,10 @@ public partial class App : Application
         foreach (var t in teams)
         {
             if (ImageKeys.Logo(t.TeamId, season) is not { } key) continue;
-            try { await ImageLoader.WarmAsync(key, cache); }
+            try
+            {
+                foreach (var size in (double[])[56, 28, 20]) await ImageLoader.WarmAsync(key, cache, size); // cards, Home's rows, lists
+            }
             catch (Exception) { /* one bad file must not stop the rest */ }
             var yielded = new TaskCompletionSource();
             if (!queue.TryEnqueue(DispatcherQueuePriority.Low, () => yielded.SetResult())) return;

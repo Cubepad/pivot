@@ -142,6 +142,7 @@ public sealed class GameViewModelTests : IDisposable
         var totals = vm.Teams[0].Totals;
         Assert.Equal(0, totals.PlayerId);
         Assert.Equal("Totals", totals.Name);
+        Assert.DoesNotContain(":", totals.Min); // whole minutes
         Assert.Equal(112, totals.Pts);
         Assert.Equal("LAL 112 \u2013 BOS 108", vm.HeaderText);
         Assert.Equal("Tue 4 Feb 2025 \u00b7 Regular Season \u00b7 Final", vm.SubText);

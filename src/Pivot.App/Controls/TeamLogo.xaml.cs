@@ -31,7 +31,12 @@ public sealed partial class TeamLogo : UserControl
         InitializeComponent();
         _loader = new ImageLoader(DispatcherQueue, ShowPlaceholder, Show);
         ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateBadgeBrush);
-        Loaded += (_, _) => { UpdateBadgeBrush(); _loader.Resume(); };
+        Loaded += (_, _) =>
+        {
+            ImageLoader.SetDisplayScale(XamlRoot?.RasterizationScale ?? 0);
+            UpdateBadgeBrush();
+            _loader.Resume();
+        };
         Unloaded += (_, _) => _loader.Cancel();
         ApplySize();
     }
@@ -45,6 +50,7 @@ public sealed partial class TeamLogo : UserControl
     {
         Root.Width = Root.Height = Size;
         Badge.CornerRadius = new CornerRadius(Math.Max(2, Size / 6));
+        if (TeamId > 0) Refresh(); // each size has its own drawing
     }
 
     private void Refresh()
@@ -53,7 +59,7 @@ public sealed partial class TeamLogo : UserControl
         AutomationProperties.SetName(this, Abbreviation ?? "");
         UpdateBadgeBrush();
         // Wait for a usable season (properties arrive one at a time); the badge shows meanwhile.
-        _loader.Load(TeamId > 0 && Season is { Length: >= 4 } ? ImageKeys.Logo(TeamId, Season) : null);
+        _loader.Load(TeamId > 0 && Season is { Length: >= 4 } ? ImageKeys.Logo(TeamId, Season) : null, Size);
     }
 
     private void UpdateBadgeBrush()
