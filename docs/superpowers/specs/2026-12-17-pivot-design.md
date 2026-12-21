@@ -144,7 +144,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 4 | Team pages: overview, schedule and sparklines, splits, roster, team vs team | Done (2026-12-20) |
 | 5 | Shell, layout and stats: sync control, back/forward navigation, one page layout with two columns on wide windows, per-player Compare seasons, rTS% | Done (2026-12-20) |
 | 6 | Home, global search (teams and games), **team logos and player headshots** (logos first), team colour washes, visual polish | Done (2026-12-21): `plans/2026-12-20-pivot-home-search-images.md` |
-| 7 | UI redesign, app frame: Store-style title bar search with recents, fixed rail, sync status top right, page transitions, instant logos, Headshot control, Card / card grid / acrylic team surface (see `specs/2026-12-21-pivot-ui-redesign-design.md`) | Planned: `plans/2026-12-21-pivot-app-frame.md` |
+| 7 | UI redesign, app frame: Store-style title bar search with recents, fixed rail, sync status top right, page transitions, instant logos, Headshot control, Card / card grid / acrylic team surface (see `specs/2026-12-21-pivot-ui-redesign-design.md`) | Done (2026-12-21): `plans/2026-12-21-pivot-app-frame.md` |
 | 8 | UI redesign: game cards with hover flow preview, Games and Home grids, favourite teams, Game page header and box score colours | Not planned yet |
 | 9 | UI redesign: Team, Standings (Last 10 chips), Player tabs, Compare | Not planned yet |
 
