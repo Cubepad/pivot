@@ -191,7 +191,8 @@ public sealed partial class TeamPage : Page, IPageState
         {
             nameof(TeamViewModel.Loading) => Parts.State | Parts.Seasons,
             nameof(TeamViewModel.NotFound) or nameof(TeamViewModel.Message) => Parts.State,
-            nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId) => Parts.Header,
+            nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId)
+                or nameof(TeamViewModel.IsFavourite) => Parts.Header,
             nameof(TeamViewModel.Season) => Parts.Header | Parts.Seasons | Parts.Schedule,
             nameof(TeamViewModel.SeasonOptions) => Parts.Seasons,
             nameof(TeamViewModel.OtherTeams) => Parts.Compare,
@@ -292,7 +293,25 @@ public sealed partial class TeamPage : Page, IPageState
         RecordLineText.Text = ViewModel.RecordText;
         RecordLineText.Visibility = Visible(ViewModel.RecordText.Length > 0);
         RenderAccent();
+        RenderStar();
         RenderSurface();
+    }
+
+    private void RenderStar()
+    {
+        var favourite = ViewModel.IsFavourite;
+        StarButton.Visibility = Visible(ViewModel.TeamId != 0 && ViewModel.Title.Length > 0);
+        StarOutline.Visibility = Visible(!favourite);
+        StarFilled.Visibility = Visible(favourite);
+        var label = favourite ? "Remove from favourites" : "Add to favourites";
+        ToolTipService.SetToolTip(StarButton, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StarButton, label);
+    }
+
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        try { ViewModel.ToggleFavourite(); }
+        catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
     }
 
     private void RenderAccent()

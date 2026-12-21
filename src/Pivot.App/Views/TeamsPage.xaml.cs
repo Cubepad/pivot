@@ -11,9 +11,18 @@ using Pivot.Core.ViewModels;
 namespace Pivot.App.Views;
 
 /// <summary>A team card on the Teams screen; <see cref="Accent"/> is the team's colour for the current theme.</summary>
-public sealed record TeamTileItem(int TeamId, string Name, string Abbr, string Record, Brush Accent, string AutomationName, string Season = "")
+public sealed record TeamTileItem(int TeamId, string Name, string Abbr, string Record, Brush Accent, string AutomationName, string Season = "",
+    bool IsFavourite = false)
 {
     public override string ToString() => AutomationName;
+
+    public string StarLabel => IsFavourite ? "Remove from favourites" : "Add to favourites";
+    public Visibility OutlineVisibility => IsFavourite ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility FilledVisibility => IsFavourite ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The card's accessible name for this state.</summary>
+    public static string AutomationOf(string name, string record, bool favourite) =>
+        $"{name}, {record}, open team page" + (favourite ? ", favourite" : "");
 }
 
 public sealed partial class TeamsPage : Page
@@ -25,6 +34,9 @@ public sealed partial class TeamsPage : Page
     // What the groups panel was last built from; Loading/Message changes alone don't rebuild it (keeps focus and scroll).
     private IReadOnlyList<TeamGroup>? _renderedGroups;
     private string? _renderedSeason;
+
+    // The items each repeater was built from, so a star toggle updates them (a recycled card then rebinds correctly).
+    private readonly List<List<TeamTileItem>> _tiles = new();
 
     public TeamsViewModel ViewModel { get; }
 
@@ -103,6 +115,7 @@ public sealed partial class TeamsPage : Page
         _renderedGroups = ViewModel.Groups;
         _renderedSeason = ViewModel.Season;
         GroupsPanel.Children.Clear();
+        _tiles.Clear();
         var template = (DataTemplate)Resources["TeamCardTemplate"];
         foreach (var group in ViewModel.Groups)
         {
@@ -112,11 +125,13 @@ public sealed partial class TeamsPage : Page
                 Text = group.Conference,
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
             });
+            var tiles = group.Teams.Select(TileOf).ToList();
+            _tiles.Add(tiles);
             var repeater = new ItemsRepeater
             {
                 ItemTemplate = template,
                 Layout = new CardGridLayout(),
-                ItemsSource = group.Teams.Select(TileOf).ToList(),
+                ItemsSource = tiles,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repeater, $"{group.Conference} teams");
             section.Children.Add(repeater);
@@ -126,9 +141,50 @@ public sealed partial class TeamsPage : Page
 
     private TeamTileItem TileOf(TeamListItem t) => new(t.TeamId, t.Name, t.Abbr, t.RecordText,
         TeamBrushes.Visible(t.TeamId, ViewModel.Season, ActualTheme),
-        $"{t.Name}, {t.RecordText}, open team page", ViewModel.Season);
+        TeamTileItem.AutomationOf(t.Name, t.RecordText, t.IsFavourite), ViewModel.Season, t.IsFavourite);
 
     // ---- UI → navigation ----
+
+    /// <summary>
+    /// Stars or unstars the team. The realized card is updated in place, and the Groups change this causes is not
+    /// re-rendered, so the grid isn't rebuilt, no team surface fades in again, and focus stays on the star.
+    /// </summary>
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: int id } button || id == 0) return;
+        List<TeamTileItem>? list = null;
+        var index = -1;
+        foreach (var l in _tiles)
+        {
+            index = l.FindIndex(t => t.TeamId == id);
+            if (index >= 0) { list = l; break; }
+        }
+        if (list == null) return;
+        var tile = list[index];
+        var favourite = !tile.IsFavourite;
+        try { ViewModel.SetFavourite(id, favourite); }
+        catch (Exception ex)
+        {
+            ShowError("Couldn't change favourites", ex);
+            return;
+        }
+        _renderedGroups = ViewModel.Groups; // the queued render sees nothing new to build
+        list[index] = tile = tile with { IsFavourite = favourite, AutomationName = TeamTileItem.AutomationOf(tile.Name, tile.Record, favourite) };
+
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, tile.StarLabel);
+        ToolTipService.SetToolTip(button, tile.StarLabel);
+        if (button.Content is Grid { Children: [var outline, var filled] })
+        {
+            outline.Visibility = tile.OutlineVisibility;
+            filled.Visibility = tile.FilledVisibility;
+        }
+        for (DependencyObject? p = VisualTreeHelper.GetParent(button); p != null; p = VisualTreeHelper.GetParent(p))
+        {
+            if (p is not Card card) continue;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(card, tile.AutomationName);
+            break;
+        }
+    }
 
     private void TeamCard_Click(object sender, RoutedEventArgs e)
     {
