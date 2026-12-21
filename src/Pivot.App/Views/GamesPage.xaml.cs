@@ -141,18 +141,21 @@ public sealed partial class GamesPage : Page, IPageState
             RenderDate(); // cleared: put the current day back
             return;
         }
+        _scroll.Cancel();
         try { ViewModel.GoTo(DateOnly.FromDateTime(picked.Date)); }
         catch (Exception ex) { ShowError("Couldn't show that day", ex); }
     }
 
     private void Previous_Click(object sender, RoutedEventArgs e)
     {
+        _scroll.Cancel();
         try { ViewModel.Previous(); }
         catch (Exception ex) { ShowError("Couldn't show the previous day", ex); }
     }
 
     private void Next_Click(object sender, RoutedEventArgs e)
     {
+        _scroll.Cancel();
         try { ViewModel.Next(); }
         catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
     }

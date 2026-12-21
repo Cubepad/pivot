@@ -83,31 +83,31 @@ public partial class App : Application
         _window.Activate();
 
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
-        shell.SyncCompleted += (_, _) =>
+        shell.SyncCompleted += async (_, _) =>
         {
-            // New games change the league averages: drop them before anything re-reads, then recompute off the UI thread.
-            Services.GetRequiredService<LeagueAveragesCache>().Invalidate();
-            WarmLeagueAverages();
+            // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
+            // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
+            PrefetchLogos();
+            try { await WarmLeagueAverages(invalidate: true); }
+            catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
-            PrefetchLogos();
         };
 
-        if (migrateError == null) WarmLeagueAverages();
+        if (migrateError == null) _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
     }
 
-    /// <summary>Computes the league averages on the thread pool, so Player and Compare find them ready; errors are ignored (they retry).</summary>
-    private void WarmLeagueAverages()
+    /// <summary>
+    /// Computes the league averages on the thread pool so Player and Compare find them ready. With <paramref name="invalidate"/>
+    /// the cached ones are first marked out of date. Throws when the computation fails.
+    /// </summary>
+    private Task WarmLeagueAverages(bool invalidate = false)
     {
         var cache = Services.GetRequiredService<LeagueAveragesCache>();
-        var openDb = Services.GetRequiredService<Func<PivotDb>>();
-        _ = Task.Run(() =>
-        {
-            try { cache.Get(openDb); }
-            catch (Exception ex) { Log(ex, "Warming the league averages failed"); }
-        });
+        if (invalidate) cache.Invalidate();
+        return cache.GetAsync(Services.GetRequiredService<Func<PivotDb>>());
     }
 
     private int _prefetching; // 1 while a logo prefetch pass runs

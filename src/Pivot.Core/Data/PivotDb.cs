@@ -154,6 +154,14 @@ public sealed class PivotDb : IDisposable
             c.Set("$status", r.Status);
         });
 
+    /// <summary>How many of the season's games came from the league schedule (have a status), played or not.</summary>
+    public int CountScheduledGames(string season)
+    {
+        using var cmd = Cmd("SELECT COUNT(*) FROM games WHERE season = $season AND status IS NOT NULL");
+        cmd.Set("$season", season);
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>
     /// Removes the season's games that came only from the league schedule, have no score and are no longer in
     /// <paramref name="fetchedIds"/> (a game that was dropped or re-numbered), with their cached flow, details and starters.

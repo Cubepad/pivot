@@ -83,6 +83,10 @@ public sealed partial class StandingsPage : Page, IPageState
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Subscribed only from Loaded, so these are the user's changes, not the restore's.
+        if (e.PropertyName is nameof(StandingsViewModel.SelectedSeason) or nameof(StandingsViewModel.View)
+            or nameof(StandingsViewModel.SortColumn) or nameof(StandingsViewModel.SortDescending))
+            _scroll.Cancel();
         if (e.PropertyName is nameof(StandingsViewModel.SortColumn) or nameof(StandingsViewModel.SortDescending))
             UpdateHeaders();
     }

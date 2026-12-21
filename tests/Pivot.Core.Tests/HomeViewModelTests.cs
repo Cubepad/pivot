@@ -38,7 +38,7 @@ public sealed class HomeViewModelTests : IDisposable
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private HomeViewModel Vm() => new(Open, null, new GameDetailsService(_client, Open, _clock), () => _today,
+    private HomeViewModel Vm(GameDetailsService? details = null) => new(Open, null, details ?? new GameDetailsService(_client, Open, _clock), () => _today,
         TimeZoneInfo.Utc, System.Globalization.CultureInfo.InvariantCulture, _clock);
 
     private void SeedTeams()
@@ -247,7 +247,8 @@ public sealed class HomeViewModelTests : IDisposable
         var started = new TaskCompletionSource();
         _client.JsonGate = gate.Task;
         _client.OnCall = c => { if (c.Endpoint == "playbyplayv3") started.TrySetResult(); };
-        var vm = Vm();
+        var svc = new GameDetailsService(_client, Open, _clock);
+        var vm = Vm(svc);
 
         var first = vm.Load();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -256,7 +257,8 @@ public sealed class HomeViewModelTests : IDisposable
 
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)); // the first stops without waiting on the gate
         gate.SetResult();
-        await Task.Delay(100);
+        // Joins the shared in-flight fetch, so the background work is over before the asserts and Dispose.
+        await svc.GetAsync("R1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(1, FlowCalls);
         Assert.Empty(vm.Results);
@@ -271,14 +273,15 @@ public sealed class HomeViewModelTests : IDisposable
         var started = new TaskCompletionSource();
         _client.JsonGate = gate.Task;
         _client.OnCall = c => { if (c.Endpoint == "playbyplayv3") started.TrySetResult(); };
-        var vm = Vm();
+        var svc = new GameDetailsService(_client, Open, _clock);
+        var vm = Vm(svc);
 
         var load = vm.Load();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         vm.Cancel();
         await load.WaitAsync(TimeSpan.FromSeconds(10));
         gate.SetResult();
-        await Task.Delay(100);
+        await svc.GetAsync("R1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(1, FlowCalls);
         Assert.All(vm.Results, r => Assert.Null(r.Sparkline));

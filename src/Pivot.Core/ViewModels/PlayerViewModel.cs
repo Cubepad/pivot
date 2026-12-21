@@ -118,7 +118,7 @@ public partial class PlayerViewModel : ObservableObject
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
-            _league = player == null ? LeagueAverages.Empty : _leagues.Get(_openDb);
+            _league = player != null && _leagues.TryGet(out var known) ? known : LeagueAverages.Empty;
             foreach (var g in _games)
             {
                 Lookup(db, teams, g.Line.TeamId, g.Season);
@@ -139,14 +139,7 @@ public partial class PlayerViewModel : ObservableObject
         var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
         var totals = StatTotals.From(current);
         CurrentSeason = totals.Games == 0 ? null : totals;
-        CurrentRts = totals.Games == 0 ? null : _league.RelativeTs(current);
-
-        Career = _games
-            .Where(g => g.SeasonType == RegularSeason)
-            .GroupBy(g => g.Season)
-            .OrderByDescending(s => s.Key, StringComparer.Ordinal)
-            .Select(CareerRow)
-            .ToList();
+        ApplyLeague();
 
         _suppress = true;
         try
@@ -158,6 +151,36 @@ public partial class PlayerViewModel : ObservableObject
         BuildGameLog();
 
         if (player != null) _ = LoadBioQuietlyAsync();
+        if (player != null && !_leagues.TryGet(out _)) _ = LoadLeagueAsync(_loadVersion);
+    }
+
+    /// <summary>The rTS% figures, which depend on <see cref="_league"/>: the current season's and the career rows'.</summary>
+    private void ApplyLeague()
+    {
+        var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
+        CurrentRts = StatTotals.From(current).Games == 0 ? null : _league.RelativeTs(current);
+        Career = _games
+            .Where(g => g.SeasonType == RegularSeason)
+            .GroupBy(g => g.Season)
+            .OrderByDescending(s => s.Key, StringComparer.Ordinal)
+            .Select(CareerRow)
+            .ToList();
+    }
+
+    /// <summary>Cold cache: the page showed without rTS%; compute the averages off the UI thread and fill them in.</summary>
+    private async Task LoadLeagueAsync(int version)
+    {
+        try
+        {
+            var league = await _leagues.GetAsync(_openDb).ConfigureAwait(false);
+            _dispatch(() =>
+            {
+                if (version != _loadVersion) return;
+                _league = league;
+                ApplyLeague();
+            });
+        }
+        catch (Exception) { /* rTS% stays blank; the next load tries again */ }
     }
 
     private static void Lookup(PivotDb db, Dictionary<(int, string), TeamSeason?> teams, int teamId, string season)

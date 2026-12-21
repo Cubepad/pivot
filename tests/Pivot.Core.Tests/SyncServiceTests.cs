@@ -433,26 +433,53 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Equal((120, 108, new DateOnly(2025, 10, 21)), (after.HomePts, after.AwayPts, after.Date));
     }
 
+    private string ScheduleJsonOf(IEnumerable<GameSummary> games) =>
+        "{\"leagueSchedule\":{\"gameDates\":[{\"games\":[" + string.Join(",", games.Select(g =>
+            $"{{\"gameId\":\"{g.GameId}\",\"gameStatus\":1,\"gameDateEst\":\"{g.Date:yyyy-MM-dd}T00:00:00Z\"," +
+            $"\"homeTeam\":{{\"teamId\":{g.HomeTeamId}}},\"awayTeam\":{{\"teamId\":{g.AwayTeamId}}}}}")) + "]}]}}";
+
+    private List<GameSummary> Scheduled(PivotDb db) =>
+        db.GetGamesOn(new DateOnly(2026, 12, 19)).Concat(db.GetGamesOn(new DateOnly(2026, 12, 20))).ToList();
+
     [Fact]
     public async Task A_refetched_schedule_drops_unscored_games_it_no_longer_lists()
     {
         await Run();
+        List<GameSummary> all;
         using (var db = new PivotDb(_cs))
         {
-            Assert.Equal(14, db.GetGamesOn(new DateOnly(2026, 12, 20)).Count + db.GetGamesOn(new DateOnly(2026, 12, 19)).Count);
-            db.SaveFlowJson("0022600405", "{}", DateTimeOffset.UtcNow);
+            all = Scheduled(db);
+            Assert.Equal(14, all.Count);
+            db.SaveFlowJson(all[13].GameId, "{}", DateTimeOffset.UtcNow);
         }
+        var dropped = all[13].GameId;
 
-        // The league now lists a single game.
-        _client.MapJsonText("scheduleleaguev2",
-            "{\"leagueSchedule\":{\"gameDates\":[{\"games\":[{\"gameId\":\"0022600400\",\"gameStatus\":1," +
-            "\"gameDateEst\":\"2026-12-20T00:00:00Z\",\"homeTeam\":{\"teamId\":1610612751},\"awayTeam\":{\"teamId\":1610612764}}]}]}}");
+        // The league now lists 13 of the 14 games (still more than half).
+        _client.MapJsonText("scheduleleaguev2", ScheduleJsonOf(all.Take(13)));
         await Run();
 
         using var after = new PivotDb(_cs);
-        Assert.Equal(new[] { "0022600400" }, after.GetGamesOn(new DateOnly(2026, 12, 20)).Select(g => g.GameId));
-        Assert.Equal(0L, after.Scalar("SELECT COUNT(*) FROM pbp_cache WHERE game_id = '0022600405'"));
+        Assert.Equal(13, Scheduled(after).Count);
+        Assert.Null(after.GetGame(dropped));
+        Assert.Equal(0L, after.Scalar($"SELECT COUNT(*) FROM pbp_cache WHERE game_id = '{dropped}'"));
         Assert.NotNull(after.GetGame("0022500001")); // a played game of the logs is never removed
+    }
+
+    [Fact]
+    public async Task A_partial_schedule_fetch_skips_the_clean_up_and_says_so()
+    {
+        await Run();
+        List<GameSummary> all;
+        using (var db = new PivotDb(_cs)) all = Scheduled(db);
+
+        // One game out of 14: less than half of what is stored, so the response is treated as truncated.
+        _client.MapJsonText("scheduleleaguev2", ScheduleJsonOf(all.Take(1)));
+        var log = new List<string>();
+        await new SyncService(_client, () => new PivotDb(_cs), () => _today, _clock, log.Add).RunAsync(null, CancellationToken.None);
+
+        using var after = new PivotDb(_cs);
+        Assert.Equal(14, Scheduled(after).Count);
+        Assert.Contains(log, m => m.Contains("clean-up skipped") && m.Contains("2026-27"));
     }
 
     [Fact]

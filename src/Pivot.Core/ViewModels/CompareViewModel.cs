@@ -272,7 +272,12 @@ public partial class CompareViewModel : ObservableObject
         foreach (var gone in _cache.Keys.Where(id => !ids.Contains(id)).ToList()) _cache.Remove(gone);
 
         var missing = Players.Where(p => !_cache.ContainsKey(p.PlayerId)).ToList();
-        var league = _leagues.Get(_openDb);
+        // Never waits for the league figures: the last known ones (or none) now, and a recalculation when fresh ones arrive.
+        if (!_leagues.TryGet(out var league))
+        {
+            league = LeagueAverages.Empty;
+            RequestLeague();
+        }
         if (missing.Count > 0)
         {
             using var db = _openDb();
@@ -284,6 +289,22 @@ public partial class CompareViewModel : ObservableObject
         }
         var present = Players.Where(c => _cache[c.PlayerId] != null).ToList();
         return (present.Select(c => _cache[c.PlayerId]!).ToList(), present.Select(c => c.Season).ToList(), league);
+    }
+
+    private bool _leagueRequested;
+
+    /// <summary>Computes the league averages off the calling thread, then recalculates with them. One request at a time.</summary>
+    private void RequestLeague()
+    {
+        if (_leagueRequested) return;
+        _leagueRequested = true;
+        _ = Task.Run(async () =>
+        {
+            try { await _leagues.GetAsync(_openDb).ConfigureAwait(false); }
+            catch (Exception) { /* rTS% stays blank; the next recalculation asks again */ }
+            finally { lock (_gate) _leagueRequested = false; }
+            if (_leagues.TryGet(out _)) _dispatch(Recalculate);
+        });
     }
 
     /// <summary>A current player's bio fetch has started and its result isn't in yet.</summary>

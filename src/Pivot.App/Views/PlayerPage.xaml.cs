@@ -231,6 +231,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private void LogSeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingSeasons || LogSeasonBox.SelectedItem is not string season) return;
+        _scroll.Cancel();
         try { ViewModel.LogSeason = season; }
         catch (Exception ex)
         {

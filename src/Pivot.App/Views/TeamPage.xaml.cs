@@ -138,7 +138,6 @@ public sealed partial class TeamPage : Page, IPageState
     public void RestoreState(object state)
     {
         if (state is not State s) return;
-        _scroll.Request(s.Scroll); // applied once the data has rendered (see Flush); clamped when the content is shorter now
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -147,6 +146,7 @@ public sealed partial class TeamPage : Page, IPageState
             _restoredSeason = season;
             Load(new TeamRef(_team.TeamId, season));
         }
+        _scroll.Request(s.Scroll); // after the tab above (a tab change cancels it); applied once the data has rendered, see Flush
     }
 
     /// <summary>A restored season this team no longer has: go back to the season the page opened on.</summary>
@@ -441,6 +441,7 @@ public sealed partial class TeamPage : Page, IPageState
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (OverviewPanel == null) return; // the initial selection, while the XAML is still loading: defaults match it
+        _scroll.Cancel(); // a different tab is a different content height; RestoreState sets its tab before requesting the offset
         var selected = sender.SelectedItem;
         OverviewPanel.Visibility = Visible(selected == OverviewTab || selected == null);
         SchedulePanel.Visibility = Visible(selected == ScheduleTab);
@@ -452,6 +453,7 @@ public sealed partial class TeamPage : Page, IPageState
     {
         if (_syncingSeasons || SeasonBox.SelectedItem is not string season) return;
         if (season == ViewModel.Season && !ViewModel.Loading) return; // already showing it
+        _scroll.Cancel();
         _requestedSeason = season;
         _restoredSeason = null; // the user's own pick replaces a restored one
         try { ViewModel.SelectSeason(season); }

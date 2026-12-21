@@ -29,32 +29,57 @@ public sealed class LeagueAveragesCacheTests : IDisposable
     }
 
     [Fact]
-    public void League_averages_cache_computes_once_until_invalidated()
+    public async Task League_averages_cache_computes_once_until_invalidated()
     {
         var cache = new LeagueAveragesCache();
+        Assert.False(cache.TryGet(out _));
 
-        var results = new LeagueAverages[16];
-        Parallel.For(0, results.Length, i => results[i] = cache.Get(Open));
+        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() => cache.GetAsync(Open))));
 
         Assert.Equal(1, _opens);
         Assert.All(results, r => Assert.Same(results[0], r));
-        Assert.Same(results[0], cache.Get(Open));
+        Assert.Same(results[0], await cache.GetAsync(Open));
         Assert.Equal(1, _opens);
+        Assert.True(cache.TryGet(out var got));
+        Assert.Same(results[0], got);
 
         cache.Invalidate();
-        var again = cache.Get(Open);
+        var again = await cache.GetAsync(Open);
 
         Assert.Equal(2, _opens);
         Assert.NotSame(results[0], again);
     }
 
     [Fact]
-    public void A_failed_computation_is_not_remembered()
+    public async Task Invalidate_keeps_the_last_good_value_readable()
     {
         var cache = new LeagueAveragesCache();
-        Assert.Throws<InvalidOperationException>(() => cache.Get(() => throw new InvalidOperationException("boom")));
+        var first = await cache.GetAsync(Open);
 
-        Assert.NotNull(cache.Get(Open));
+        cache.Invalidate();
+
+        Assert.True(cache.TryGet(out var stale));
+        Assert.Same(first, stale);
+    }
+
+    [Fact]
+    public async Task Computation_runs_off_the_calling_thread()
+    {
+        var cache = new LeagueAveragesCache();
+        var caller = Environment.CurrentManagedThreadId;
+        var openedOn = -1;
+        await cache.GetAsync(() => { openedOn = Environment.CurrentManagedThreadId; return Open(); });
+        Assert.NotEqual(caller, openedOn);
+    }
+
+    [Fact]
+    public async Task A_failed_computation_is_not_remembered()
+    {
+        var cache = new LeagueAveragesCache();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.GetAsync(() => throw new InvalidOperationException("boom")));
+        Assert.False(cache.TryGet(out _));
+
+        Assert.NotNull(await cache.GetAsync(Open));
         Assert.Equal(1, _opens);
     }
 }

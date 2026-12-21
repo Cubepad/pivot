@@ -14,8 +14,11 @@ internal sealed class ScrollRestore(Func<ScrollViewer?> find)
 {
     private double? _pending;
 
-    /// <summary>The offset to save: a restore still waiting for layout wins over the (still unscrolled) scroller.</summary>
-    public double Offset => _pending ?? find()?.VerticalOffset ?? 0;
+    /// <summary>The scroller's real position (0 before it has one).</summary>
+    public double Offset => find()?.VerticalOffset ?? 0;
+
+    /// <summary>Drops a restore that is still waiting: the user changed the page's choices, so the old offset no longer fits.</summary>
+    public void Cancel() => _pending = null;
 
     /// <summary>Asks for this offset to be applied by the next successful <see cref="TryApply"/>.</summary>
     public void Request(double offset) => _pending = offset > 0 ? offset : null;
