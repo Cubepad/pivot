@@ -15,6 +15,9 @@ namespace Pivot.App.Controls;
 /// </summary>
 internal sealed class ImageLoader(DispatcherQueue ui, Action showPlaceholder, Action<ImageSource, bool> apply)
 {
+    /// <summary>Decoded sources by key. UI thread only: <see cref="ImageSource"/>s must not be created or touched elsewhere.</summary>
+    private static readonly LruCache<ImageKey, ImageSource> Memory = new(400);
+
     private ImageKey? _key;
     private bool _applied;
     private int _version;
@@ -27,6 +30,12 @@ internal sealed class ImageLoader(DispatcherQueue ui, Action showPlaceholder, Ac
         Cancel();
         _key = key;
         _applied = false;
+        if (key is { } hit && Memory.TryGet(hit, out var cached))
+        {
+            _applied = true;
+            apply(cached, false); // already decoded: no placeholder, no fade
+            return;
+        }
         showPlaceholder();
         if (key is not { } k) return;
 
@@ -80,28 +89,43 @@ internal sealed class ImageLoader(DispatcherQueue ui, Action showPlaceholder, Ac
         try
         {
             if (version != _version || key != _key) return;
-            ImageSource? source;
-            using (var ras = new Windows.Storage.Streams.InMemoryRandomAccessStream())
-            {
-                await ras.WriteAsync(bytes.AsBuffer());
-                ras.Seek(0);
-                if (key.Kind == ImageKind.Team)
-                {
-                    var svg = new SvgImageSource();
-                    var status = await svg.SetSourceAsync(ras);
-                    source = status == SvgImageSourceLoadStatus.Success ? svg : null;
-                }
-                else
-                {
-                    var bmp = new BitmapImage();
-                    await bmp.SetSourceAsync(ras);
-                    source = bmp;
-                }
-            }
+            var source = await DecodeAsync(key, bytes);
             if (source is null || version != _version || key != _key) return;
+            Memory.Set(key, source);
             _applied = true;
             apply(source, fade);
         }
         catch (Exception) { /* corrupt or unreadable file: placeholder stays, nothing deleted */ }
+    }
+
+    /// <summary>Decodes image bytes into a source (SVG for teams, bitmap for players); null if the SVG fails to load. UI thread only.</summary>
+    internal static async Task<ImageSource?> DecodeAsync(ImageKey key, byte[] bytes)
+    {
+        using var ras = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        await ras.WriteAsync(bytes.AsBuffer());
+        ras.Seek(0);
+        if (key.Kind == ImageKind.Team)
+        {
+            var svg = new SvgImageSource();
+            var status = await svg.SetSourceAsync(ras);
+            return status == SvgImageSourceLoadStatus.Success ? svg : null;
+        }
+        var bmp = new BitmapImage();
+        await bmp.SetSourceAsync(ras);
+        return bmp;
+    }
+
+    /// <summary>
+    /// Decodes the file already on disk for <paramref name="key"/> into the memory cache; never downloads. The file is read
+    /// off the UI thread, the decode and the cache write happen on it. Call from the UI thread.
+    /// </summary>
+    internal static async Task WarmAsync(ImageKey key, ImageCache cache)
+    {
+        if (Memory.TryGet(key, out _)) return;
+        var path = cache.CachedPath(key);
+        if (path is null) return;
+        var bytes = await Task.Run(() => File.ReadAllBytesAsync(path));
+        if (Memory.TryGet(key, out _)) return; // a control loaded it meanwhile
+        if (await DecodeAsync(key, bytes) is { } source) Memory.Set(key, source);
     }
 }
