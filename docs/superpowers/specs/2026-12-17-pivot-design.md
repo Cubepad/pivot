@@ -147,7 +147,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 7 | UI redesign, app frame: Store-style title bar search with recents, fixed rail, sync status top right, page transitions, instant logos, Headshot control, Card / card grid / acrylic team surface (see `specs/2026-12-21-pivot-ui-redesign-design.md`) | Done (2026-12-21): `plans/2026-12-21-pivot-app-frame.md` |
 | 8 | UI redesign: game cards with hover flow preview, Games and Home grids, favourite teams, Game page header and box score colours | Done |
 | 8b | Game page tabs, large hover preview, wide layouts, game labels ([design](2026-12-21-pivot-game-wide-layout-design.md)) | Done |
-| 9 | UI redesign: Team, Standings (Last 10 chips), Player tabs, Compare | Not planned yet |
+| 9 | UI redesign: Team, Standings (Last 10 chips), Player tabs, Compare | Done |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
 

@@ -253,10 +253,10 @@ public sealed partial class ComparePage : Page
     private void UpdateChartColumn() =>
         ChartColumn.Visibility = Visible(ViewModel.Mode is "Season" or "Career" || ShowGames || LastSectionRepeater.Visibility == Visibility.Visible);
 
-    // A shared-game row: date and type (112 each), the teams (at least 160), one 56-wide points entry per player
-    // with 8 between, and 16 between the four columns.
+    // A shared-game row: date (96), type (104), the teams (at least 96), one 56-wide points entry per player
+    // with 8 between, and 12 between the four columns.
     private static double GamesRowWidth(int players) =>
-        112 + 112 + 160 + (players * 56 + Math.Max(players - 1, 0) * 8) + 3 * 16;
+        96 + 104 + 96 + (players * 56 + Math.Max(players - 1, 0) * 8) + 3 * 12;
 
     private void GamesScroll_SizeChanged(object sender, SizeChangedEventArgs e) => GamesList.Width = e.NewSize.Width;
 

@@ -312,11 +312,11 @@
                                                   ItemContainerStyle="{StaticResource H2HGameRowStyle}" AutomationProperties.Name="Shared games">
                                             <ListView.ItemTemplate>
                                                 <DataTemplate x:DataType="views:H2HGameItem">
-                                                    <Grid MinHeight="44" Padding="0,8" ColumnSpacing="16"
+                                                    <Grid MinHeight="44" Padding="0,8" ColumnSpacing="12"
                                                           BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="112" />
-                                                            <ColumnDefinition Width="112" />
+                                                            <ColumnDefinition Width="96" />
+                                                            <ColumnDefinition Width="104" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>

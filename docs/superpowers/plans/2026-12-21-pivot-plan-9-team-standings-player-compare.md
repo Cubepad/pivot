@@ -26,24 +26,24 @@
 ## Tasks
 
 ### Task 1: Last ten results and the Standings table
-- [ ] Test, then add `PivotDb.GetLastResults(string season, int count) -> IReadOnlyDictionary<int, IReadOnlyList<bool>>` (true = win, oldest first).
-- [ ] `StandingRowVm.Results` (`IReadOnlyList<bool>`), filled by `StandingsViewModel`; announced in the row's name as "last 10 7-3".
-- [ ] `Controls/ResultChips`: chips when they fit, else the record; tooltip = record.
-- [ ] Standings columns become proportional, rows 44 high with 24 px logos.
+- [x] Test, then add `PivotDb.GetLastResults(string season, int count) -> IReadOnlyDictionary<int, IReadOnlyList<bool>>` (true = win, oldest first).
+- [x] `StandingRowVm.Results` (`IReadOnlyList<bool>`), filled by `StandingsViewModel`; announced in the row's name as "last 10 7-3".
+- [x] `Controls/ResultChips`: chips when they fit, else the record; tooltip = record.
+- [x] Standings columns become proportional, rows 44 high with 24 px logos.
 
 ### Task 2: Team page
-- [ ] Test, then add `TeamStatGroups.Group(stats)`: Scoring, Shooting, Rebounds and passing, Ratings; an unknown stat lands in the last group, so none disappears.
-- [ ] Overview: record tiles across the top, then the win % chart beside a two-column grid of stat cards with a team-colour edge.
-- [ ] Shorter header with the team's own surface; the chart loses its overlapping axis title.
+- [x] Test, then add `TeamStatGroups.Group(stats)`: Scoring, Shooting, Rebounds and passing, Ratings; an unknown stat lands in the last group, so none disappears.
+- [x] Overview: record tiles across the top, then the win % chart beside a two-column grid of stat cards with a team-colour edge.
+- [x] Shorter header with the team's own surface; the chart loses its overlapping axis title.
 
 ### Task 3: Player tabs
-- [ ] `SelectorBar` Overview / Career / Game log under the header; state gains the tab.
-- [ ] Overview: season tiles, bio, and the last five games, so a wide window isn't empty.
-- [ ] Career and Game log tables use `StatRowPanel` and fill the width.
+- [x] `SelectorBar` Overview / Career / Game log under the header; state gains the tab.
+- [x] Overview: season tiles, bio, and the last five games, so a wide window isn't empty.
+- [x] Career and Game log tables use `StatRowPanel` and fill the width.
 
 ### Task 4: Compare
-- [ ] Chips and the add box share one row.
-- [ ] Stat rows become a table: one equal column per player, headed by the name over that player's colour.
+- [x] Chips and the add box share one row.
+- [x] Stat rows become a table: one equal column per player, headed by the name over that player's colour.
 
 ### Task 5: Verify
-- [ ] Full test run, Debug and Release builds, each page checked on screen wide and narrow, roadmap row 9 marked done.
+- [x] Full test run, Debug and Release builds, each page checked on screen wide and narrow, roadmap row 9 marked done.
