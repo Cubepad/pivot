@@ -37,7 +37,7 @@ public sealed partial class GamesPage : Page, IPageState
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
-        _scroll = new ScrollRestore(() => ScrollRestore.Inside(GamesList));
+        _scroll = new ScrollRestore(() => GamesScroll);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The shell outlives this page: listen for finished syncs only while loaded.
@@ -97,6 +97,7 @@ public sealed partial class GamesPage : Page, IPageState
         {
             case nameof(GamesViewModel.Date):
                 RenderDate();
+                GamesScroll.ChangeView(null, 0, null, disableAnimation: true); // a new day starts at the top
                 break;
             case nameof(GamesViewModel.Games):
             case nameof(GamesViewModel.Message):
@@ -114,9 +115,9 @@ public sealed partial class GamesPage : Page, IPageState
 
     private void RenderGames()
     {
-        var items = ViewModel.Games.Select(Item).ToList();
+        var items = ViewModel.Games.ToList();
         GamesList.ItemsSource = items;
-        GamesList.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        GamesScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
         _scroll.TryApply();
@@ -160,9 +161,9 @@ public sealed partial class GamesPage : Page, IPageState
         catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
     }
 
-    private void GamesList_ItemClick(object sender, ItemClickEventArgs e)
+    private void GameCard_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is GameRowItem game) _navigator.Go("Game", game.GameId);
+        if (sender is Controls.GameCard { Game: { } game }) _navigator.Go("Game", game.GameId);
     }
 
     private void ShowError(string title, Exception ex)

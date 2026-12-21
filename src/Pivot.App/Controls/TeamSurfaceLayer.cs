@@ -14,20 +14,23 @@ namespace Pivot.App.Controls;
 
 /// <summary>
 /// A page background: a gradient of the team's colour (or, on a game page, the away colour from the left and the home
-/// colour from the right) under an in-app acrylic layer whose blur and grain hide gradient banding. A game gets two
-/// half-width acrylic layers so each half falls back to its own solid colour. With transparency effects off the solid
-/// fallbacks show instead. Place it as the first child of the page's root Grid, spanning every row and column.
+/// colour from the right) under an in-app acrylic layer whose blur and grain hide gradient banding. With transparency
+/// effects off the solid fallbacks show instead: a game gets one rectangle that is the away colour on its left half and
+/// the home colour on its right (hard-edged, so it can't band). <see cref="Radius"/> rounds the rectangles' corners for
+/// use inside a card. Place it as the first child of the page's root Grid, spanning every row and column.
 /// </summary>
 public sealed class TeamSurfaceLayer : Grid
 {
     private readonly Rectangle _gradient = new() { IsHitTestVisible = false };
-    private readonly Rectangle _left = new() { IsHitTestVisible = false };
-    private readonly Rectangle _right = new() { IsHitTestVisible = false };
+    private readonly Rectangle _cover = new() { IsHitTestVisible = false };
 
     // Kept in a field: the event only keeps firing while the instance is alive.
     private UISettings? _settings;
     private DispatcherQueue? _queue;
     private bool _transparency = true;
+
+    public static readonly DependencyProperty RadiusProperty = DependencyProperty.Register(
+        nameof(Radius), typeof(double), typeof(TeamSurfaceLayer), new PropertyMetadata(0d, (d, _) => ((TeamSurfaceLayer)d).ApplyRadius()));
 
     private int _homeId, _awayId, _teamId;
     private string _season = "";
@@ -47,10 +50,17 @@ public sealed class TeamSurfaceLayer : Grid
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition());
         SetColumnSpan(_gradient, 2);
-        SetColumn(_right, 1);
         ActualThemeChanged += (_, _) => Render();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    /// <summary>Corner radius of the surface's rectangles; 0 (square) by default.</summary>
+    public double Radius { get => (double)GetValue(RadiusProperty); set => SetValue(RadiusProperty, value); }
+
+    private void ApplyRadius()
+    {
+        foreach (var r in new[] { _gradient, _cover }) r.RadiusX = r.RadiusY = Radius;
     }
 
     /// <summary>A surface for one team in a season.</summary>
@@ -131,20 +141,27 @@ public sealed class TeamSurfaceLayer : Grid
 
         if (game && !_transparency)
         {
-            // No acrylic to blend: two solid halves, one per team.
-            _left.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[0], 1));
-            _right.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[1], 1));
-            SetColumnSpan(_left, 1);
-            Children.Add(_left);
-            Children.Add(_right);
+            // No acrylic to blend: one rectangle of two solid halves (away left, home right), so nothing to band or seam.
+            _cover.Fill = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(1, 0),
+                GradientStops =
+                {
+                    new GradientStop { Offset = 0, Color = ToColor(spec.Fallbacks[0], 1) },
+                    new GradientStop { Offset = 0.5, Color = ToColor(spec.Fallbacks[0], 1) },
+                    new GradientStop { Offset = 0.5, Color = ToColor(spec.Fallbacks[1], 1) },
+                    new GradientStop { Offset = 1, Color = ToColor(spec.Fallbacks[1], 1) },
+                },
+            };
         }
         else
         {
-            // One acrylic layer across both columns, so blur and noise have no seam at the midline.
-            _left.Fill = Acrylic(spec, spec.Fallbacks[0]);
-            SetColumnSpan(_left, 2);
-            Children.Add(_left);
+            _cover.Fill = Acrylic(spec, spec.Fallbacks[0]);
         }
+        // One rectangle across both columns, so blur and noise have no seam at the midline.
+        SetColumnSpan(_cover, 2);
+        Children.Add(_cover);
         if (newTeams) FadeInNow();
     }
 

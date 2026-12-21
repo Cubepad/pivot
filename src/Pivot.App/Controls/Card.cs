@@ -17,6 +17,9 @@ public sealed partial class Card : ContentControl
     public static readonly DependencyProperty IsClickableProperty = DependencyProperty.Register(
         nameof(IsClickable), typeof(bool), typeof(Card), new PropertyMetadata(false, OnIsClickableChanged));
 
+    public static readonly DependencyProperty SurfaceProperty = DependencyProperty.Register(
+        nameof(Surface), typeof(UIElement), typeof(Card), new PropertyMetadata(null));
+
     private bool _pointerOver, _pointerPressed, _spacePressed;
 
     public Card()
@@ -27,6 +30,9 @@ public sealed partial class Card : ContentControl
 
     /// <summary>Whether the card is a button. Off by default: a plain card is a group, not a tab stop.</summary>
     public bool IsClickable { get => (bool)GetValue(IsClickableProperty); set => SetValue(IsClickableProperty, value); }
+
+    /// <summary>Drawn behind the content, edge to edge inside the border and without the card's padding (e.g. a team surface).</summary>
+    public UIElement? Surface { get => (UIElement?)GetValue(SurfaceProperty); set => SetValue(SurfaceProperty, value); }
 
     /// <summary>A left click, or Enter or Space while focused; raised only when <see cref="IsClickable"/>.</summary>
     public event RoutedEventHandler? Click;
