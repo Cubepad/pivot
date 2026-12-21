@@ -24,6 +24,7 @@ public sealed partial class TeamLogo : UserControl
             new PropertyMetadata(fallback, (d, _) => ((TeamLogo)d).Refresh()));
 
     private readonly ImageLoader _loader;
+    private Storyboard? _fade;
 
     public TeamLogo()
     {
@@ -51,7 +52,8 @@ public sealed partial class TeamLogo : UserControl
         BadgeText.Text = Abbreviation ?? "";
         AutomationProperties.SetName(this, Abbreviation ?? "");
         UpdateBadgeBrush();
-        _loader.Load(TeamId > 0 ? ImageKeys.Logo(TeamId, Season ?? "") : null);
+        // Wait for a usable season (properties arrive one at a time); the badge shows meanwhile.
+        _loader.Load(TeamId > 0 && Season is { Length: >= 4 } ? ImageKeys.Logo(TeamId, Season) : null);
     }
 
     private void UpdateBadgeBrush()
@@ -63,6 +65,8 @@ public sealed partial class TeamLogo : UserControl
 
     private void ShowPlaceholder()
     {
+        _fade?.Stop();
+        _fade = null;
         Logo.Source = null;
         Logo.Opacity = 0;
         Badge.Visibility = Visibility.Visible;
@@ -72,14 +76,17 @@ public sealed partial class TeamLogo : UserControl
     {
         Logo.Source = source;
         Badge.Visibility = Visibility.Collapsed;
-        if (!fade) { Logo.Opacity = 1; return; }
+        _fade?.Stop();
+        _fade = null;
+        Logo.Opacity = 1;
+        if (!fade) return;
 
-        var anim = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(150) };
+        var anim = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(150), FillBehavior = FillBehavior.Stop };
         Storyboard.SetTarget(anim, Logo);
         Storyboard.SetTargetProperty(anim, "Opacity");
         var board = new Storyboard();
         board.Children.Add(anim);
-        board.Completed += (_, _) => Logo.Opacity = 1;
+        _fade = board;
         board.Begin();
     }
 }

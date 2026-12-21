@@ -54,6 +54,16 @@ public sealed class ImageCacheTests : IDisposable
         return await task.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("200")]
+    [InlineData("abcd-ef")]
+    public void Logo_for_seattle_with_unusable_season_is_null_not_a_throw(string season)
+    {
+        Assert.Null(ImageKeys.Logo(1610612760, season));
+        Assert.NotNull(ImageKeys.Logo(1610612738, season));
+    }
+
     [Fact]
     public void Logo_url_and_seattle_exception()
     {

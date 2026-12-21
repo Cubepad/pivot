@@ -15,9 +15,14 @@ public static class ImageKeys
     /// <summary>The team's logo key; null for Seattle seasons (before 2008-09), which show the SEA badge instead.</summary>
     public static ImageKey? Logo(int teamId, string season)
     {
-        if (teamId == SeattleTeamId
-            && int.Parse(season[..4], CultureInfo.InvariantCulture) < FirstOklahomaCityStartYear)
-            return null;
+        if (teamId == SeattleTeamId)
+        {
+            // An unusable season can't be shown as the Thunder, so Seattle's badge stands in.
+            if (season is not { Length: >= 4 }
+                || !int.TryParse(season.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var startYear)
+                || startYear < FirstOklahomaCityStartYear)
+                return null;
+        }
         return new ImageKey(ImageKind.Team, teamId);
     }
 

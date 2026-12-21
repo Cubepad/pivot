@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Pivot.Core.Images;
 
 namespace Pivot.App.Controls;
@@ -67,21 +68,23 @@ internal sealed class ImageLoader(DispatcherQueue ui, Action showPlaceholder, Ac
                 path = await cache.GetAsync(key, ct).ConfigureAwait(false);
             }
             if (path is null || ct.IsCancellationRequested) return;
-            ui.TryEnqueue(() => _ = ApplyAsync(key, version, path, fade));
+            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
+            ui.TryEnqueue(() => _ = ApplyAsync(key, version, bytes, fade));
         }
         catch (OperationCanceledException) { }
         catch (Exception) { /* placeholder stays */ }
     }
 
-    private async Task ApplyAsync(ImageKey key, int version, string path, bool fade)
+    private async Task ApplyAsync(ImageKey key, int version, byte[] bytes, bool fade)
     {
         try
         {
             if (version != _version || key != _key) return;
             ImageSource? source;
-            using (var stream = File.OpenRead(path))
+            using (var ras = new Windows.Storage.Streams.InMemoryRandomAccessStream())
             {
-                var ras = System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(stream);
+                await ras.WriteAsync(bytes.AsBuffer());
+                ras.Seek(0);
                 if (key.Kind == ImageKind.Team)
                 {
                     var svg = new SvgImageSource();
