@@ -13,6 +13,7 @@ public sealed class LeagueAveragesCache
     private readonly object _gate = new();
     private Task<LeagueAverages>? _task; // the computation for the current version, running or done
     private LeagueAverages? _last; // the last good value, possibly out of date
+    private int _lastVersion = -1; // the version the last good value was computed for
     private int _version;
 
     /// <summary>True with the last good value (fresh or out of date); false before anything has been computed.</summary>
@@ -46,7 +47,15 @@ public sealed class LeagueAveragesCache
                 using var db = openDb();
                 return db.GetLeagueAverages();
             }).ConfigureAwait(false);
-            lock (_gate) _last = result;
+            lock (_gate)
+            {
+                // A computation that began before an Invalidate may finish after the newer one: never let it overwrite.
+                if (version >= _lastVersion)
+                {
+                    _last = result;
+                    _lastVersion = version;
+                }
+            }
             return result;
         }
         catch

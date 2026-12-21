@@ -46,7 +46,8 @@ internal static class AppServices
         services.AddSingleton(sp => new SyncService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
-            () => DateOnly.FromDateTime(DateTime.Now)));
+            () => DateOnly.FromDateTime(DateTime.Now),
+            log: message => App.Log(null, message)));
 
         services.AddSingleton(sp =>
         {

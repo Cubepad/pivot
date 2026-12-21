@@ -113,12 +113,18 @@ public partial class PlayerViewModel : ObservableObject
         Age = null;
 
         Player? player;
+        var haveLeague = false; // read once: a warm-up finishing later is picked up by LoadLeagueAsync, never missed
         Dictionary<(int, string), TeamSeason?> teams = new();
         using (var db = _openDb())
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
-            _league = player != null && _leagues.TryGet(out var known) ? known : LeagueAverages.Empty;
+            _league = LeagueAverages.Empty;
+            if (player != null && _leagues.TryGet(out var known))
+            {
+                _league = known;
+                haveLeague = true;
+            }
             foreach (var g in _games)
             {
                 Lookup(db, teams, g.Line.TeamId, g.Season);
@@ -151,7 +157,7 @@ public partial class PlayerViewModel : ObservableObject
         BuildGameLog();
 
         if (player != null) _ = LoadBioQuietlyAsync();
-        if (player != null && !_leagues.TryGet(out _)) _ = LoadLeagueAsync(_loadVersion);
+        if (player != null && !haveLeague) _ = LoadLeagueAsync(_loadVersion);
     }
 
     /// <summary>The rTS% figures, which depend on <see cref="_league"/>: the current season's and the career rows'.</summary>

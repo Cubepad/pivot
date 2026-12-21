@@ -82,4 +82,21 @@ public sealed class LeagueAveragesCacheTests : IDisposable
         Assert.NotNull(await cache.GetAsync(Open));
         Assert.Equal(1, _opens);
     }
+
+    [Fact]
+    public async Task An_older_computation_finishing_late_never_overwrites_the_newer_value()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var cache = new LeagueAveragesCache();
+        var old = cache.GetAsync(() => { gate.Wait(TimeSpan.FromSeconds(20)); return Open(); }); // started before the sync finished
+
+        cache.Invalidate();
+        var fresh = await cache.GetAsync(Open);
+        gate.Set();
+        var late = await old;
+
+        Assert.NotSame(fresh, late);
+        Assert.True(cache.TryGet(out var current));
+        Assert.Same(fresh, current);
+    }
 }

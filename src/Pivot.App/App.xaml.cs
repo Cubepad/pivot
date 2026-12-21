@@ -38,7 +38,7 @@ public partial class App : Application
         catch (Exception) { /* showing the error must not throw again */ }
     }
 
-    private static void Log(Exception? ex, string message)
+    internal static void Log(Exception? ex, string message)
     {
         var entry = $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}";
         Debug.WriteLine(entry);

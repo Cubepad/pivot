@@ -111,6 +111,12 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.GameLog):
                 RenderGameLog();
                 break;
+            case nameof(PlayerViewModel.CurrentRts): // the league averages arrived after the page was shown
+                RenderSeason();
+                break;
+            case nameof(PlayerViewModel.Career):
+                RenderCareer();
+                break;
         }
     }
 
