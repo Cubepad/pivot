@@ -39,8 +39,6 @@ public class TeamSurfaceTests
                     var c = ContrastOf(stop.Color, stop.Alpha, dark);
                     Assert.True(c >= 4.5, $"{stop.Color.ToHex()} alpha {stop.Alpha} dark={dark}: {c:0.00}");
                 }
-                foreach (var fallback in spec.Fallbacks)
-                    Assert.True(TeamColors.Contrast(Text(dark), fallback) >= 4.5, $"{fallback.ToHex()} dark={dark}");
             }
     }
 
@@ -58,19 +56,6 @@ public class TeamSurfaceTests
                 Assert.Equal(0, spec.Stops[1].Alpha);
                 Assert.Equal(Base(dark), spec.Tint);
                 Assert.Equal(0.55, spec.TintOpacity);
-            }
-    }
-
-    [Fact]
-    public void Fallback_is_the_effective_blend()
-    {
-        foreach (var dark in new[] { true, false })
-            foreach (var (id, season) in AllTeams())
-            {
-                var spec = TeamSurface.ForTeam(id, season, dark);
-                var start = spec.Stops[0];
-                var expected = TeamSurface.Blend(start.Color, start.Alpha * (1 - 0.55), Base(dark));
-                Assert.Equal([expected], spec.Fallbacks.ToArray());
             }
     }
 
@@ -108,9 +93,6 @@ public class TeamSurfaceTests
             // Adjacent stops never jump in opacity by more than a small step.
             for (var i = 1; i < stops.Count; i++) Assert.True(Math.Abs(stops[i].Alpha - stops[i - 1].Alpha) <= 0.06);
 
-            Assert.Equal(2, spec.Fallbacks.Count);
-            Assert.Equal(TeamSurface.Blend(away, stops[0].Alpha * 0.45, Base(dark)), spec.Fallbacks[0]);
-            Assert.Equal(TeamSurface.Blend(home, stops[^1].Alpha * 0.45, Base(dark)), spec.Fallbacks[1]);
         }
     }
 

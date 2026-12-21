@@ -30,6 +30,26 @@ public class TeamColorsTests
         Assert.Equal(Rgb.Parse("#007AC1"), TeamColors.For(1610612760, "2008-09").Primary);
     }
 
+    [Theory]
+    [InlineData("1996-97", "#753BBD")]
+    [InlineData("2009-10", "#753BBD")]
+    [InlineData("2010-11", "#002B5C")]
+    [InlineData("2021-22", "#002B5C")]
+    [InlineData("2022-23", "#FFF21F")]
+    [InlineData("2024-25", "#FFF21F")]
+    [InlineData("2025-26", "#5B2B82")]
+    [InlineData("2026-27", "#5B2B82")]
+    [InlineData("", "#5B2B82")]
+    public void Jazz_colours_follow_the_season(string season, string primary) =>
+        Assert.Equal(Rgb.Parse(primary), TeamColors.For(1610612762, season).Primary);
+
+    [Fact]
+    public void Jazz_show_purple_on_both_themes_today()
+    {
+        foreach (var background in new[] { TeamSurface.DarkBase, TeamSurface.LightBase })
+            Assert.Equal(Rgb.Parse("#5B2B82"), TeamColors.Visible(1610612762, "2026-27", background));
+    }
+
     [Fact]
     public void Black_team_switches_to_secondary_on_dark()
     {

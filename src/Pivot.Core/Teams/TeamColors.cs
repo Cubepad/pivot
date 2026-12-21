@@ -21,6 +21,7 @@ public static class TeamColors
     const double MinContrast = 1.5;
     const double MinDistance = 80;
     const int SeattleId = 1610612760;
+    const int JazzId = 1610612762;
 
     static readonly Rgb UnknownPrimary = Rgb.Parse("#808080");
     static readonly Rgb UnknownSecondary = Rgb.Parse("#C0C0C0");
@@ -51,13 +52,21 @@ public static class TeamColors
         (1610612759, "#000000", "#C4CED4"), // SAS
         (1610612760, "#007AC1", "#EF3B24"), // OKC
         (1610612761, "#CE1141", "#000000"), // TOR
-        (1610612762, "#002B5C", "#F9A01B"), // UTA
+        (1610612762, "#5B2B82", "#6CAEDF"), // UTA (2025-26 on; earlier looks in Jazz)
         (1610612763, "#5D76A9", "#12173F"), // MEM
         (1610612764, "#002B5C", "#E31837"), // WAS
         (1610612765, "#C8102E", "#1D42BA"), // DET
         (1610612766, "#1D1160", "#00788C")); // CHA
 
     static readonly (Rgb Primary, Rgb Secondary) Seattle = (Rgb.Parse("#00653A"), Rgb.Parse("#FFC200"));
+
+    /// <summary>The Jazz's earlier looks by the last season's start year: purple and teal, navy and gold, yellow and black.</summary>
+    static readonly (int LastYear, Rgb Primary, Rgb Secondary)[] Jazz =
+    [
+        (2009, Rgb.Parse("#753BBD"), Rgb.Parse("#006272")),
+        (2021, Rgb.Parse("#002B5C"), Rgb.Parse("#F9A01B")),
+        (2024, Rgb.Parse("#FFF21F"), Rgb.Parse("#000000")),
+    ];
 
     static Dictionary<int, (Rgb, Rgb)> Build(params (int Id, string P, string S)[] rows) =>
         rows.ToDictionary(r => r.Id, r => (Rgb.Parse(r.P), Rgb.Parse(r.S)));
@@ -66,6 +75,9 @@ public static class TeamColors
     public static (Rgb Primary, Rgb Secondary) For(int teamId, string season)
     {
         if (teamId == SeattleId && StartYear(season) is { } y && y <= 2007) return Seattle;
+        if (teamId == JazzId && StartYear(season) is { } year)
+            foreach (var era in Jazz)
+                if (year <= era.LastYear) return (era.Primary, era.Secondary);
         return Palette.TryGetValue(teamId, out var c) ? c : (UnknownPrimary, UnknownSecondary);
     }
 

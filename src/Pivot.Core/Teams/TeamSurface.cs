@@ -4,14 +4,14 @@ namespace Pivot.Core.Teams;
 public readonly record struct WashStop(double Offset, Rgb Color, double Alpha);
 
 /// <summary>
-/// A team surface: gradient <paramref name="Stops"/> drawn under an acrylic layer tinted <paramref name="Tint"/> at
-/// <paramref name="TintOpacity"/>, and the solid <paramref name="Fallbacks"/> shown instead when transparency is off
-/// (one for a team; away then home for a game, each filling half the width).
+/// A team surface: gradient <paramref name="Stops"/> under a tint of the theme's base colour <paramref name="Tint"/> at
+/// <paramref name="TintOpacity"/>. A <paramref name="Diagonal"/> gradient runs from the top-left corner to the bottom-right,
+/// otherwise it runs left to right.
 /// </summary>
-public sealed record SurfaceSpec(IReadOnlyList<WashStop> Stops, IReadOnlyList<Rgb> Fallbacks, Rgb Tint, double TintOpacity);
+public sealed record SurfaceSpec(IReadOnlyList<WashStop> Stops, Rgb Tint, double TintOpacity, bool Diagonal);
 
 /// <summary>
-/// The team-colour surface behind Team and Game pages. Colours sit under an acrylic tint of the theme's base colour;
+/// The team-colour surface behind Team and Game pages. Colours sit under a tint of the theme's base colour;
 /// their opacity is lowered where needed so body text keeps at least 4.5:1 contrast against the blended result.
 /// </summary>
 public static class TeamSurface
@@ -31,8 +31,8 @@ public static class TeamSurface
     {
         var colour = TeamColors.Visible(teamId, season, Base(dark));
         var alpha = EffectiveAlpha(colour, dark);
-        return new([new(0, colour, alpha), new(TeamFadeEnd, colour, 0)], [Effective(colour, alpha, dark)],
-            Base(dark), TintOpacity);
+        return new([new(0, colour, alpha), new(TeamFadeEnd, colour, 0)],
+            Base(dark), TintOpacity, Diagonal: true);
     }
 
     /// <summary>Stops in a game surface: enough that the colour mix reads as one smooth sweep.</summary>
@@ -59,7 +59,7 @@ public static class TeamSurface
             var alpha = (awayAlpha + (homeAlpha - awayAlpha) * t) * (1 - GameMiddleDip * Math.Sin(Math.PI * t));
             stops[i] = new(t, colour, Math.Min(alpha, EffectiveAlpha(colour, dark)));
         }
-        return new(stops, [Effective(away, awayAlpha, dark), Effective(home, homeAlpha, dark)], Base(dark), TintOpacity);
+        return new(stops, Base(dark), TintOpacity, Diagonal: false);
     }
 
     static Rgb Lerp(Rgb a, Rgb b, double t) => new(

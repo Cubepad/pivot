@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,25 +14,6 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>The saved-comparisons card on Home: the newest few, or the empty text.</summary>
-public sealed record SavedBoard(IReadOnlyList<SavedItem> Items, string EmptyText, Visibility ListVisibility, Visibility EmptyVisibility)
-{
-    public bool SameAs(SavedBoard other) => Items.SequenceEqual(other.Items) && EmptyText == other.EmptyText
-        && ListVisibility == other.ListVisibility && EmptyVisibility == other.EmptyVisibility;
-}
-
-/// <summary>Picks the card template for an item of Home's standings-and-saved grid.</summary>
-public sealed partial class HomeBoardTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate? StandingsTemplate { get; set; }
-
-    public DataTemplate? SavedTemplate { get; set; }
-
-    protected override DataTemplate? SelectTemplateCore(object item) => item is SavedBoard ? SavedTemplate : StandingsTemplate;
-
-    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
-}
-
 public sealed partial class HomePage : Page
 {
     private const string FavouriteSuffix = ", favourite";
@@ -43,8 +23,6 @@ public sealed partial class HomePage : Page
     private readonly Navigator _navigator;
     private readonly Func<PivotDb> _openDb;
     private readonly CompareViewModel _compare;
-    /// <summary>The standings tables, then the saved card; items are replaced one by one so unchanged cards stay.</summary>
-    private readonly ObservableCollection<object> _boards = new();
     // The lists the card grids show; replaced only when their games change, otherwise updated in place.
     private List<GameListItem> _yourTeams = [];
     private List<GameListItem> _results = [];
@@ -63,7 +41,6 @@ public sealed partial class HomePage : Page
         _openDb = services.GetRequiredService<Func<PivotDb>>();
         _compare = services.GetRequiredService<CompareViewModel>();
         InitializeComponent();
-        BoardsList.ItemsSource = _boards;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The highlight brushes are picked against the theme's background: rebuild them when it changes.
@@ -132,9 +109,10 @@ public sealed partial class HomePage : Page
                 break;
             case nameof(HomeViewModel.Standings):
             case nameof(HomeViewModel.StandingsEmpty):
+                RenderStandings();
+                break;
             case nameof(HomeViewModel.Saved):
-            case nameof(HomeViewModel.SavedEmpty):
-                RenderBoards();
+                RenderSaved();
                 break;
             case nameof(HomeViewModel.Favourites):
                 RefreshStandingHighlights();
@@ -154,7 +132,8 @@ public sealed partial class HomePage : Page
         RenderYourTeams();
         RenderResults();
         RenderToday();
-        RenderBoards();
+        RenderStandings();
+        RenderSaved();
         RenderError();
     }
 
@@ -248,33 +227,28 @@ public sealed partial class HomePage : Page
             if (list.TryGetElement(i) is GameCard card) card.HighlightBrush = Highlight(shown[i]);
     }
 
-    /// <summary>The standings tables, then the saved card; only the cards whose content changed are replaced.</summary>
-    private void RenderBoards()
+    private void RenderStandings()
     {
-        var showSaved = !ViewModel.SavedEmpty;
-        var wanted = new List<object>(ViewModel.Standings)
-        {
-            new SavedBoard(ViewModel.Saved, HomeViewModel.NoSavedText,
-                showSaved ? Visibility.Visible : Visibility.Collapsed,
-                ViewModel.IsLoaded && !showSaved ? Visibility.Visible : Visibility.Collapsed),
-        };
-        for (var i = 0; i < wanted.Count; i++)
-        {
-            if (i >= _boards.Count) _boards.Add(wanted[i]);
-            else if (!SameBoard(_boards[i], wanted[i])) _boards[i] = wanted[i];
-        }
-        while (_boards.Count > wanted.Count) _boards.RemoveAt(_boards.Count - 1);
-
+        ShowTable(FirstTable, 0);
+        ShowTable(SecondTable, 1);
         StandingsEmptyText.Text = HomeViewModel.NoStandingsText;
         StandingsEmptyText.Visibility = ViewModel.IsLoaded && ViewModel.StandingsEmpty ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static bool SameBoard(object a, object b) => (a, b) switch
+    /// <summary>Shows a conference in its own fixed place; an unchanged table is left alone.</summary>
+    private void ShowTable(ContentControl place, int index)
     {
-        (HomeStandings x, HomeStandings y) => x.Conference == y.Conference && x.Rows.SequenceEqual(y.Rows),
-        (SavedBoard x, SavedBoard y) => x.SameAs(y),
-        _ => false,
-    };
+        var table = index < ViewModel.Standings.Count && ViewModel.Standings[index].Rows.Count > 0 ? ViewModel.Standings[index] : null;
+        place.Visibility = table is null ? Visibility.Collapsed : Visibility.Visible;
+        if (table is null || place.Content is HomeStandings shown && shown.Conference == table.Conference && shown.Rows.SequenceEqual(table.Rows)) return;
+        place.Content = table;
+    }
+
+    private void RenderSaved()
+    {
+        if (SavedList.ItemsSource is not IReadOnlyList<SavedItem> shown || !shown.SequenceEqual(ViewModel.Saved)) SavedList.ItemsSource = ViewModel.Saved;
+        SavedSection.Visibility = ViewModel.Saved.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void StandingRows_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
@@ -306,9 +280,9 @@ public sealed partial class HomePage : Page
     /// <summary>Re-applies the favourite rows of every shown table (a theme change, or the favourites changed).</summary>
     private void RefreshStandingHighlights()
     {
-        for (var i = 0; i < _boards.Count; i++)
+        foreach (var place in new[] { FirstTable, SecondTable })
         {
-            if (BoardsList.TryGetElement(i) is not Card { Content: Panel panel }) continue;
+            if (place.ContentTemplateRoot is not Card { Content: Panel panel }) continue;
             foreach (var list in panel.Children.OfType<ListView>())
                 for (var j = 0; j < list.Items.Count; j++)
                     if (list.ContainerFromIndex(j) is SelectorItem container && list.Items[j] is StandingRowVm row)

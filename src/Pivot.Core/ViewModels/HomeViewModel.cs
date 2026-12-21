@@ -21,7 +21,7 @@ public partial class HomeViewModel : ObservableObject
     public const string NoStandingsText = "Standings appear after the first sync";
 
     private const int SavedCount = 5;
-    private const int StandingsCount = 6;
+    private const int StandingsCount = 10;
     private const int MaxFlowFetches = 15;
     private const string DaySeparator = " · ";
     private const string GameWord = "game";
@@ -236,14 +236,12 @@ public partial class HomeViewModel : ObservableObject
     {
         if (db.LatestStandingsSeason() is not { } season) return [];
         var standings = db.GetStandings(season);
-        var conferences = favourites.Count == 0
-            ? new[] { "East", "West" }
-            : new[] { "East", "West" }.Where(c => standings.Any(s => s.Conference == c && favourites.Contains(s.TeamId))).ToArray();
         var tables = new List<HomeStandings>();
-        foreach (var conference in conferences)
+        foreach (var conference in new[] { "East", "West" })
         {
-            var rows = standings.Where(s => s.Conference == conference).OrderBy(s => s.ConfRank);
-            if (favourites.Count == 0) rows = rows.Take(StandingsCount).OrderBy(s => s.ConfRank);
+            // The top of the conference, then any favourite below it.
+            var ranked = standings.Where(s => s.Conference == conference).OrderBy(s => s.ConfRank).ToList();
+            var rows = ranked.Where((s, i) => i < StandingsCount || favourites.Contains(s.TeamId));
             tables.Add(new HomeStandings(conference, rows
                 .Select(s => StandingsFormat.Row(s, db.GetTeamSeason(s.TeamId, season), s.ConfRank, s.GamesBack, conference, season))
                 .ToList()));

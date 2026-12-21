@@ -54,7 +54,7 @@
 
         <!-- One conference's table. Not clickable: its rows are. -->
         <DataTemplate x:Key="StandingsCardTemplate" x:DataType="vm:HomeStandings">
-            <controls:Card Padding="0,12,0,8" AutomationProperties.Name="{x:Bind views:HomePage.StandingsName(Conference)}">
+            <controls:Card Padding="0,12,0,8">
                 <StackPanel Spacing="{StaticResource Space4}">
                     <TextBlock Text="{x:Bind Conference}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="16,0" />
                     <ListView SelectionMode="None" IsItemClickEnabled="True" ItemsSource="{x:Bind Rows}"
@@ -64,42 +64,6 @@
                 </StackPanel>
             </controls:Card>
         </DataTemplate>
-
-        <!-- The newest saved comparisons. -->
-        <DataTemplate x:Key="SavedCardTemplate" x:DataType="views:SavedBoard">
-            <controls:Card Padding="0,12,0,8" AutomationProperties.Name="Saved comparisons">
-                <StackPanel Spacing="{StaticResource Space4}">
-                    <Grid ColumnSpacing="8" Margin="16,0,8,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Saved comparisons" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                        <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeSaved_Click"
-                                         AutomationProperties.Name="See all saved comparisons" />
-                    </Grid>
-                    <TextBlock Text="{x:Bind EmptyText}" Visibility="{x:Bind EmptyVisibility}"
-                               Style="{StaticResource EmptyTextStyle}" Margin="16,4" />
-                    <ListView SelectionMode="None" IsItemClickEnabled="True" ItemsSource="{x:Bind Items}"
-                              Visibility="{x:Bind ListVisibility}" ItemClick="Saved_ItemClick"
-                              ItemContainerStyle="{StaticResource HomeRowStyle}" AutomationProperties.Name="Saved comparisons">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SavedItem">
-                                <StackPanel Padding="16,8" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
-            </controls:Card>
-        </DataTemplate>
-
-        <views:HomeBoardTemplateSelector x:Key="BoardTemplateSelector"
-                                         StandingsTemplate="{StaticResource StandingsCardTemplate}"
-                                         SavedTemplate="{StaticResource SavedCardTemplate}" />
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
@@ -174,7 +138,7 @@
                     </ItemsRepeater>
                 </StackPanel>
 
-                <!-- Standings and saved comparisons: one card per conference table, then the saved card. -->
+                <!-- Standings: East and West side by side across the full width, stacked in a narrow window. -->
                 <StackPanel Spacing="8">
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -186,12 +150,39 @@
                                          AutomationProperties.Name="See all standings" />
                     </Grid>
                     <TextBlock x:Name="StandingsEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
-                    <ItemsRepeater x:Name="BoardsList" ItemTemplate="{StaticResource BoardTemplateSelector}"
-                                   AutomationProperties.Name="Standings and saved comparisons">
-                        <ItemsRepeater.Layout>
-                            <controls:CardGridLayout MinItemWidth="360" MaxItemWidth="560" />
-                        </ItemsRepeater.Layout>
-                    </ItemsRepeater>
+                    <controls:ResponsiveColumns Breakpoint="720" ColumnSpacing="12" RowSpacing="12">
+                        <ContentControl x:Name="FirstTable" ContentTemplate="{StaticResource StandingsCardTemplate}" IsTabStop="False"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />
+                        <ContentControl x:Name="SecondTable" ContentTemplate="{StaticResource StandingsCardTemplate}" IsTabStop="False"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />
+                    </controls:ResponsiveColumns>
+                </StackPanel>
+
+                <!-- Saved comparisons: only when there are some. -->
+                <StackPanel x:Name="SavedSection" Spacing="8" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Saved comparisons" Style="{StaticResource SectionTitleStyle}" />
+                        <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeSaved_Click"
+                                         AutomationProperties.Name="See all saved comparisons" />
+                    </Grid>
+                    <controls:Card Padding="0,8">
+                        <ListView x:Name="SavedList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Saved_ItemClick"
+                                  ItemContainerStyle="{StaticResource HomeRowStyle}" AutomationProperties.Name="Saved comparisons">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SavedItem">
+                                    <StackPanel Padding="16,8" Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </controls:Card>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

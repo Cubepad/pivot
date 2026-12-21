@@ -119,14 +119,14 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Standings_snapshot_is_top_six_per_conference()
+    public async Task Standings_snapshot_is_top_ten_per_conference()
     {
         SeedTeams();
         using (var db = Open())
         {
             db.ReplaceStandings("2023-24", new[] { new StandingRow("2023-24", Lal, "East", 1, 1, 1, .5, 0, "", "", "", "") });
             var rows = new List<StandingRow>();
-            for (var i = 1; i <= 8; i++)
+            for (var i = 1; i <= 12; i++)
             {
                 rows.Add(new StandingRow("2024-25", 100 + i, "East", i, 60 - i, 20 + i, .7, i, "30-10", "20-10", "7-3", "W2"));
                 rows.Add(new StandingRow("2024-25", 200 + i, "West", i, 55 - i, 25 + i, .6, i, "30-10", "20-10", "7-3", "L1"));
@@ -138,8 +138,8 @@ public sealed class HomeViewModelTests : IDisposable
 
         var east = vm.Standings[0].Rows;
         var west = vm.Standings[1].Rows;
-        Assert.Equal([1, 2, 3, 4, 5, 6], east.Select(r => r.Rank).ToArray());
-        Assert.Equal([1, 2, 3, 4, 5, 6], west.Select(r => r.Rank).ToArray());
+        Assert.Equal(Enumerable.Range(1, 10), east.Select(r => r.Rank).ToArray());
+        Assert.Equal(Enumerable.Range(1, 10), west.Select(r => r.Rank).ToArray());
         Assert.All(east, r => Assert.Equal("2024-25", r.Season));
         Assert.Equal(101, east[0].TeamId);
         Assert.Equal(201, west[0].TeamId);
@@ -368,7 +368,7 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task No_favourites_keeps_top_six_east_and_west()
+    public async Task No_favourites_shows_top_ten_east_and_west()
     {
         using (var db = Open()) Seed30Standings(db);
         var vm = Vm();
@@ -377,7 +377,7 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.False(vm.HasFavourites);
         Assert.Empty(vm.YourTeams);
         Assert.Equal(["East", "West"], vm.Standings.Select(t => t.Conference).ToArray());
-        Assert.All(vm.Standings, t => Assert.Equal(6, t.Rows.Count));
+        Assert.All(vm.Standings, t => Assert.Equal(10, t.Rows.Count));
     }
 
     [Fact]
@@ -526,23 +526,19 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Standings_with_favourites_are_full_conference_tables()
+    public async Task Standings_show_both_conferences_and_add_favourites_below_the_top_ten()
     {
         using (var db = Open()) Seed30Standings(db);
-        Favourite(103);
+        Favourite(103); // in the East's top ten: nothing to add
+        Favourite(213);
+        Favourite(215);
         var vm = Vm();
         await vm.Load();
 
-        var east = Assert.Single(vm.Standings);
-        Assert.Equal("East", east.Conference);
-        Assert.Equal(15, east.Rows.Count);
-        Assert.Equal([103], vm.Favourites.ToArray());
-
-        Favourite(207);
-        await vm.Load();
         Assert.Equal(["East", "West"], vm.Standings.Select(t => t.Conference).ToArray());
-        Assert.All(vm.Standings, t => Assert.Equal(15, t.Rows.Count));
-        Assert.Equal([103, 207], vm.Favourites.ToArray());
+        Assert.Equal(Enumerable.Range(1, 10), vm.Standings[0].Rows.Select(r => r.Rank));
+        Assert.Equal([.. Enumerable.Range(1, 10), 13, 15], vm.Standings[1].Rows.Select(r => r.Rank).ToArray());
+        Assert.Equal([103, 213, 215], vm.Favourites.ToArray());
     }
 
     [Fact]
