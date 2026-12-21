@@ -1,4 +1,7 @@
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -27,6 +30,7 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // 48 px, to match the bar
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
 
         // Mouse side buttons: handledEventsToo, so a page control that handles the press doesn't swallow them.
@@ -43,11 +47,19 @@ public sealed partial class MainWindow : Window
         Nav.SelectionChanged += (_, _) => UpdateRail(animate: true);
         UpdateRail(animate: false);
 
-        // Keep the search box centred on the window whenever either header or the window changes width.
-        RootGrid.SizeChanged += (_, _) => UpdateSearchShift();
-        TitleLeft.SizeChanged += (_, _) => UpdateSearchShift();
-        TitleRight.SizeChanged += (_, _) => UpdateSearchShift();
-        SearchPanel.Loaded += (_, _) => UpdateSearchShift();
+        // Title bar: size the search box, keep clear of the caption buttons, and tell Windows which parts are clickable
+        // whenever anything in it moves; caption button colours follow the theme.
+        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBar();
+        TitleLeft.SizeChanged += (_, _) => UpdateTitleBar();
+        TitleRight.SizeChanged += (_, _) => UpdateTitleBar();
+        SearchBox.SizeChanged += (_, _) => UpdateTitleBar();
+        AppTitleBar.Loaded += (_, _) =>
+        {
+            AppTitleBar.XamlRoot.Changed += (_, _) => UpdateTitleBar(); // DPI changes
+            UpdateTitleBar();
+            UpdateCaptionColors();
+        };
+        AppTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
 
         // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
@@ -67,17 +79,81 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Below this the box can no longer stay centred between equal sides, and takes the space between them instead.</summary>
+    private const double MinCentredBoxWidth = 280;
+
     /// <summary>
-    /// The title bar centres its content in the gap between its headers, which is off-centre whenever the headers differ in
-    /// width. The search panel is centred on that gap, so its parent's centre is the gap's centre; the shift is how far the
-    /// window's centre is from it. The panel's own width never moves the gap, so this can't feed back on itself.
+    /// Lays out the title bar and registers its clickable parts. With room, the box sits in an Auto column between two
+    /// equal star columns, so it is centred on the window, as wide as fits beside the wider side (600 px at most). In a
+    /// narrow window the sides go Auto and the box takes what is left. Everything but the buttons, the box and the status
+    /// stays draggable. Safe to call repeatedly: it only sets values that changed.
     /// </summary>
-    private void UpdateSearchShift()
+    private void UpdateTitleBar()
     {
-        if (RootGrid.ActualWidth <= 0 || VisualTreeHelper.GetParent(SearchPanel) is not FrameworkElement gap || gap.ActualWidth <= 0) return;
-        var gapCentre = gap.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(gap.ActualWidth / 2, 0)).X;
-        var shift = RootGrid.ActualWidth / 2 - gapCentre;
-        if (Math.Abs(shift - SearchPanel.Shift) > 0.5) SearchPanel.Shift = shift;
+        var root = AppTitleBar.XamlRoot;
+        var width = AppTitleBar.ActualWidth;
+        if (root is null || width <= 0) return;
+        var scale = root.RasterizationScale;
+
+        // Keep clear of the minimise, maximise and close buttons.
+        var inset = AppWindow.TitleBar.RightInset / scale;
+        var rightMargin = new Thickness(8, 0, inset + 8, 0);
+        if (TitleRight.Margin != rightMargin) TitleRight.Margin = rightMargin;
+
+        const double gap = 16;
+        var left = TitleLeft.ActualWidth + TitleLeft.Margin.Left + TitleLeft.Margin.Right;
+        var right = TitleRight.ActualWidth + rightMargin.Left + rightMargin.Right;
+        var centred = width - 2 * Math.Max(left, right) - 2 * gap;
+        if (centred >= MinCentredBoxWidth)
+        {
+            SetColumns(new GridLength(1, GridUnitType.Star), GridLength.Auto);
+            var box = Math.Min(600, centred);
+            if (Math.Abs(SearchBox.Width - box) > 0.5 || double.IsNaN(SearchBox.Width)) SearchBox.Width = box;
+            SearchBox.Margin = new Thickness(0);
+        }
+        else
+        {
+            SetColumns(GridLength.Auto, new GridLength(1, GridUnitType.Star));
+            if (!double.IsNaN(SearchBox.Width)) SearchBox.Width = double.NaN;
+            SearchBox.Margin = new Thickness(gap, 0, gap, 0);
+        }
+
+        // Clickable parts; the rest of the bar (logo, name, empty space) drags the window and double-click maximises.
+        var parts = new FrameworkElement[] { BackButton, ForwardButton, SearchBox, TitleRight };
+        var rects = parts
+            .Where(e => e.ActualWidth > 0 && e.Visibility == Visibility.Visible)
+            .Select(e =>
+            {
+                var r = e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+                return new Windows.Graphics.RectInt32(
+                    (int)Math.Round(r.X * scale), (int)Math.Round(r.Y * scale),
+                    (int)Math.Round(r.Width * scale), (int)Math.Round(r.Height * scale));
+            })
+            .ToArray();
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, rects);
+    }
+
+    private void SetColumns(GridLength sides, GridLength box)
+    {
+        if (!TitleLeftColumn.Width.Equals(sides)) TitleLeftColumn.Width = sides;
+        if (!TitleRightColumn.Width.Equals(sides)) TitleRightColumn.Width = sides;
+        if (!TitleBoxColumn.Width.Equals(box)) TitleBoxColumn.Width = box;
+    }
+
+    /// <summary>The caption buttons sit on our own bar, so their colours follow the app's theme by hand.</summary>
+    private void UpdateCaptionColors()
+    {
+        var bar = AppWindow.TitleBar;
+        var dark = AppTitleBar.ActualTheme == ElementTheme.Dark;
+        var fore = dark ? Colors.White : Colors.Black;
+        bar.ButtonBackgroundColor = Colors.Transparent;
+        bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        bar.ButtonForegroundColor = fore;
+        bar.ButtonHoverForegroundColor = fore;
+        bar.ButtonPressedForegroundColor = fore;
+        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x15, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x0F, 0, 0, 0);
+        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x0B, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x0A, 0, 0, 0);
+        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(0x5D, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x5C, 0, 0, 0);
     }
 
     /// <summary>The one status line in the title bar: "Syncing…" during a run, otherwise when data was last updated.</summary>

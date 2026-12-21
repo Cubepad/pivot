@@ -77,7 +77,7 @@ public sealed partial class RailIcon : UserControl
         _selected = selected;
         if (Glyphs.TryGetValue(Kind, out var pair)) Glyph.Glyph = selected ? pair.Filled : pair.Outline;
         VisualStateManager.GoToState(this, selected ? "Selected" : "Unselected", animate);
-        if (selected && changed && animate) PlayPop();
+        if (selected && changed && animate && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) PlayPop();
     }
 
     private void ApplyKind()
@@ -102,7 +102,7 @@ public sealed partial class RailIcon : UserControl
     {
         _pop?.Stop();
         Pop.CenterX = 10;
-        Pop.CenterY = Kind == RailIconKind.Standings ? 20 : 10; // the podium grows up from its base
+        Pop.CenterY = Kind == RailIconKind.Standings ? 17.5 : 10; // the podium grows up from its base (y 17.5)
         var sb = new Storyboard();
         switch (Kind)
         {
@@ -122,8 +122,8 @@ public sealed partial class RailIcon : UserControl
             case RailIconKind.Compare: // the circles squeeze together and spring apart
                 Add(sb, "ScaleX", (0, 1), (0.14, 0.7), (0.28, 1.1), (0.36, 1));
                 break;
-            case RailIconKind.Saved: // the star turns one point
-                Add(sb, "Rotation", (0, 0), (0.36, 72));
+            case RailIconKind.Saved: // the star wobbles and pops
+                Add(sb, "Rotation", (0, 0), (0.14, 18), (0.28, -6), (0.36, 0));
                 Add(sb, "ScaleX", (0, 1), (0.16, 1.2), (0.36, 1));
                 Add(sb, "ScaleY", (0, 1), (0.16, 1.2), (0.36, 1));
                 break;
@@ -131,8 +131,7 @@ public sealed partial class RailIcon : UserControl
                 Add(sb, "Rotation", (0, 0), (0.4, 90));
                 break;
         }
-        // Rotations end on a symmetric pose (72° for a five-point star, 90° for the gear), so dropping back to 0 is invisible.
-        sb.Completed += (_, _) => { Pop.Rotation = 0; };
+        // The gear's last pose (90°, a multiple of its tooth spacing) looks the same as its rest, so the drop back is invisible.
         _pop = sb;
         sb.Begin();
     }

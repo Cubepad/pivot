@@ -48,13 +48,13 @@
                 <TranslateTransform x:Name="Slide" />
             </StackPanel.RenderTransform>
 
-            <Grid x:Name="Art" Width="20" Height="20" HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+            <Grid x:Name="Art" Width="20" Height="20" HorizontalAlignment="Center">
                 <Grid.RenderTransform>
                     <CompositeTransform x:Name="Pop" />
                 </Grid.RenderTransform>
                 <FontIcon x:Name="Glyph" FontSize="20" Visibility="Collapsed" />
                 <Path x:Name="Shape" Stretch="None" StrokeThickness="1.5" StrokeLineJoin="Round"
-                      Fill="Transparent" Stroke="{ThemeResource TextFillColorPrimaryBrush}" Visibility="Collapsed" />
+                      Fill="Transparent" Stroke="{Binding Foreground, ElementName=Glyph}" Visibility="Collapsed" />
             </Grid>
 
             <TextBlock x:Name="LabelBlock" FontSize="12" HorizontalAlignment="Center"
