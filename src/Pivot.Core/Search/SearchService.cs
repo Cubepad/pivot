@@ -127,6 +127,8 @@ public static class SearchService
 
     private static IEnumerable<GameResult> Meetings(PivotDb db, List<Franchise> franchises, string folded, DateOnly today)
     {
+        // A whole phrase that names one team ("los angeles lakers") is not two teams.
+        if (MatchTeams(franchises, folded).Count == 1) return Array.Empty<GameResult>();
         foreach (var (left, right) in Splits(folded))
         {
             var a = Resolve(franchises, left);
@@ -143,7 +145,7 @@ public static class SearchService
                     GameStatusText.Played(g) ? "Final" : GameStatusText.Unplayed(g, TimeZoneInfo.Local, CultureInfo.CurrentCulture),
                     g.AwayTeamId, g.HomeTeamId, g.Season))
                 .ToList();
-            return games;
+            if (games.Count > 0) return games;
         }
         return Array.Empty<GameResult>();
     }
@@ -166,8 +168,14 @@ public static class SearchService
         if (matches.Count == 0) return [];
         var tier = matches[0].Rank / 10;
         var top = matches.TakeWhile(m => m.Rank / 10 == tier).ToList();
-        return top.Count <= 2 ? top.Select(m => m.Result.TeamId).ToList() : [];
+        if (top.Count > 2) return [];
+        // Two franchises only for an alias or abbreviation ("LA", "NY"); a prefix of a longer name ("los") is too vague.
+        if (top.Count == 2 && tier != 0 && !IsAlias(phrase)) return [];
+        return top.Select(m => m.Result.TeamId).ToList();
     }
+
+    private static bool IsAlias(string q) =>
+        Aliases.Keys.Any(key => q == key || q.StartsWith(key + " ", StringComparison.Ordinal));
 
     // ---- Dates ----
 

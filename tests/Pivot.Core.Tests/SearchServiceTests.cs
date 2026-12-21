@@ -138,6 +138,24 @@ public class SearchServiceTests
         Assert.Equal(("BOS", 90, "LAL", 107), (games[0].AwayAbbr, games[0].AwayPts, games[0].HomeAbbr, games[0].HomePts));
     }
 
+    [Theory]
+    [InlineData("los angeles lakers")]
+    [InlineData("new york knicks")]
+    [InlineData("new orleans pelicans")]
+    public void A_full_team_name_is_not_two_teams(string text)
+    {
+        using var db = Seed();
+        Assert.Empty(In(SearchService.Search(db, text, Today), "Games"));
+    }
+
+    [Fact]
+    public void A_full_name_then_a_team_is_still_two_teams()
+    {
+        using var db = Seed();
+        var games = In(SearchService.Search(db, "new york knicks boston", Today), "Games").Cast<GameResult>().ToList();
+        Assert.Equal(new[] { "D19a", "LEAP" }, games.Select(g => g.GameId));
+    }
+
     [Fact]
     public void An_ambiguous_side_lists_the_meetings_of_each_pairing()
     {
