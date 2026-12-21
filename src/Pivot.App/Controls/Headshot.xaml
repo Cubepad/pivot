@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.Headshot"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False"
+    AutomationProperties.AccessibilityView="Raw">
+
+    <Grid x:Name="Root" Width="32" Height="32">
+        <!-- Placeholder: a circle with the player's initials. Collapsed once the photo applies, so it can't show through. -->
+        <Ellipse Fill="{ThemeResource ControlFillColorSecondaryBrush}" />
+        <TextBlock x:Name="InitialsText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                   AutomationProperties.AccessibilityView="Raw" />
+        <Ellipse x:Name="Photo" Opacity="0" AutomationProperties.AccessibilityView="Raw">
+            <Ellipse.Fill>
+                <ImageBrush x:Name="PhotoBrush" Stretch="UniformToFill" />
+            </Ellipse.Fill>
+        </Ellipse>
+    </Grid>
+</UserControl>

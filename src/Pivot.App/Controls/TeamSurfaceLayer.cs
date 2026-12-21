@@ -1,4 +1,3 @@
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,11 +13,13 @@ namespace Pivot.App.Controls;
 
 /// <summary>
 /// A page background: a gradient of the team's colour (or, on a game page, the away colour from the left and the home
-/// colour from the right). Place it as the first child of the page's root Grid, spanning every row and column.
-/// With transparency effects off, or without Mica, a flat tint at half the strength replaces the gradient.
+/// colour from the right) under an in-app acrylic layer whose blur and grain hide gradient banding. A game gets two
+/// half-width acrylic layers so each half falls back to its own solid colour. With transparency effects off the solid
+/// fallbacks show instead. Place it as the first child of the page's root Grid, spanning every row and column.
 /// </summary>
-public sealed class TeamWashLayer : Grid
+public sealed class TeamSurfaceLayer : Grid
 {
+    private readonly Rectangle _gradient = new() { IsHitTestVisible = false };
     private readonly Rectangle _left = new() { IsHitTestVisible = false };
     private readonly Rectangle _right = new() { IsHitTestVisible = false };
 
@@ -31,34 +32,36 @@ public sealed class TeamWashLayer : Grid
     private string _season = "";
     private enum Kind { None, Team, Game }
     private Kind _kind;
+    private object? _drawn; // what is on screen now, so repeat calls with the same inputs don't rebuild the brushes
 
-    public TeamWashLayer()
+    public TeamSurfaceLayer()
     {
         IsHitTestVisible = false;
         AutomationProperties.SetAccessibilityView(this, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition());
+        SetColumnSpan(_gradient, 2);
         SetColumn(_right, 1);
         ActualThemeChanged += (_, _) => Render();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
 
-    /// <summary>A wash for one team in a season.</summary>
+    /// <summary>A surface for one team in a season.</summary>
     public void SetTeam(int teamId, string season)
     {
         (_kind, _teamId, _season) = (Kind.Team, teamId, season ?? "");
         Render();
     }
 
-    /// <summary>A wash for a game: away on the left, home on the right.</summary>
+    /// <summary>A surface for a game: away on the left, home on the right.</summary>
     public void SetGame(int homeId, int awayId, string season)
     {
         (_kind, _homeId, _awayId, _season) = (Kind.Game, homeId, awayId, season ?? "");
         Render();
     }
 
-    /// <summary>No wash.</summary>
+    /// <summary>No surface.</summary>
     public void Clear()
     {
         _kind = Kind.None;
@@ -88,39 +91,55 @@ public sealed class TeamWashLayer : Grid
             Render();
         });
 
-    private void UpdateTransparency()
-    {
-        var settings = _settings ?? new UISettings();
-        _transparency = settings.AdvancedEffectsEnabled && MicaController.IsSupported();
-    }
+    private void UpdateTransparency() => _transparency = (_settings ?? new UISettings()).AdvancedEffectsEnabled;
 
     private void Render()
     {
-        Background = null;
+        var dark = ActualTheme == ElementTheme.Dark;
+        object key = (_kind, _teamId, _homeId, _awayId, _season, dark, _transparency);
+        if (key.Equals(_drawn)) return;
+        _drawn = key;
+
         Children.Clear();
         if (_kind == Kind.None) return;
 
-        var dark = ActualTheme == ElementTheme.Dark;
-        if (_kind == Kind.Team)
-        {
-            var stops = TeamWash.ForTeam(_teamId, _season, dark);
-            Background = _transparency ? Gradient(stops, new Point(0, 0), new Point(1, 1)) : Flat(stops[0]);
-            return;
-        }
+        var game = _kind == Kind.Game;
+        var spec = game
+            ? TeamSurface.ForGame(_homeId, _awayId, _season, dark)
+            : TeamSurface.ForTeam(_teamId, _season, dark);
 
-        var game = TeamWash.ForGame(_homeId, _awayId, _season, dark);
+        // The fallback is opaque, so the gradient under it is only drawn while acrylic can show it.
         if (_transparency)
         {
-            Background = Gradient(game, new Point(0, 0), new Point(1, 0));
+            _gradient.Fill = Gradient(spec.Stops, new Point(0, 0), game ? new Point(1, 0) : new Point(1, 1));
+            Children.Add(_gradient);
         }
-        else
+
+        if (game && !_transparency)
         {
-            _left.Fill = Flat(game[0]);
-            _right.Fill = Flat(game[3]);
+            // No acrylic to blend: two solid halves, one per team.
+            _left.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[0], 1));
+            _right.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[1], 1));
+            SetColumnSpan(_left, 1);
             Children.Add(_left);
             Children.Add(_right);
         }
+        else
+        {
+            // One acrylic layer across both columns, so blur and noise have no seam at the midline.
+            _left.Fill = Acrylic(spec, spec.Fallbacks[0]);
+            SetColumnSpan(_left, 2);
+            Children.Add(_left);
+        }
     }
+
+    private AcrylicBrush Acrylic(SurfaceSpec spec, Rgb fallback) => new()
+    {
+        TintColor = ToColor(spec.Tint, 1),
+        TintOpacity = spec.TintOpacity,
+        FallbackColor = ToColor(fallback, 1),
+        AlwaysUseFallback = !_transparency,
+    };
 
     private static LinearGradientBrush Gradient(IReadOnlyList<WashStop> stops, Point start, Point end)
     {
@@ -129,9 +148,6 @@ public sealed class TeamWashLayer : Grid
             brush.GradientStops.Add(new GradientStop { Offset = s.Offset, Color = ToColor(s.Color, s.Alpha) });
         return brush;
     }
-
-    /// <summary>The stop's colour at half its opacity.</summary>
-    private static SolidColorBrush Flat(WashStop stop) => new(ToColor(stop.Color, stop.Alpha / 2));
 
     private static Color ToColor(Rgb c, double alpha) =>
         Color.FromArgb((byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255), c.R, c.G, c.B);

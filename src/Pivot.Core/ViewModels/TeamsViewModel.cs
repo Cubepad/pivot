@@ -34,6 +34,7 @@ public partial class TeamsViewModel : ObservableObject
         _dispatch = dispatch ?? (a => a());
     }
 
+    /// <summary>Loads on a background thread; the result lands through the dispatcher. For refreshes while the page is showing.</summary>
     public void Load()
     {
         var version = ++_loadVersion;
@@ -41,27 +42,43 @@ public partial class TeamsViewModel : ObservableObject
         Loading = true;
         LastLoad = Task.Run(() =>
         {
-            (string Season, IReadOnlyList<TeamGroup> Groups)? data = null;
-            try
-            {
-                using var db = _openDb();
-                data = Build(db, today);
-            }
-            catch (Exception) { /* shown as a message below */ }
-            try
-            {
-                _dispatch(() =>
-                {
-                    if (version != _loadVersion) return;
-                    Loading = false;
-                    if (data is not { } d) { Message = FailedMessage; return; }
-                    Season = d.Season;
-                    Groups = d.Groups;
-                    Message = d.Groups.Count == 0 ? EmptyMessage : null;
-                });
-            }
+            var data = Read(today);
+            try { _dispatch(() => Apply(version, data)); }
             catch (Exception) { /* a dispatcher that is shutting down must not leave an unobserved exception */ }
         });
+    }
+
+    /// <summary>
+    /// Loads on the calling thread, so the groups exist when it returns. For navigating to the page: the frame's entrance
+    /// transition then animates the finished content instead of a spinner. The read is one season of teams and standings.
+    /// </summary>
+    public void LoadNow()
+    {
+        var version = ++_loadVersion;
+        Loading = true;
+        var data = Read(_today());
+        LastLoad = Task.CompletedTask;
+        Apply(version, data);
+    }
+
+    private (string Season, IReadOnlyList<TeamGroup> Groups)? Read(DateOnly today)
+    {
+        try
+        {
+            using var db = _openDb();
+            return Build(db, today);
+        }
+        catch (Exception) { return null; /* shown as a message by Apply */ }
+    }
+
+    private void Apply(int version, (string Season, IReadOnlyList<TeamGroup> Groups)? data)
+    {
+        if (version != _loadVersion) return;
+        Loading = false;
+        if (data is not { } d) { Message = FailedMessage; return; }
+        Season = d.Season;
+        Groups = d.Groups;
+        Message = d.Groups.Count == 0 ? EmptyMessage : null;
     }
 
     private static (string, IReadOnlyList<TeamGroup>) Build(PivotDb db, DateOnly today)

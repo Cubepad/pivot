@@ -10,7 +10,7 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A team button on the Teams screen; <see cref="Accent"/> is the team's colour for the current theme.</summary>
+/// <summary>A team card on the Teams screen; <see cref="Accent"/> is the team's colour for the current theme.</summary>
 public sealed record TeamTileItem(int TeamId, string Name, string Abbr, string Record, Brush Accent, string AutomationName, string Season = "")
 {
     public override string ToString() => AutomationName;
@@ -22,7 +22,7 @@ public sealed partial class TeamsPage : Page
     private readonly Navigator _navigator;
     private bool _renderQueued;
 
-    // What the groups grid was last built from; Loading/Message changes alone don't rebuild it (keeps focus and scroll).
+    // What the groups panel was last built from; Loading/Message changes alone don't rebuild it (keeps focus and scroll).
     private IReadOnlyList<TeamGroup>? _renderedGroups;
     private string? _renderedSeason;
 
@@ -53,13 +53,14 @@ public sealed partial class TeamsPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        Load();
+        // Read on this thread so the groups are built before Frame.Navigate returns and the entrance transition animates them.
+        Load(now: true);
         Render();
     }
 
-    private void Load()
+    private void Load(bool now = false)
     {
-        try { ViewModel.Load(); }
+        try { if (now) ViewModel.LoadNow(); else ViewModel.Load(); }
         catch (Exception ex) { ShowError("Couldn't load teams", ex); }
     }
 
@@ -101,17 +102,12 @@ public sealed partial class TeamsPage : Page
     {
         _renderedGroups = ViewModel.Groups;
         _renderedSeason = ViewModel.Season;
-        GroupsGrid.Children.Clear();
-        GroupsGrid.ColumnDefinitions.Clear();
-        var groups = ViewModel.Groups;
-        var template = (DataTemplate)Resources["TeamButtonTemplate"];
-        for (var i = 0; i < groups.Count; i++)
+        GroupsPanel.Children.Clear();
+        var template = (DataTemplate)Resources["TeamCardTemplate"];
+        foreach (var group in ViewModel.Groups)
         {
-            var group = groups[i];
-            GroupsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            var column = new StackPanel { Spacing = 8 };
-            column.Children.Add(new TextBlock
+            var section = new StackPanel { Spacing = (double)Application.Current.Resources["Space12"] };
+            section.Children.Add(new TextBlock
             {
                 Text = group.Conference,
                 Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"],
@@ -119,14 +115,12 @@ public sealed partial class TeamsPage : Page
             var repeater = new ItemsRepeater
             {
                 ItemTemplate = template,
-                Layout = new StackLayout { Orientation = Orientation.Vertical, Spacing = 4 },
+                Layout = new CardGridLayout(),
                 ItemsSource = group.Teams.Select(TileOf).ToList(),
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(repeater, $"{group.Conference} teams");
-            column.Children.Add(repeater);
-
-            Grid.SetColumn(column, i);
-            GroupsGrid.Children.Add(column);
+            section.Children.Add(repeater);
+            GroupsPanel.Children.Add(section);
         }
     }
 
@@ -136,7 +130,7 @@ public sealed partial class TeamsPage : Page
 
     // ---- UI → navigation ----
 
-    private void TeamButton_Click(object sender, RoutedEventArgs e)
+    private void TeamCard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: int id } || id == 0) return;
         var season = ViewModel.Season.Length > 0 ? ViewModel.Season : null;

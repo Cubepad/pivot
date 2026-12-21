@@ -213,7 +213,7 @@ public static class GameFlowJson
             sb.Append('[')
               .Append(p.Period.ToString(CultureInfo.InvariantCulture)).Append(',')
               .Append(p.Elapsed.ToString(CultureInfo.InvariantCulture)).Append(',')
-              .Append(JsonSerializer.Serialize(p.Clock)).Append(',')
+              .Append('"' + JsonEncodedText.Encode(p.Clock).ToString() + '"').Append(',')
               .Append(p.Home.ToString(CultureInfo.InvariantCulture)).Append(',')
               .Append(p.Away.ToString(CultureInfo.InvariantCulture)).Append(']');
         }

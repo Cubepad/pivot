@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Pivot.App.Controls;
 using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Images;
@@ -88,13 +89,18 @@ public partial class App : Application
             // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
             // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
             _prefetchCts?.Cancel(); // a pass from the previous sync is out of date
-            if (shell.LastSyncError is null) PrefetchLogos(); // an offline or failed sync would only queue doomed downloads
+            if (shell.LastSyncError is null) // an offline or failed sync would only queue doomed downloads
+            {
+                PrefetchLogos();
+                _ = WarmLatestLogosAsync();
+            }
             try { await WarmLeagueAverages(invalidate: true); }
             catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
         };
 
+        if (migrateError == null) _ = WarmLatestLogosAsync();
         if (migrateError == null) _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
@@ -109,6 +115,47 @@ public partial class App : Application
         var cache = Services.GetRequiredService<LeagueAveragesCache>();
         if (invalidate) cache.Invalidate();
         return cache.GetAsync(Services.GetRequiredService<Func<PivotDb>>());
+    }
+
+    /// <summary>Finds the latest synced season off the UI thread, then warms its logos. Does nothing before the first sync.</summary>
+    private async Task WarmLatestLogosAsync()
+    {
+        try
+        {
+            var openDb = Services.GetRequiredService<Func<PivotDb>>();
+            var season = await Task.Run(() =>
+            {
+                using var db = openDb();
+                return db.LatestStandingsSeason();
+            });
+            if (season is not null) await WarmLogos(season);
+        }
+        catch (Exception ex) { Log(ex, "Warming the logos failed"); }
+    }
+
+    /// <summary>
+    /// Decodes the logos already on disk for every team in <paramref name="season"/> into the image memory cache so pages
+    /// show them at once. Runs on the UI thread, yielding to the dispatcher at low priority between teams; never downloads.
+    /// </summary>
+    internal async Task WarmLogos(string season)
+    {
+        var openDb = Services.GetRequiredService<Func<PivotDb>>();
+        var cache = Services.GetRequiredService<ImageCache>();
+        var queue = DispatcherQueue.GetForCurrentThread();
+        var teams = await Task.Run(() =>
+        {
+            using var db = openDb();
+            return db.GetTeamsInSeason(season);
+        });
+        foreach (var t in teams)
+        {
+            if (ImageKeys.Logo(t.TeamId, season) is not { } key) continue;
+            try { await ImageLoader.WarmAsync(key, cache); }
+            catch (Exception) { /* one bad file must not stop the rest */ }
+            var yielded = new TaskCompletionSource();
+            if (!queue.TryEnqueue(DispatcherQueuePriority.Low, () => yielded.SetResult())) return;
+            await yielded.Task;
+        }
     }
 
     private int _prefetching; // 1 while a logo prefetch pass runs
