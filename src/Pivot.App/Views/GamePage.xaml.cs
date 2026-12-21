@@ -106,12 +106,12 @@ public sealed partial class GamePage : Page
         ContentPanel.Visibility = Visible(game != null);
         if (game == null || ViewModel.NotFound)
         {
-            Wash.Clear();
+            Surface.Clear();
             if (game == null) return;
         }
         else
         {
-            Wash.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
+            Surface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
         }
 
         var final = game.HomePts != null && game.AwayPts != null;

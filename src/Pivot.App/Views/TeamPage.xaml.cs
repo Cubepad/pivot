@@ -81,7 +81,7 @@ public sealed partial class TeamPage : Page, IPageState
     private bool _resettingCompare;
     private Parts _dirty;
     private bool _renderQueued;
-    private int _washTeamId; // the team the wash is painted for; 0 when none
+    private int _surfaceTeamId; // the team the surface is painted for; 0 when none
     private readonly ScrollRestore _scroll;
 
     public TeamViewModel ViewModel { get; }
@@ -250,33 +250,33 @@ public sealed partial class TeamPage : Page, IPageState
         LoadingPanel.Visibility = Visible(ViewModel.Loading);
         ContentScroll.Opacity = ViewModel.Loading ? 0.35 : 1;
         ContentScroll.IsHitTestVisible = !ViewModel.Loading;
-        RenderWash();
+        RenderSurface();
     }
 
     /// <summary>
-    /// A reload of the team already washed (a season switch) keeps its wash until the load finishes and repaints it.
-    /// The wash clears when a different team is loading, when the team is not found, or when no team header is known.
+    /// A reload of the team already shown (a season switch) keeps its surface until the load finishes and repaints it.
+    /// The surface clears when a different team is loading, when the team is not found, or when no team header is known.
     /// A message for a known team keeps it, like the accent and logo.
     /// </summary>
-    private void RenderWash()
+    private void RenderSurface()
     {
         if (ViewModel.Loading)
         {
-            if (_washTeamId != _team.TeamId) ClearWash();
+            if (_surfaceTeamId != _team.TeamId) ClearSurface();
             return;
         }
         if (!ViewModel.NotFound && ViewModel.TeamId != 0 && ViewModel.Title.Length > 0)
         {
-            Wash.SetTeam(ViewModel.TeamId, ViewModel.Season);
-            _washTeamId = ViewModel.TeamId;
+            Surface.SetTeam(ViewModel.TeamId, ViewModel.Season);
+            _surfaceTeamId = ViewModel.TeamId;
         }
-        else ClearWash();
+        else ClearSurface();
     }
 
-    private void ClearWash()
+    private void ClearSurface()
     {
-        Wash.Clear();
-        _washTeamId = 0;
+        Surface.Clear();
+        _surfaceTeamId = 0;
     }
 
     private void RenderHeader()
@@ -285,7 +285,7 @@ public sealed partial class TeamPage : Page, IPageState
         RecordLineText.Text = ViewModel.RecordText;
         RecordLineText.Visibility = Visible(ViewModel.RecordText.Length > 0);
         RenderAccent();
-        RenderWash();
+        RenderSurface();
     }
 
     private void RenderAccent()
