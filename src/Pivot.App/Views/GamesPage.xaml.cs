@@ -113,10 +113,28 @@ public sealed partial class GamesPage : Page, IPageState
         finally { _syncingDate = false; }
     }
 
+    /// <summary>The list the grid shows; replaced only when the day's games change, otherwise updated in place.</summary>
+    private List<GameListItem> _shown = [];
+
     private void RenderGames()
     {
         var items = ViewModel.Games.ToList();
-        GamesList.ItemsSource = items;
+        if (SameGames(_shown, items) && GamesList.ItemsSource == _shown)
+        {
+            // The same games in the same order (a fetched flow, a refreshed score): update each changed card in place,
+            // so cards keep their hover, pending preview and surface instead of being recreated (and fading in again).
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (Equals(_shown[i], items[i])) continue;
+                _shown[i] = items[i];
+                if (GamesList.TryGetElement(i) is Controls.GameCard card) card.Game = items[i];
+            }
+        }
+        else
+        {
+            _shown = items;
+            GamesList.ItemsSource = items;
+        }
         GamesScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
@@ -165,6 +183,17 @@ public sealed partial class GamesPage : Page, IPageState
     {
         if (sender is Controls.GameCard { Game: { } game }) _navigator.Go("Game", game.GameId);
     }
+
+    private static bool SameGames(List<GameListItem> a, List<GameListItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (a[i].GameId != b[i].GameId) return false;
+        return true;
+    }
+
+    /// <summary>The preview wants a flow: fetch it. The updated item reaches the card through RenderGames.</summary>
+    private void GameCard_FlowWanted(object? sender, string gameId) => _ = ViewModel.RequestFlow(gameId);
 
     private void ShowError(string title, Exception ex)
     {

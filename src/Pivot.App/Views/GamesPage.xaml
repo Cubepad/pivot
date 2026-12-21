@@ -8,7 +8,7 @@
 
     <Page.Resources>
         <DataTemplate x:Key="GameCardTemplate" x:DataType="vm:GameListItem">
-            <controls:GameCard Game="{x:Bind}" Click="GameCard_Click" />
+            <controls:GameCard Game="{x:Bind}" Click="GameCard_Click" FlowWanted="GameCard_FlowWanted" />
         </DataTemplate>
     </Page.Resources>
 
