@@ -103,9 +103,6 @@
                                                        FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             <TextBlock x:Name="HomeScoreText" Style="{StaticResource HeaderScoreStyle}" />
                                         </StackPanel>
-                                        <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
-                                                   HorizontalAlignment="Center" TextAlignment="Center" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
                                         <controls:TeamLogo x:Name="HomeLogo" Size="64" HorizontalAlignment="Center" />
@@ -115,6 +112,10 @@
                                         </HyperlinkButton>
                                     </StackPanel>
                                 </Grid>
+                                <!-- Full width under the logos and score, so a long date or arena line wraps instead of widening the centre. -->
+                                <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
                             </StackPanel>
                         </controls:Card>
 
@@ -162,14 +163,21 @@
                                         <Border Style="{StaticResource CardStyle}" Padding="0,0,20,16">
                                             <StackPanel Spacing="8">
                                                 <!-- The team's colour band across the top of the card. -->
-                                                <Border Background="{x:Bind Band}" CornerRadius="8,8,0,0" Padding="16,10">
+                                                <Border Background="{x:Bind Band}" CornerRadius="7,7,0,0" Padding="16,10">
                                                     <StackPanel Orientation="Horizontal" Spacing="10">
                                                         <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbr}"
                                                                            Size="24" VerticalAlignment="Center" />
                                                         <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
                                                                          ToolTipService.ToolTip="Open team page"
                                                                          AutomationProperties.Name="{x:Bind OpenLabel}">
-                                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                            <!-- The band is tuned for primary text: keep it in every link state. -->
+                                                            <HyperlinkButton.Resources>
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource TextFillColorSecondary}" />
+                                                            </HyperlinkButton.Resources>
+                                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                                         </HyperlinkButton>
                                                     </StackPanel>
                                                 </Border>
