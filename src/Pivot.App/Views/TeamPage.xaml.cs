@@ -73,6 +73,7 @@ public sealed partial class TeamPage : Page, IPageState
     private bool _resettingCompare;
     private Parts _dirty;
     private bool _renderQueued;
+    private int _washTeamId; // the team the wash is painted for; 0 when none
 
     public TeamViewModel ViewModel { get; }
 
@@ -239,13 +240,30 @@ public sealed partial class TeamPage : Page, IPageState
         RenderWash();
     }
 
-    /// <summary>The wash shows only for a loaded team: none while loading, when not found, or after a failed load.</summary>
+    /// <summary>
+    /// A reload of the team already washed (a season switch) keeps its wash until the load finishes and repaints it.
+    /// The wash clears when a different team is loading, when the team is not found, or when no team header is known.
+    /// A message for a known team keeps it, like the accent and logo.
+    /// </summary>
     private void RenderWash()
     {
-        var loaded = !ViewModel.Loading && !ViewModel.NotFound && string.IsNullOrEmpty(ViewModel.Message)
-            && ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
-        if (loaded) Wash.SetTeam(ViewModel.TeamId, ViewModel.Season);
-        else Wash.Clear();
+        if (ViewModel.Loading)
+        {
+            if (_washTeamId != _team.TeamId) ClearWash();
+            return;
+        }
+        if (!ViewModel.NotFound && ViewModel.TeamId != 0 && ViewModel.Title.Length > 0)
+        {
+            Wash.SetTeam(ViewModel.TeamId, ViewModel.Season);
+            _washTeamId = ViewModel.TeamId;
+        }
+        else ClearWash();
+    }
+
+    private void ClearWash()
+    {
+        Wash.Clear();
+        _washTeamId = 0;
     }
 
     private void RenderHeader()

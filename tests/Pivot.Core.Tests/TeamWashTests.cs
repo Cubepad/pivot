@@ -1,10 +1,9 @@
 using Pivot.Core.Teams;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Pivot.Core.Tests;
 
-public class TeamWashTests(ITestOutputHelper output)
+public class TeamWashTests
 {
     const int Seattle = 1610612760;
 
@@ -91,13 +90,23 @@ public class TeamWashTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Alphas_for_sample_teams()
+    public void Sample_teams_use_their_visible_colour_at_full_alpha()
     {
-        foreach (var (name, id) in new[] { ("BOS", 1610612738), ("BKN", 1610612751), ("SAS", 1610612759), ("LAL", 1610612747) })
-            foreach (var dark in new[] { true, false })
-            {
-                var stop = TeamWash.ForTeam(id, "2024-25", dark)[0];
-                output.WriteLine($"{name} {(dark ? "dark" : "light")}: {stop.Color.ToHex()} alpha {stop.Alpha:0.00}");
-            }
+        (int Id, string Dark, string Light)[] expected =
+        [
+            (1610612738, "#007A33", "#007A33"), // BOS
+            (1610612751, "#FFFFFF", "#000000"), // BKN
+            (1610612759, "#C4CED4", "#000000"), // SAS
+            (1610612747, "#552583", "#552583"), // LAL
+        ];
+        foreach (var (id, darkHex, lightHex) in expected)
+        {
+            var dark = TeamWash.ForTeam(id, "2024-25", dark: true)[0];
+            Assert.Equal(darkHex, dark.Color.ToHex());
+            Assert.Equal(0.16, dark.Alpha);
+            var light = TeamWash.ForTeam(id, "2024-25", dark: false)[0];
+            Assert.Equal(lightHex, light.Color.ToHex());
+            Assert.Equal(0.10, light.Alpha);
+        }
     }
 }
