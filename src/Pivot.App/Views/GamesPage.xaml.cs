@@ -1,24 +1,11 @@
 using System.ComponentModel;
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using Pivot.Core.Games;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
-
-/// <summary>
-/// A game in the day's list, formatted for display. Scores are blank until the game has one; Status then says "Live",
-/// "Final" or the tip-off time, and the accessible name ("BOS at LAL, 7:30 PM") carries it.
-/// </summary>
-public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScore, string HomeAbbr, string HomeScore,
-    string Status, IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, string AutomationName)
-{
-    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
-    public override string ToString() => AutomationName;
-}
 
 public sealed partial class GamesPage : Page, IPageState
 {
@@ -37,7 +24,7 @@ public sealed partial class GamesPage : Page, IPageState
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
-        _scroll = new ScrollRestore(() => ScrollRestore.Inside(GamesList));
+        _scroll = new ScrollRestore(() => GamesScroll);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The shell outlives this page: listen for finished syncs only while loaded.
@@ -97,6 +84,7 @@ public sealed partial class GamesPage : Page, IPageState
         {
             case nameof(GamesViewModel.Date):
                 RenderDate();
+                GamesScroll.ChangeView(null, 0, null, disableAnimation: true); // a new day starts at the top
                 break;
             case nameof(GamesViewModel.Games):
             case nameof(GamesViewModel.Message):
@@ -112,23 +100,32 @@ public sealed partial class GamesPage : Page, IPageState
         finally { _syncingDate = false; }
     }
 
+    /// <summary>The list the grid shows; replaced only when the day's games change, otherwise updated in place.</summary>
+    private List<GameListItem> _shown = [];
+
     private void RenderGames()
     {
-        var items = ViewModel.Games.Select(Item).ToList();
-        GamesList.ItemsSource = items;
-        GamesList.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var items = ViewModel.Games.ToList();
+        if (SameGames(_shown, items) && GamesList.ItemsSource == _shown)
+        {
+            // The same games in the same order (a fetched flow, a refreshed score): update each changed card in place,
+            // so cards keep their hover, pending preview and surface instead of being recreated (and fading in again).
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (Equals(_shown[i], items[i])) continue;
+                _shown[i] = items[i];
+                if (GamesList.TryGetElement(i) is Controls.GameCard card) card.Game = items[i];
+            }
+        }
+        else
+        {
+            _shown = items;
+            GamesList.ItemsSource = items;
+        }
+        GamesScroll.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
         _scroll.TryApply();
-    }
-
-    public static GameRowItem Item(GameListItem g)
-    {
-        var away = g.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        var home = g.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        var score = g.AwayPts != null && g.HomePts != null ? $"{g.AwayAbbr} {away}, {g.HomeAbbr} {home}" : $"{g.AwayAbbr} at {g.HomeAbbr}";
-        return new GameRowItem(g.GameId, g.AwayAbbr, away, g.HomeAbbr, home, g.Status, g.Sparkline,
-            g.AwayTeamId, g.HomeTeamId, g.Season, $"{score}, {g.Status}");
     }
 
     // ---- UI → view model ----
@@ -160,10 +157,21 @@ public sealed partial class GamesPage : Page, IPageState
         catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
     }
 
-    private void GamesList_ItemClick(object sender, ItemClickEventArgs e)
+    private void GameCard_Click(object sender, RoutedEventArgs e)
     {
-        if (e.ClickedItem is GameRowItem game) _navigator.Go("Game", game.GameId);
+        if (sender is Controls.GameCard { Game: { } game }) _navigator.Go("Game", game.GameId);
     }
+
+    private static bool SameGames(List<GameListItem> a, List<GameListItem> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (a[i].GameId != b[i].GameId) return false;
+        return true;
+    }
+
+    /// <summary>The preview wants a flow: fetch it. The updated item reaches the card through RenderGames.</summary>
+    private void GameCard_FlowWanted(object? sender, string gameId) => _ = ViewModel.RequestFlow(gameId);
 
     private void ShowError(string title, Exception ex)
     {

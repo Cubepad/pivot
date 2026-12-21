@@ -1,5 +1,6 @@
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.Core.Tests;
@@ -329,5 +330,71 @@ public sealed class GamesViewModelTests : IDisposable
                 new DateTimeOffset(2025, 2, 21, 0, 30, 0, TimeSpan.Zero), GameStatus.Postponed) });
         var t2 = ScheduleVm(Today).Games.Single(g => g.GameId == "T2");
         Assert.Equal("Postponed", t2.Status);
+    }
+
+    // --- flows on demand ---
+
+    private FakeStatsClient FlowClient() => new FakeStatsClient()
+        .MapJson("playbyplayv3", "playbyplayv3.json").MapJson("boxscoretraditionalv3", "boxscoretraditionalv3.json");
+
+    private GamesViewModel FlowVm(FakeStatsClient client)
+    {
+        Seed();
+        var vm = new GamesViewModel(Open, () => new DateOnly(2025, 2, 20),
+            details: new GameDetailsService(client, Open));
+        vm.Load(); // B1, the latest day, played
+        return vm;
+    }
+
+    [Fact]
+    public async Task RequestFlow_fills_the_item_and_returns_true()
+    {
+        var client = FlowClient();
+        var vm = FlowVm(client);
+        Assert.Null(vm.Games.Single().Sparkline);
+
+        Assert.True(await vm.RequestFlow("B1"));
+        Assert.Equal(24, vm.Games.Single().Sparkline!.Count);
+    }
+
+    [Fact]
+    public async Task RequestFlow_for_unplayed_or_unknown_returns_false_without_fetching()
+    {
+        var client = FlowClient();
+        var vm = FlowVm(client);
+        vm.GoTo(new DateOnly(2025, 2, 4));
+        Assert.False(await vm.RequestFlow("A2")); // no score yet
+        Assert.False(await vm.RequestFlow("NOPE"));
+        Assert.Equal(0, client.JsonCallCount("playbyplayv3"));
+    }
+
+    [Fact]
+    public async Task RequestFlow_marks_unavailable_when_nba_has_none()
+    {
+        var client = FlowClient().MapJsonText("playbyplayv3", """{"game":{"actions":[]}}""");
+        client.TablesWhen = c => c.Endpoint == "playbyplayv2"
+            ? [new Pivot.Core.Nba.StatsTable("PlayByPlay", ["EVENTNUM", "PERIOD", "PCTIMESTRING", "SCORE"],
+                [[Js("1"), Js("1"), Js("\"12:00\""), Js("null")]])]
+            : null;
+        var vm = FlowVm(client);
+
+        Assert.False(await vm.RequestFlow("B1"));
+        var item = vm.Games.Single();
+        Assert.True(item.FlowUnavailable);
+        Assert.Null(item.Sparkline);
+    }
+
+    private static System.Text.Json.JsonElement Js(string text) => System.Text.Json.JsonDocument.Parse(text).RootElement.Clone();
+
+    [Fact]
+    public async Task RequestFlow_already_cached_returns_true_without_fetching()
+    {
+        var client = FlowClient();
+        var vm = FlowVm(client);
+        Assert.True(await vm.RequestFlow("B1"));
+        var calls = client.JsonCallCount("playbyplayv3");
+
+        Assert.True(await vm.RequestFlow("B1"));
+        Assert.Equal(calls, client.JsonCallCount("playbyplayv3"));
     }
 }

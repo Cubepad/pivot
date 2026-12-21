@@ -5,8 +5,10 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
+using Pivot.Core.Data;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
@@ -21,10 +23,12 @@ public sealed record BoxLineItem(
     string Heading, Visibility HeadingVisibility, Visibility NoteVisibility, Visibility RowVisibility,
     int PlayerId, string Name, string Position, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
     string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
-    Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border,
+    Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName);
 
-public sealed record BoxTeamItem(int TeamId, string Title, string OpenLabel, IReadOnlyList<BoxLineItem> Lines);
+/// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
+public sealed record BoxTeamItem(
+    int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines);
 
 public sealed partial class GamePage : Page
 {
@@ -45,6 +49,8 @@ public sealed partial class GamePage : Page
         _note = new CompareNote(CompareBar);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Unloaded += (_, _) => _note.Stop();
+        // The bands and accents are built for one theme: build them again when it changes.
+        ActualThemeChanged += (_, _) => RenderBox();
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -107,11 +113,13 @@ public sealed partial class GamePage : Page
         if (game == null || ViewModel.NotFound)
         {
             Surface.Clear();
+            HeaderSurface.Clear();
             if (game == null) return;
         }
         else
         {
             Surface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
+            HeaderSurface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
         }
 
         var final = game.HomePts != null && game.AwayPts != null;
@@ -121,15 +129,19 @@ public sealed partial class GamePage : Page
         HomeLogo.TeamId = game.HomeTeamId;
         HomeLogo.Season = game.Season;
         HomeLogo.Abbreviation = game.HomeAbbr;
-        AwayAbbrText.Text = game.AwayAbbr;
         AwayNameText.Text = game.AwayName;
         AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        HomeAbbrText.Text = game.HomeAbbr;
         HomeNameText.Text = game.HomeName;
         AutomationProperties.SetName(AwayNameLink, $"{game.AwayName}, team page");
         AutomationProperties.SetName(HomeNameLink, $"{game.HomeName}, team page");
         HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         SeparatorText.Text = final ? "–" : "@";
+        // As on the game card: the winner's score and name are primary and SemiBold, the loser's secondary and Normal.
+        GameSide? winner = !final || game.HomePts == game.AwayPts ? null : game.HomePts > game.AwayPts ? GameSide.Home : GameSide.Away;
+        AwayScoreText.Style = (Style)Resources[winner == GameSide.Home ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
+        HomeScoreText.Style = (Style)Resources[winner == GameSide.Away ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
+        AwayNameText.Style = (Style)Resources[winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle"];
+        HomeNameText.Style = (Style)Resources[winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle"];
         SubTextBlock.Text = ViewModel.SubText;
     }
 
@@ -235,38 +247,56 @@ public sealed partial class GamePage : Page
 
     private void RenderBox()
     {
-        TeamsRepeater.ItemsSource = ViewModel.Teams.Select(TeamItem).ToList();
+        var game = ViewModel.Game;
+        var theme = ActualTheme;
+        TeamsRepeater.ItemsSource = ViewModel.Teams.Select(t => TeamItem(t, game, theme)).ToList();
     }
 
-    private static BoxTeamItem TeamItem(BoxTeam team)
+    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme)
     {
+        var season = game?.Season ?? "";
+        // The game's colours, so the two teams stay distinct; a team that isn't in the game keeps its own.
+        Rgb accent;
+        if (game != null && (team.TeamId == game.HomeTeamId || team.TeamId == game.AwayTeamId))
+        {
+            var (home, away) = TeamBrushes.ColorsForGame(game.HomeTeamId, game.AwayTeamId, season, theme);
+            accent = team.TeamId == game.HomeTeamId ? home : away;
+        }
+        else
+        {
+            accent = TeamColors.Visible(team.TeamId, season, theme == ElementTheme.Dark ? TeamSurface.DarkBase : TeamSurface.LightBase);
+        }
+        var accentBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, accent.R, accent.G, accent.B));
+        var fill = TeamBand.Fill(accent, theme == ElementTheme.Dark);
+        var bandBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, fill.R, fill.G, fill.B));
+
         var lines = new List<BoxLineItem>();
         if (team.StartersKnown)
         {
             lines.Add(Heading("Starters", note: false));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush)));
             if (team.Bench.Count > 0)
             {
                 lines.Add(Heading("Bench", note: false));
-                lines.AddRange(team.Bench.Select(r => Line(r, totals: false)));
+                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush)));
             }
         }
         else
         {
             lines.Add(Heading("Starters not loaded", note: true));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush)));
         }
-        lines.Add(Line(team.Totals, totals: true));
+        lines.Add(Line(team.Totals, totals: true, accentBrush));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
-        return new BoxTeamItem(team.TeamId, title, $"{title}, team page", lines);
+        return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines);
     }
 
     private static BoxLineItem Heading(string text, bool note) => new(
         text, Visible(!note), Visible(note), Visibility.Collapsed,
         0, "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-        Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), "", "", text);
+        Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), null!, "", "", text);
 
-    private static BoxLineItem Line(BoxRow r, bool totals)
+    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
         var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {r.Min} minutes, {r.Pts} points, " +
@@ -278,7 +308,7 @@ public sealed partial class GamePage : Page
             r.PlayerId, r.Name, r.Position, r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
             r.Fg, r.Fg3, r.Ft, r.PlusMinus,
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
-            totals ? new Thickness(0, 1, 0, 0) : new Thickness(0),
+            totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation);
     }
 

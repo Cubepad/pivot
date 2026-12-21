@@ -317,4 +317,26 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.DoesNotContain(vm.Schedule, g => g.GameId is "U1" or "U2");
         Assert.Equal(2, vm.Record!.Wins); // records stay played-only
     }
+
+    [Fact]
+    public async Task IsFavourite_reflects_stored_favourites()
+    {
+        using (var db = new PivotDb(_cs)) FavouriteTeams.Set(db, Sea, true);
+        var fav = await Loaded(new TeamRef(Sea, "2005-06"));
+        Assert.True(fav.IsFavourite);
+        var other = await Loaded(new TeamRef(Lal, "2005-06"));
+        Assert.False(other.IsFavourite);
+    }
+
+    [Fact]
+    public async Task ToggleFavourite_writes_and_flips()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2005-06"));
+        vm.ToggleFavourite();
+        Assert.True(vm.IsFavourite);
+        using (var db = new PivotDb(_cs)) Assert.Contains(Sea, FavouriteTeams.Load(db));
+        vm.ToggleFavourite();
+        Assert.False(vm.IsFavourite);
+        using (var db = new PivotDb(_cs)) Assert.DoesNotContain(Sea, FavouriteTeams.Load(db));
+    }
 }

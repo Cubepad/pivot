@@ -122,6 +122,13 @@ public sealed partial class TeamPage : Page, IPageState
         // A new page per navigation, and Navigator won't re-navigate to the same TeamRef, so each arrival loads its team.
         _team = e.Parameter as TeamRef ?? new TeamRef(0, null);
         _requestedSeason = _team.Season;
+        // The team is known before its data is: show its colours now, so the page arrives tinted rather than tinting
+        // a moment later. The load then repaints with the season it resolved (no second fade: same team).
+        if (_team.TeamId != 0)
+        {
+            Surface.SetTeam(_team.TeamId, _team.Season ?? Pivot.Core.Seasons.Current(DateOnly.FromDateTime(DateTime.Now)));
+            _surfaceTeamId = _team.TeamId;
+        }
         Load(_team);
         RenderAll();
     }
@@ -184,7 +191,8 @@ public sealed partial class TeamPage : Page, IPageState
         {
             nameof(TeamViewModel.Loading) => Parts.State | Parts.Seasons,
             nameof(TeamViewModel.NotFound) or nameof(TeamViewModel.Message) => Parts.State,
-            nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId) => Parts.Header,
+            nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId)
+                or nameof(TeamViewModel.IsFavourite) => Parts.Header,
             nameof(TeamViewModel.Season) => Parts.Header | Parts.Seasons | Parts.Schedule,
             nameof(TeamViewModel.SeasonOptions) => Parts.Seasons,
             nameof(TeamViewModel.OtherTeams) => Parts.Compare,
@@ -285,7 +293,25 @@ public sealed partial class TeamPage : Page, IPageState
         RecordLineText.Text = ViewModel.RecordText;
         RecordLineText.Visibility = Visible(ViewModel.RecordText.Length > 0);
         RenderAccent();
+        RenderStar();
         RenderSurface();
+    }
+
+    private void RenderStar()
+    {
+        var favourite = ViewModel.IsFavourite;
+        StarButton.Visibility = Visible(ViewModel.TeamId != 0 && ViewModel.Title.Length > 0);
+        StarOutline.Visibility = Visible(!favourite);
+        StarFilled.Visibility = Visible(favourite);
+        var label = favourite ? "Remove from favourites" : "Add to favourites";
+        ToolTipService.SetToolTip(StarButton, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StarButton, label);
+    }
+
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        try { ViewModel.ToggleFavourite(); }
+        catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
     }
 
     private void RenderAccent()

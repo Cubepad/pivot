@@ -1,4 +1,5 @@
 using Pivot.Core.Data;
+using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.Core.Tests;
@@ -116,5 +117,31 @@ public sealed class TeamsViewModelTests : IDisposable
             new Game("B", "2003-04", Reg, new DateOnly(2004, 1, 1), Bos, Lal, 1, 2),
         });
         Assert.Equal("2003-04", db.LatestSeasonWithGames());
+    }
+
+    [Fact]
+    public void Team_items_carry_IsFavourite()
+    {
+        Seed();
+        using (var db = Open()) FavouriteTeams.Set(db, Bos, true);
+        var vm = new TeamsViewModel(Open, () => new DateOnly(2025, 3, 1));
+        vm.LoadNow();
+        var items = vm.Groups.SelectMany(g => g.Teams).ToList();
+        Assert.True(items.Single(t => t.TeamId == Bos).IsFavourite);
+        Assert.All(items.Where(t => t.TeamId != Bos), t => Assert.False(t.IsFavourite));
+    }
+
+    [Fact]
+    public void SetFavourite_updates_items_and_storage()
+    {
+        Seed();
+        var vm = new TeamsViewModel(Open, () => new DateOnly(2025, 3, 1));
+        vm.LoadNow();
+        var before = vm.Groups;
+        vm.SetFavourite(Lal, true);
+        Assert.NotSame(before, vm.Groups);
+        Assert.True(vm.Groups.SelectMany(g => g.Teams).Single(t => t.TeamId == Lal).IsFavourite);
+        using var db = Open();
+        Assert.Contains(Lal, FavouriteTeams.Load(db));
     }
 }

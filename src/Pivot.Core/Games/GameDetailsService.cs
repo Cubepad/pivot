@@ -21,6 +21,10 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
     /// <summary>How long "NBA.com has no play-by-play for this game" is believed before asking again.</summary>
     public static readonly TimeSpan UnavailableFor = TimeSpan.FromDays(30);
 
+    /// <summary>True while a "no play-by-play" mark in <paramref name="state"/> is still believed (it expires after <see cref="UnavailableFor"/>).</summary>
+    public static bool IsUnavailable(GameDetailsState state, DateTimeOffset nowUtc) =>
+        state.FlowUnavailable && state.FlowFetchedAt is { } at && nowUtc - at < UnavailableFor;
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, Lazy<Task<GameDetails>>> _inFlight = new();
 
@@ -60,8 +64,7 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
                 state = db.GetDetailsState(gameId);
                 if (state.StartersCached) starters = db.GetStarters(gameId);
                 if (state.FlowCached) flow = GameFlowJson.Deserialize(db.GetFlowJson(gameId)); // unreadable = not cached
-                unavailable = state.FlowUnavailable
-                    && state.FlowFetchedAt is { } markedAt && _time.GetUtcNow() - markedAt < UnavailableFor;
+                unavailable = IsUnavailable(state, _time.GetUtcNow());
             }
             catch (Exception) { return Empty; }
 

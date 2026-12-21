@@ -15,6 +15,25 @@
             <Setter Property="Padding" Value="20,16" />
         </Style>
 
+        <!-- Header scores: the winner's is primary and SemiBold, the loser's secondary and Normal (set in code). -->
+        <Style x:Key="HeaderScoreStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="56" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="HeaderLoserScoreStyle" TargetType="TextBlock" BasedOn="{StaticResource HeaderScoreStyle}">
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="WinnerNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="LoserNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -56,52 +75,49 @@
 
                     <StackPanel x:Name="ContentPanel" Spacing="16">
 
-                        <!-- Header: away – home and the date line -->
-                        <Border Style="{StaticResource CardStyle}">
-                            <StackPanel Spacing="12">
-                                <!-- Centred: the two team blocks mirror each other around the score, so the score is exactly in the middle. -->
+                        <!-- Header: the game card's arrangement, bigger and shorter. Not clickable. -->
+                        <controls:Card Padding="20,16">
+                            <controls:Card.Surface>
+                                <controls:TeamSurfaceLayer x:Name="HeaderSurface" Radius="7" />
+                            </controls:Card.Surface>
+                            <StackPanel Spacing="8">
+                                <!-- The two team blocks mirror each other around the score, so the score is exactly in the middle. -->
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
-                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
-                                            <TextBlock x:Name="AwayAbbrText" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Right" />
-                                            <!-- Opens the Team page for the game's season. -->
-                                            <HyperlinkButton x:Name="AwayNameLink" Padding="0" HorizontalAlignment="Right" Click="AwayNameLink_Click"
-                                                             ToolTipService.ToolTip="Open team page">
-                                                <TextBlock x:Name="AwayNameText" />
-                                            </HyperlinkButton>
-                                        </StackPanel>
-                                        <controls:TeamLogo x:Name="AwayLogo" Size="40" VerticalAlignment="Center" />
+                                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="4">
+                                        <controls:TeamLogo x:Name="AwayLogo" Size="64" HorizontalAlignment="Center" />
+                                        <!-- Opens the Team page for the game's season. -->
+                                        <HyperlinkButton x:Name="AwayNameLink" Padding="0" HorizontalAlignment="Center" Click="AwayNameLink_Click"
+                                                         ToolTipService.ToolTip="Open team page">
+                                            <TextBlock x:Name="AwayNameText" TextAlignment="Center" TextWrapping="Wrap" />
+                                        </HyperlinkButton>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                                        <TextBlock x:Name="AwayScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
-                                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="SeparatorText" Style="{StaticResource TitleTextBlockStyle}"
-                                                   VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock x:Name="HomeScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
-                                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
-                                        <controls:TeamLogo x:Name="HomeLogo" Size="40" VerticalAlignment="Center" />
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="HomeAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
-                                            <!-- Opens the Team page for the game's season. -->
-                                            <HyperlinkButton x:Name="HomeNameLink" Padding="0" Click="HomeNameLink_Click"
-                                                             ToolTipService.ToolTip="Open team page">
-                                                <TextBlock x:Name="HomeNameText" />
-                                            </HyperlinkButton>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                                            <TextBlock x:Name="AwayScoreText" Style="{StaticResource HeaderScoreStyle}" />
+                                            <TextBlock x:Name="SeparatorText" Style="{StaticResource HeaderScoreStyle}"
+                                                       FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <TextBlock x:Name="HomeScoreText" Style="{StaticResource HeaderScoreStyle}" />
                                         </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
+                                        <controls:TeamLogo x:Name="HomeLogo" Size="64" HorizontalAlignment="Center" />
+                                        <HyperlinkButton x:Name="HomeNameLink" Padding="0" HorizontalAlignment="Center" Click="HomeNameLink_Click"
+                                                         ToolTipService.ToolTip="Open team page">
+                                            <TextBlock x:Name="HomeNameText" TextAlignment="Center" TextWrapping="Wrap" />
+                                        </HyperlinkButton>
                                     </StackPanel>
                                 </Grid>
+                                <!-- Full width under the logos and score, so a long date or arena line wraps instead of widening the centre. -->
                                 <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
                                            HorizontalAlignment="Center" TextAlignment="Center" />
                             </StackPanel>
-                        </Border>
+                        </controls:Card>
 
                         <!-- Wide windows: line score, flow and summary on the left, both box scores on the right. -->
                         <controls:ResponsiveColumns LeftFraction="0.42">
@@ -144,19 +160,33 @@
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="views:BoxTeamItem">
-                                        <Border Style="{StaticResource CardStyle}">
+                                        <Border Style="{StaticResource CardStyle}" Padding="0,0,20,16">
                                             <StackPanel Spacing="8">
-                                                <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
-                                                                 ToolTipService.ToolTip="Open team page"
-                                                                 AutomationProperties.Name="{x:Bind OpenLabel}">
-                                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
-                                                </HyperlinkButton>
+                                                <!-- The team's colour band across the top of the card. -->
+                                                <Border Background="{x:Bind Band}" CornerRadius="7,7,0,0" Padding="16,10">
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbr}"
+                                                                           Size="24" VerticalAlignment="Center" />
+                                                        <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
+                                                                         ToolTipService.ToolTip="Open team page"
+                                                                         AutomationProperties.Name="{x:Bind OpenLabel}">
+                                                            <!-- The band is tuned for primary text: keep it in every link state. -->
+                                                            <HyperlinkButton.Resources>
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource TextFillColorSecondary}" />
+                                                            </HyperlinkButton.Resources>
+                                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                                        </HyperlinkButton>
+                                                    </StackPanel>
+                                                </Border>
                                                 <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
-                                                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                                                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Margin="20,0,0,0">
                                                     <StackPanel HorizontalAlignment="Left" Padding="0,0,0,12">
                                                         <!-- Column header; widths match the row template below. -->
-                                                        <Grid Padding="0,0,0,4" ColumnSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                                              BorderThickness="0,0,0,1">
+                                                        <Grid Padding="0,0,0,4" ColumnSpacing="4" BorderBrush="{x:Bind Accent}"
+                                                              BorderThickness="0,0,0,2">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="180" />
                                                                 <ColumnDefinition Width="32" />
@@ -201,7 +231,7 @@
                                                                                    FontStyle="Italic" Margin="0,8,0,4"
                                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                                         <Grid Visibility="{x:Bind RowVisibility}" MinHeight="32" ColumnSpacing="4"
-                                                                              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                                                              BorderBrush="{x:Bind RowBorderBrush}"
                                                                               BorderThickness="{x:Bind Border}"
                                                                               AutomationProperties.Name="{x:Bind AutomationName}">
                                                                             <Grid.ColumnDefinitions>

@@ -25,7 +25,6 @@ public static class TeamSurface
     const double StartAlpha = 0.45;
     const double MinTextContrast = 4.5;
     const double TeamFadeEnd = 0.7;
-    const double GameMiddle = 0.5;
 
     /// <summary>Team page: the team's colour from the top-left, fading to nothing at 70% of the diagonal.</summary>
     public static SurfaceSpec ForTeam(int teamId, string season, bool dark)
@@ -36,17 +35,35 @@ public static class TeamSurface
             Base(dark), TintOpacity);
     }
 
-    /// <summary>Game page: away colour from the left edge fading out by the middle, home colour rising to the right edge.</summary>
+    /// <summary>Stops in a game surface: enough that the colour mix reads as one smooth sweep.</summary>
+    public const int GameStops = 9;
+
+    /// <summary>How far the opacity dips at the middle, as a fraction, so the two colours meet softly.</summary>
+    const double GameMiddleDip = 0.3;
+
+    /// <summary>
+    /// Game page: the away colour at the left edge blending gradually into the home colour at the right edge. The colour
+    /// moves evenly from one to the other across <see cref="GameStops"/> stops and the opacity dips a little in the middle,
+    /// so the teams meet in a soft mix rather than a line. Every stop keeps body text readable.
+    /// </summary>
     public static SurfaceSpec ForGame(int homeId, int awayId, string season, bool dark)
     {
         var (home, away) = TeamColors.ForGame(homeId, awayId, season, Base(dark));
         var awayAlpha = EffectiveAlpha(away, dark);
         var homeAlpha = EffectiveAlpha(home, dark);
-        return new(
-            [new(0, away, awayAlpha), new(GameMiddle, away, 0), new(GameMiddle, home, 0), new(1, home, homeAlpha)],
-            [Effective(away, awayAlpha, dark), Effective(home, homeAlpha, dark)],
-            Base(dark), TintOpacity);
+        var stops = new WashStop[GameStops];
+        for (var i = 0; i < GameStops; i++)
+        {
+            var t = i / (double)(GameStops - 1);
+            var colour = Lerp(away, home, t);
+            var alpha = (awayAlpha + (homeAlpha - awayAlpha) * t) * (1 - GameMiddleDip * Math.Sin(Math.PI * t));
+            stops[i] = new(t, colour, Math.Min(alpha, EffectiveAlpha(colour, dark)));
+        }
+        return new(stops, [Effective(away, awayAlpha, dark), Effective(home, homeAlpha, dark)], Base(dark), TintOpacity);
     }
+
+    static Rgb Lerp(Rgb a, Rgb b, double t) => new(
+        (byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
 
     /// <summary>0.45, lowered in steps of 0.01 until body text contrast against the effective blend is at least 4.5.</summary>
     public static double EffectiveAlpha(Rgb colour, bool dark)

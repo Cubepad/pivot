@@ -646,6 +646,35 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>
+    /// The team's games between two days (inclusive) that do not have both scores, by day, then tip-off (unknown last),
+    /// then id. Not tied to a season, so it works across a season boundary.
+    /// </summary>
+    public IReadOnlyList<GameSummary> GetUnscoredTeamGames(int teamId, DateOnly from, DateOnly to)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE (g.home_team_id = $team OR g.away_team_id = $team) AND g.date >= $from AND g.date <= $to " +
+            "AND NOT (g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL) " +
+            "ORDER BY g.date, g.start_time_utc IS NULL, g.start_time_utc, g.game_id");
+        cmd.Set("$team", teamId);
+        cmd.Set("$from", FormatDate(from));
+        cmd.Set("$to", FormatDate(to));
+        var list = new List<GameSummary>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
+    }
+
+    /// <summary>The team's newest game with both scores on or before the day (any season); null when it has none.</summary>
+    public GameSummary? LatestFinishedTeamGame(int teamId, DateOnly onOrBefore)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE (g.home_team_id = $team OR g.away_team_id = $team) AND g.date <= $date " +
+            "AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL ORDER BY g.date DESC, g.game_id DESC LIMIT 1");
+        cmd.Set("$team", teamId);
+        cmd.Set("$date", FormatDate(onOrBefore));
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? ReadGame(r) : null;
+    }
+
     public IReadOnlyList<TeamGameRow> GetSeasonTeamGames(string season, string seasonType)
     {
         using var cmd = Cmd(TeamGameSql("AND g.season_type = $type", ""));

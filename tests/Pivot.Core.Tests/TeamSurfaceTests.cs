@@ -75,23 +75,42 @@ public class TeamSurfaceTests
     }
 
     [Fact]
-    public void Game_surface_has_two_fallbacks_away_first()
+    public void Game_surface_blends_away_into_home_smoothly()
     {
         foreach (var dark in new[] { true, false })
         {
             var (home, away) = TeamColors.ForGame(Boston, Lakers, "2024-25", Base(dark));
             var spec = TeamSurface.ForGame(Boston, Lakers, "2024-25", dark);
+            var stops = spec.Stops;
 
-            Assert.Equal([0, 0.5, 0.5, 1], spec.Stops.Select(s => s.Offset).ToArray());
-            Assert.Equal([away, away, home, home], spec.Stops.Select(s => s.Color).ToArray());
-            Assert.Equal(TeamSurface.EffectiveAlpha(away, dark), spec.Stops[0].Alpha);
-            Assert.Equal(0, spec.Stops[1].Alpha);
-            Assert.Equal(0, spec.Stops[2].Alpha);
-            Assert.Equal(TeamSurface.EffectiveAlpha(home, dark), spec.Stops[3].Alpha);
+            // Evenly spaced stops from edge to edge, away colour at the left, home at the right.
+            Assert.Equal(TeamSurface.GameStops, stops.Count);
+            for (var i = 0; i < stops.Count; i++) Assert.Equal(i / (double)(stops.Count - 1), stops[i].Offset, 9);
+            Assert.Equal(away, stops[0].Color);
+            Assert.Equal(home, stops[^1].Color);
+            Assert.Equal(TeamSurface.EffectiveAlpha(away, dark), stops[0].Alpha);
+            Assert.Equal(TeamSurface.EffectiveAlpha(home, dark), stops[^1].Alpha);
+
+            // The colours mix in between (each channel moves monotonically from away to home) instead of each
+            // fading out on its own half, and no stop is transparent, so there is no hard meeting line.
+            static bool Between(byte v, byte a, byte b) => v >= Math.Min(a, b) && v <= Math.Max(a, b);
+            for (var i = 1; i < stops.Count; i++)
+            {
+                Assert.True(Between(stops[i].Color.R, stops[i - 1].Color.R, home.R));
+                Assert.True(Between(stops[i].Color.G, stops[i - 1].Color.G, home.G));
+                Assert.True(Between(stops[i].Color.B, stops[i - 1].Color.B, home.B));
+            }
+            var middle = stops[stops.Count / 2];
+            Assert.NotEqual(away, middle.Color);
+            Assert.NotEqual(home, middle.Color);
+            Assert.All(stops, s => Assert.True(s.Alpha > 0));
+
+            // Adjacent stops never jump in opacity by more than a small step.
+            for (var i = 1; i < stops.Count; i++) Assert.True(Math.Abs(stops[i].Alpha - stops[i - 1].Alpha) <= 0.06);
 
             Assert.Equal(2, spec.Fallbacks.Count);
-            Assert.Equal(TeamSurface.Blend(away, spec.Stops[0].Alpha * 0.45, Base(dark)), spec.Fallbacks[0]);
-            Assert.Equal(TeamSurface.Blend(home, spec.Stops[3].Alpha * 0.45, Base(dark)), spec.Fallbacks[1]);
+            Assert.Equal(TeamSurface.Blend(away, stops[0].Alpha * 0.45, Base(dark)), spec.Fallbacks[0]);
+            Assert.Equal(TeamSurface.Blend(home, stops[^1].Alpha * 0.45, Base(dark)), spec.Fallbacks[1]);
         }
     }
 

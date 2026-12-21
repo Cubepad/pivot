@@ -16,6 +16,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border Width="4" Background="{x:Bind Accent}" CornerRadius="2" />
                     <controls:TeamLogo Grid.Column="1" TeamId="{x:Bind TeamId}" Season="{x:Bind Season}"
@@ -28,6 +29,16 @@
                             <TextBlock Text="{x:Bind Abbr}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </StackPanel>
+                    <!-- Handles its own click (a Button marks the press handled), so the card doesn't open the team. Toggled in place from code. -->
+                    <Button Grid.Column="3" Width="32" Height="32" Padding="0" VerticalAlignment="Top"
+                            Background="Transparent" BorderThickness="0" Tag="{x:Bind TeamId}" Click="StarButton_Click"
+                            ToolTipService.ToolTip="{x:Bind StarLabel}" AutomationProperties.Name="{x:Bind StarLabel}">
+                        <Grid>
+                            <FontIcon Glyph="&#xE734;" FontSize="16" Visibility="{x:Bind OutlineVisibility}" />
+                            <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                      Visibility="{x:Bind FilledVisibility}" />
+                        </Grid>
+                    </Button>
                 </Grid>
             </controls:Card>
         </DataTemplate>

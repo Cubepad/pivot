@@ -18,6 +18,10 @@ public static class TeamBrushes
         return (new SolidColorBrush(ToColor(home)), new SolidColorBrush(ToColor(away)));
     }
 
+    /// <summary>Home and away colours for a game as <see cref="Rgb"/>, for callers that blend them further (see <see cref="TeamBand"/>).</summary>
+    public static (Rgb Home, Rgb Away) ColorsForGame(int homeId, int awayId, string season, ElementTheme theme) =>
+        TeamColors.ForGame(homeId, awayId, season ?? "", Background(theme));
+
     /// <summary>One team's accent: its primary, or its secondary when the primary is too faint (<see cref="TeamColors.Visible"/>).</summary>
     public static SolidColorBrush Visible(int teamId, string season, ElementTheme theme) =>
         new(ToColor(TeamColors.Visible(teamId, season ?? "", Background(theme))));
