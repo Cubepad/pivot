@@ -8,10 +8,18 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
-                <!-- Other merged dictionaries here -->
+                <!-- Templated control styles (Card). -->
+                <ResourceDictionary Source="ms-appx:///Themes/Generic.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- Every page's root padding; the content sits in a PageColumn inside it. -->
             <Thickness x:Key="PagePadding">32,24,32,0</Thickness>
+            <!-- Spacing scale: use these for Spacing, RowSpacing and ColumnSpacing instead of ad hoc numbers. -->
+            <x:Double x:Key="Space4">4</x:Double>
+            <x:Double x:Key="Space8">8</x:Double>
+            <x:Double x:Key="Space12">12</x:Double>
+            <x:Double x:Key="Space16">16</x:Double>
+            <x:Double x:Key="Space24">24</x:Double>
+            <x:Double x:Key="Space32">32</x:Double>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
