@@ -39,8 +39,9 @@
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
                         <Grid>
-                            <!-- Drawn behind the content, edge to edge inside the border. -->
-                            <ContentPresenter x:Name="SurfacePresenter" Content="{TemplateBinding Surface}" />
+                            <!-- Drawn behind the content, edge to edge inside the border. A Border, not a ContentPresenter: a second
+                                 ContentPresenter in a ContentControl template picks up the card's Content and crashes. -->
+                            <Border x:Name="SurfaceHost" />
                             <!-- Hover and press tint over whatever the surface shows. -->
                             <Border x:Name="StateOverlay" Background="Transparent" IsHitTestVisible="False"
                                     CornerRadius="{TemplateBinding CornerRadius}" />

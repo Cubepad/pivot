@@ -18,9 +18,10 @@ public sealed partial class Card : ContentControl
         nameof(IsClickable), typeof(bool), typeof(Card), new PropertyMetadata(false, OnIsClickableChanged));
 
     public static readonly DependencyProperty SurfaceProperty = DependencyProperty.Register(
-        nameof(Surface), typeof(UIElement), typeof(Card), new PropertyMetadata(null));
+        nameof(Surface), typeof(UIElement), typeof(Card), new PropertyMetadata(null, (d, _) => ((Card)d).ApplySurface()));
 
     private bool _pointerOver, _pointerPressed, _spacePressed;
+    private Border? _surfaceHost;
 
     public Card()
     {
@@ -48,7 +49,15 @@ public sealed partial class Card : ContentControl
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        if (_surfaceHost != null) _surfaceHost.Child = null; // a re-applied template: let go of the surface first
+        _surfaceHost = GetTemplateChild("SurfaceHost") as Border;
+        ApplySurface();
         UpdateState(false);
+    }
+
+    private void ApplySurface()
+    {
+        if (_surfaceHost != null) _surfaceHost.Child = Surface;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new CardAutomationPeer(this);
