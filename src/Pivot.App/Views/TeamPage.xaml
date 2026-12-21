@@ -127,9 +127,9 @@
 
                     <!-- Messages: errors, the add-to-Compare note, and the view model's message ("No games for this team in …"). -->
                     <StackPanel Grid.Row="1" Spacing="8">
-                        <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
-                        <InfoBar x:Name="CompareBar" Severity="Success" IsClosable="True" IsOpen="False" />
-                        <InfoBar x:Name="MessageBar" Severity="Informational" IsClosable="False" IsOpen="False" />
+                        <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
+                        <InfoBar x:Name="CompareBar" Visibility="{x:Bind CompareBar.IsOpen, Mode=OneWay}" Severity="Success" IsClosable="True" IsOpen="False" />
+                        <InfoBar x:Name="MessageBar" Visibility="{x:Bind MessageBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
                     </StackPanel>
 
                     <SelectorBar x:Name="Tabs" Grid.Row="2" HorizontalAlignment="Stretch"

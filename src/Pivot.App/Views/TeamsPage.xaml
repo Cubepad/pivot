@@ -59,7 +59,7 @@
             <TextBlock x:Name="TitleText" Text="Teams" Style="{StaticResource TitleTextBlockStyle}"
                        HorizontalAlignment="Stretch" />
 
-            <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
         </Grid>
 
         <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">

@@ -197,7 +197,8 @@ public partial class GameViewModel : ObservableObject
 
     private string Sub(GameSummary g, GameFlow? flow)
     {
-        var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)} \u00b7 {g.SeasonType}";
+        var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)}";
+        if (g.SeasonType != SeasonTypes.Cup) text += $" \u00b7 {g.SeasonType}"; // the label above already names the Cup
         if (!IsFinal(g)) return text + " \u00b7 " + GameStatusText.Unplayed(g, _zone, _culture);
         if (flow is { Periods: > 4 })
             return text + (flow.Periods == 5 ? " \u00b7 Final/OT" : $" \u00b7 Final/{flow.Periods - 4}OT");

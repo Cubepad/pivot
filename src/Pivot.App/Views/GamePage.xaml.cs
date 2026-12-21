@@ -46,7 +46,8 @@ public sealed partial class GamePage : Page, IPageState
     // A box score card's own padding and border around its columns.
     private const double BoxPadding = 34;
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
-    private const double OverviewWithoutChart = 560;
+    private const double OverviewWithoutChart = 535;
+    private const double LabelHeight = 40;
 
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
@@ -191,6 +192,7 @@ public sealed partial class GamePage : Page, IPageState
         SubTextBlock.Text = ViewModel.SubText;
         LabelTextBlock.Text = ViewModel.LabelText;
         LabelTextBlock.Visibility = Visible(ViewModel.LabelText.Length > 0);
+        FitChart();
     }
 
     private void RenderLineScore()
@@ -370,8 +372,13 @@ public sealed partial class GamePage : Page, IPageState
             content.Width = e.NewSize.Width; // its MinWidth wins in a narrower card
     }
 
-    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) =>
-        FlowArea.Height = Math.Clamp(e.NewSize.Height - OverviewWithoutChart, 280, 560);
+    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) => FitChart();
+
+    private void FitChart()
+    {
+        var rest = OverviewWithoutChart + (LabelTextBlock.Visibility == Visibility.Visible ? LabelHeight : 0);
+        if (ContentScroll.ActualHeight > 0) FlowArea.Height = Math.Clamp(ContentScroll.ActualHeight - rest, 280, 560);
+    }
 
     // ---- UI → navigation and Compare ----
 

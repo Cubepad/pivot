@@ -27,7 +27,7 @@
 
                 <TextBlock Text="Saved" Style="{StaticResource TitleTextBlockStyle}" />
 
-                <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
 
                 <ListView x:Name="SavedList" Grid.Row="2"
                           ItemsSource="{x:Bind ViewModel.Items}"

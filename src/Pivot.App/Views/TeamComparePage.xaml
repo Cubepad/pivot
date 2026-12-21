@@ -81,7 +81,7 @@
                         </StackPanel>
                     </Border>
 
-                    <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+                    <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
                 </Grid>
             </controls:PageColumn>
 

@@ -80,7 +80,7 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
                            TextWrapping="NoWrap" Margin="0,0,0,2" />
             </StackPanel>
-            <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
         </StackPanel>
 
         <!-- The negative side margins and padding put the scrollbar at the window edge. -->

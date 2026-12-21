@@ -64,7 +64,7 @@
         <ScrollViewer x:Name="PageScroll" Margin="-32,0" Padding="32,0">
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
-                    <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
+                    <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
 
                     <StackPanel Spacing="16" Visibility="{x:Bind Collapsed(ViewModel.NotFound), Mode=OneWay}">
 

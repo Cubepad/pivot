@@ -152,9 +152,9 @@
         <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0" SizeChanged="ContentScroll_SizeChanged">
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
-                    <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
+                    <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
                     <!-- Short note after "+": closes itself after a few seconds. -->
-                    <InfoBar x:Name="CompareBar" Severity="Success" IsClosable="True" IsOpen="False" />
+                    <InfoBar x:Name="CompareBar" Visibility="{x:Bind CompareBar.IsOpen, Mode=OneWay}" Severity="Success" IsClosable="True" IsOpen="False" />
 
                     <StackPanel x:Name="ContentPanel" Spacing="16">
 
@@ -221,7 +221,7 @@
                                 <Border Style="{StaticResource CardStyle}">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Game flow" Style="{StaticResource SectionTitleStyle}" />
-                                        <InfoBar x:Name="FlowBar" Severity="Informational" IsClosable="False" IsOpen="False" />
+                                        <InfoBar x:Name="FlowBar" Visibility="{x:Bind FlowBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
                                         <!-- The height follows the window's (ContentScroll_SizeChanged), so the overview fits one screen. -->
                                         <Grid x:Name="FlowArea" Height="360">
                                             <controls:GameFlowChart x:Name="FlowChart" Visibility="Collapsed" />

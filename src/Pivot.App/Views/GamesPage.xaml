@@ -40,7 +40,7 @@
                             ToolTipService.ToolTip="Next game day" AutomationProperties.Name="Next game day" />
                 </Grid>
 
-                <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
+                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
 
                 <!-- Empty day, or nothing synced yet -->
                 <TextBlock x:Name="MessageText" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,64"

@@ -188,8 +188,8 @@
 
                 <StackPanel Grid.Row="3" Spacing="8">
                     <!-- Set from code: x:Bind skips a function binding when an argument turns null. -->
-                    <InfoBar x:Name="MessageBar" Severity="Informational" IsClosable="False" IsOpen="False" />
-                    <InfoBar x:Name="SavedBar" Severity="Success" IsClosable="True" IsOpen="False" />
+                    <InfoBar x:Name="MessageBar" Visibility="{x:Bind MessageBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
+                    <InfoBar x:Name="SavedBar" Visibility="{x:Bind SavedBar.IsOpen, Mode=OneWay}" Severity="Success" IsClosable="True" IsOpen="False" />
                 </StackPanel>
             </Grid>
         </controls:PageColumn>
