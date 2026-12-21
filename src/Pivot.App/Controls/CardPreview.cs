@@ -219,14 +219,25 @@ internal sealed class CardPreview
         _panel!.RequestedTheme = _card.ActualTheme;
         _root = root;
         root.Changed += OnRootChanged;
+        _card.EffectiveViewportChanged += OnCardMoved;
     }
 
     /// <summary>The window was resized: the panel no longer lines up.</summary>
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Close(animate: false);
 
+    /// <summary>The page was scrolled some other way (keyboard, scroll bar): close once the card has left its place.</summary>
+    private void OnCardMoved(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        if (!_open || _popup is not { IsOpen: true }) return;
+        var now = CardBounds();
+        if (Math.Abs(now.X - _from.X) > 1 || Math.Abs(now.Y - _from.Y) > 1) Close(animate: false);
+    }
+
+    private Rect CardBounds() => _card.TransformToVisual(null).TransformBounds(new Rect(0, 0, _card.ActualWidth, _card.ActualHeight));
+
     private void Place(XamlRoot root)
     {
-        var card = _card.TransformToVisual(null).TransformBounds(new Rect(0, 0, _card.ActualWidth, _card.ActualHeight));
+        var card = CardBounds();
         _from = new LayoutRect(card.X, card.Y, card.Width, card.Height);
         var host = _host!;
         // The page may be drawn a size up (StepScale); the panel, outside the page, matches it.
@@ -266,6 +277,7 @@ internal sealed class CardPreview
         if (s_open == this) s_open = null;
         if (_root is { } root) root.Changed -= OnRootChanged;
         _root = null;
+        _card.EffectiveViewportChanged -= OnCardMoved;
         _focusTarget.ClearValue(AutomationProperties.HelpTextProperty);
         if (_popup is not { IsOpen: true }) return;
         if (animate) Animate(opening: false);

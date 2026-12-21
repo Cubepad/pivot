@@ -58,6 +58,28 @@ public class MapperTests
         Assert.Empty(teams);
     }
 
+    [Theory]
+    [InlineData(1, 1, 2, 120, 109)]
+    [InlineData(2, 2, 1, 109, 120)]
+    [InlineData(null, 2, 1, 109, 120)] // unknown: kept, second row at home
+    public void Team_log_keeps_neutral_court_games_where_both_rows_are_away(int? known, int home, int away, int homePts, int awayPts)
+    {
+        var headers = new[] { "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_NAME", "GAME_ID", "GAME_DATE", "MATCHUP", "WL", "PTS",
+            "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA", "PLUS_MINUS" };
+        object?[] stats = Enumerable.Repeat<object?>(1, 15).ToArray();
+        var t = Table(headers,
+            [1, "AAA", "A", "0062500001", "2025-12-16T00:00:00", "AAA @ BBB", "W", 120, .. stats],
+            [2, "BBB", "B", "0062500001", "2025-12-16T00:00:00", "BBB @ AAA", "L", 109, .. stats]);
+        Assert.Equal(["0062500001"], Mappers.NeutralGames(t));
+
+        var homes = known is { } id ? new Dictionary<string, int> { ["0062500001"] = id } : null;
+        var (games, lines, _) = Mappers.FromTeamGameLog(t, "2025-26", "NBA Cup", homes);
+
+        var g = Assert.Single(games);
+        Assert.Equal((home, away, homePts, awayPts), (g.HomeTeamId, g.AwayTeamId, g.HomePts, g.AwayPts));
+        Assert.Equal(home, Assert.Single(lines, l => l.IsHome).TeamId);
+    }
+
     [Fact]
     public void Player_log_maps_stats()
     {

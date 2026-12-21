@@ -8,8 +8,21 @@ namespace Pivot.Core.Nba;
 /// <summary>Turns NBA.com result tables into Pivot records.</summary>
 public static class Mappers
 {
+    /// <summary>
+    /// Games on a neutral court: both teams' rows read "A @ B", so the log doesn't say which one is the home team.
+    /// </summary>
+    public static IReadOnlyList<string> NeutralGames(StatsTable t) =>
+        t.Rows.GroupBy(r => t.Get<string>(r, "GAME_ID"))
+            .Where(g => g.Count() == 2 && g.All(r => IsAway(t, r)))
+            .Select(g => g.Key).ToList();
+
+    private static bool IsAway(StatsTable t, JsonElement[] row) =>
+        (t.Get<string?>(row, "MATCHUP") ?? "").Contains(" @ ", StringComparison.Ordinal);
+
+    /// <param name="homeTeams">The home team by game id, for <see cref="NeutralGames"/>. One that isn't listed takes the
+    /// second row's team: a game with its sides guessed beats a missing game.</param>
     public static (IReadOnlyList<Game> Games, IReadOnlyList<TeamGameLine> Lines, IReadOnlyList<TeamSeason> Teams)
-        FromTeamGameLog(StatsTable t, string season, string seasonType)
+        FromTeamGameLog(StatsTable t, string season, string seasonType, IReadOnlyDictionary<string, int>? homeTeams = null)
     {
         var games = new List<Game>();
         var lines = new List<TeamGameLine>();
@@ -22,7 +35,13 @@ public static class Mappers
             {
                 var matchup = t.Get<string?>(row, "MATCHUP") ?? "";
                 if (matchup.Contains(" vs. ", StringComparison.Ordinal)) home ??= row;
-                else if (matchup.Contains(" @ ", StringComparison.Ordinal)) away ??= row;
+                else if (IsAway(t, row)) away ??= row;
+            }
+            if (home == null && group.Count() == 2 && group.All(r => IsAway(t, r)))
+            {
+                var rows = group.ToArray();
+                var first = homeTeams != null && homeTeams.TryGetValue(group.Key, out var id) && t.Get<int>(rows[0], "TEAM_ID") == id;
+                (home, away) = first ? (rows[0], rows[1]) : (rows[1], rows[0]);
             }
             if (home == null || away == null) continue; // incomplete game: skip it entirely
 

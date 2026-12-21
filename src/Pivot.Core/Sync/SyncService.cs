@@ -191,7 +191,8 @@ public sealed class SyncService
         IReadOnlyList<Game> games = [];
         IReadOnlyList<TeamGameLine> teamLines = [];
         IReadOnlyList<TeamSeason> teams = [];
-        if (teamLog != null) (games, teamLines, teams) = Mappers.FromTeamGameLog(teamLog, season, type);
+        if (teamLog != null)
+            (games, teamLines, teams) = Mappers.FromTeamGameLog(teamLog, season, type, await HomeTeamsAsync(db, streak, season, teamLog, ct));
         var playerLines = playerLog == null ? [] : Mappers.FromPlayerGameLog(playerLog);
 
         var now = _time.GetUtcNow();
@@ -206,8 +207,23 @@ public sealed class SyncService
         });
     }
 
-    // A past season's schedule, for its game labels only: its games and scores come from the logs.
-    private async Task SyncLabelsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    // The home teams of the log's neutral-court games: from the stored games, else from the season's schedule.
+    private async Task<IReadOnlyDictionary<string, int>> HomeTeamsAsync(PivotDb db, Streak streak, string season, StatsTable log, CancellationToken ct)
+    {
+        var homes = new Dictionary<string, int>();
+        var unknown = new HashSet<string>();
+        foreach (var id in Mappers.NeutralGames(log))
+        {
+            if (db.GetGame(id) is { } stored) homes[id] = stored.HomeTeamId;
+            else unknown.Add(id);
+        }
+        if (unknown.Count == 0) return homes;
+        foreach (var g in Mappers.FromSchedule(await FetchScheduleAsync(streak, season, ct), season))
+            if (unknown.Contains(g.GameId)) homes[g.GameId] = g.HomeTeamId;
+        return homes;
+    }
+
+    private async Task<System.Text.Json.JsonElement> FetchScheduleAsync(Streak streak, string season, CancellationToken ct)
     {
         var json = await _client.GetJsonAsync("scheduleleaguev2", new Dictionary<string, string>
         {
@@ -215,6 +231,13 @@ public sealed class SyncService
             ["Season"] = season,
         }, ct);
         streak.TransportFailures = 0;
+        return json;
+    }
+
+    // A past season's schedule, for its game labels only: its games and scores come from the logs.
+    private async Task SyncLabelsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    {
+        var json = await FetchScheduleAsync(streak, season, ct);
         var games = Mappers.FromSchedule(json, season);
 
         var now = _time.GetUtcNow();
@@ -234,7 +257,8 @@ public sealed class SyncService
 
         IReadOnlyList<Game> games = [];
         IReadOnlyList<TeamGameLine> teamLines = [];
-        if (Pick(teamTables, "LeagueGameLog") is { } teamLog) (games, teamLines, _) = Mappers.FromTeamGameLog(teamLog, season, SeasonTypes.Cup);
+        if (Pick(teamTables, "LeagueGameLog") is { } teamLog)
+            (games, teamLines, _) = Mappers.FromTeamGameLog(teamLog, season, SeasonTypes.Cup, await HomeTeamsAsync(db, streak, season, teamLog, ct));
         var playerLines = Pick(playerTables, "LeagueGameLog") is { } playerLog ? Mappers.FromPlayerGameLog(playerLog) : [];
 
         static bool IsFinalGame(string id) => id.StartsWith(CupFinalPrefix, StringComparison.Ordinal);
@@ -252,12 +276,7 @@ public sealed class SyncService
     // The schedule is its own uncounted unit, like standings: it adds unplayed games and never touches scores.
     private async Task SyncScheduleAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
     {
-        var json = await _client.GetJsonAsync("scheduleleaguev2", new Dictionary<string, string>
-        {
-            ["LeagueID"] = "00",
-            ["Season"] = season,
-        }, ct);
-        streak.TransportFailures = 0;
+        var json = await FetchScheduleAsync(streak, season, ct);
         var games = Mappers.FromSchedule(json, season);
         var teams = Mappers.ScheduleTeams(json, season);
 
