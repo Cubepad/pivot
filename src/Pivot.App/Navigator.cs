@@ -126,7 +126,7 @@ public sealed class Navigator
         if (_frame?.Content is IPageState page) _history.SaveState(page.SaveState());
     }
 
-    private static NavigationTransitionInfo TransitionFor(string tag, bool travel) => NavTransitions.For(tag, travel) switch
+    private static NavigationTransitionInfo TransitionFor(string tag, bool travel) => !Controls.Motion.Enabled ? new SuppressNavigationTransitionInfo() : NavTransitions.For(tag, travel) switch
     {
         NavTransition.Entrance => new EntranceNavigationTransitionInfo(),
         NavTransition.DrillIn => new DrillInNavigationTransitionInfo(),

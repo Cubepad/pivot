@@ -6,7 +6,8 @@
 
     The left-pane item template puts Content between fixed insets, 12 px on the left (the 8 px icon column plus a 4 px
     margin) and 22 px on the right (14 + 8), leaving about 30 px in a 70 px pane. The negative margin hands that back, so
-    labels like "Standings" fit and centre on the whole item. 20 + 4 + a 16 px label + 8 above and below makes it 56 tall.
+    labels like "Standings" fit and centre on the whole item. Measured from the Store: 58 tall tiles, small grey labels,
+    grey icons, and a selected icon in the same blue as the strip beside it.
 -->
 <UserControl
     x:Class="Pivot.App.Controls.RailIcon"
@@ -18,7 +19,8 @@
     IsTabStop="False"
     AutomationProperties.AccessibilityView="Raw">
 
-    <Grid Padding="0,8">
+    <!-- 60 here is a 58 px tile: the item template takes a pixel off above and below. -->
+    <Grid Height="60" Padding="0,10,0,0">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="SelectionStates">
                 <VisualStateGroup.Transitions>
@@ -31,9 +33,9 @@
                 <VisualState x:Name="Unselected" />
                 <VisualState x:Name="Selected">
                     <VisualState.Setters>
-                        <Setter Target="Glyph.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <Setter Target="Shape.Fill" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <Setter Target="Shape.Stroke" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <Setter Target="Glyph.Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="Shape.Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="Shape.Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                     <Storyboard>
                         <DoubleAnimation Storyboard.TargetName="LabelBlock" Storyboard.TargetProperty="Opacity" To="0" Duration="0" />
@@ -52,12 +54,12 @@
                 <Grid.RenderTransform>
                     <CompositeTransform x:Name="Pop" />
                 </Grid.RenderTransform>
-                <FontIcon x:Name="Glyph" FontSize="20" Visibility="Collapsed" />
-                <Path x:Name="Shape" Stretch="None" StrokeThickness="1.5" StrokeLineJoin="Round"
+                <FontIcon x:Name="Glyph" FontSize="20" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Path x:Name="Shape" Stretch="None" StrokeThickness="1.25" StrokeLineJoin="Round"
                       Fill="Transparent" Stroke="{Binding Foreground, ElementName=Glyph}" Visibility="Collapsed" />
             </Grid>
 
-            <TextBlock x:Name="LabelBlock" FontSize="12" HorizontalAlignment="Center"
+            <TextBlock x:Name="LabelBlock" FontSize="11" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
         </StackPanel>
     </Grid>

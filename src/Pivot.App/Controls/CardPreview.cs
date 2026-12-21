@@ -30,6 +30,9 @@ internal sealed class CardPreview
     private static readonly TimeSpan LeaveGrace = TimeSpan.FromMilliseconds(80);
     private static CardPreview? s_open;
 
+    /// <summary>The Game previews switch on the Settings page.</summary>
+    public static bool Allowed { get; set; } = true;
+
     private readonly FrameworkElement _card;
     private readonly Control _focusTarget;         // the focusable surface: its focus state and help text
     private readonly Func<GameListItem?> _game;
@@ -103,7 +106,7 @@ internal sealed class CardPreview
 
     private void Arm()
     {
-        if (_open) return;
+        if (_open || !Allowed) return;
         _openTimer ??= Timer(PreviewPlacement.Delay, () => _ = OpenAsync());
         _openTimer.Stop();
         _openTimer.Start();

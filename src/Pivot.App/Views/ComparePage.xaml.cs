@@ -427,6 +427,7 @@ public sealed partial class ComparePage : Page
         var name = new TextBox { Header = "Name", PlaceholderText = "Leave blank to name it after the players" };
         var dialog = new ContentDialog
         {
+            RequestedTheme = ActualTheme, // a dialog sits outside the window's own theme
             XamlRoot = XamlRoot,
             Title = "Save comparison",
             Content = name,

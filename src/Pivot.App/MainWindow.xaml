@@ -95,7 +95,7 @@
                 <ColumnDefinition x:Name="TitleBoxColumn" Width="Auto" />
                 <ColumnDefinition x:Name="TitleRightColumn" Width="*" />
             </Grid.ColumnDefinitions>
-            <StackPanel x:Name="TitleLeft" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <StackPanel x:Name="TitleLeft" Orientation="Horizontal" Spacing="2" Margin="18,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center">
                 <StackPanel.Resources>
                     <!-- Title bar buttons: no fill or border, also when disabled; these keys reach only these two. -->
                     <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
@@ -105,10 +105,15 @@
                     <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                 </StackPanel.Resources>
-                <Image Source="Assets/Square44x44Logo.targetsize-24_altform-unplated.png" Width="16" Height="16"
-                       VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                <!-- The app's mark: a basketball, sized and placed like the Store's icon. -->
+                <Viewbox Width="18" Height="18" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <Grid Width="20" Height="20">
+                    <Ellipse Fill="#E8702A" />
+                    <Path Stroke="#4A1D05" StrokeThickness="1.3" Data="M10,0.6 V19.4 M0.6,10 H19.4 M3.6,3.2 C7.6,7 7.6,13 3.6,16.8 M16.4,3.2 C12.4,7 12.4,13 16.4,16.8" />
+                    </Grid>
+                </Viewbox>
                 <TextBlock Text="Pivot" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                           Margin="10,0,12,0" />
+                           Margin="15,0,12,0" />
                 <Button x:Name="BackButton" Width="40" Height="32" Padding="0" IsEnabled="False"
                         ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back"
                         Click="BackButton_Click">
@@ -194,14 +199,32 @@
                         PaneDisplayMode="Left"
                         IsPaneToggleButtonVisible="False"
                         IsPaneOpen="True"
-                        OpenPaneLength="70"
+                        OpenPaneLength="71"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False">
             <NavigationView.Resources>
-                <!-- The content's corner beside the rail and under the arrows: a little rounder than the default 8. -->
-                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">12,0,0,0</CornerRadius>
-                <!-- The Microsoft Store's proportions: a 24 px strip beside a 56 px tile (the default strip is 16). -->
+                <ResourceDictionary>
+                <!-- Measured from the Microsoft Store: tiles about 65 x 58, one every 62, starting level with the content's top
+                     edge; a 24 px strip; and a selected tile that clearly stands out. The content's corner is a touch
+                     rounder than the default 8. -->
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#2BFFFFFF" />
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#33FFFFFF" />
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#22FFFFFF" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Light">
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#17000000" />
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#1E000000" />
+                        <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#12000000" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast" />
+                </ResourceDictionary.ThemeDictionaries>
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">10,0,0,0</CornerRadius>
+                <Thickness x:Key="NavigationViewItemButtonMargin">2,2,4,2</Thickness>
+                <Thickness x:Key="NavigationViewPaneContentGridMargin">-1,-2,-1,3</Thickness>
                 <x:Double x:Key="NavigationViewSelectionIndicatorHeight">24</x:Double>
+                </ResourceDictionary>
             </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Tag="Home" AutomationProperties.Name="Home">

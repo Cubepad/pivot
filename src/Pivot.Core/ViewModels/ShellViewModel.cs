@@ -111,10 +111,21 @@ public partial class ShellViewModel : ObservableObject
         }
     }
 
+    private DateTimeOffset? _lastAttempt; // also after a failed run, so being offline doesn't retry every minute
+
+    /// <summary>Syncs when the last run, finished or failed, is at least <paramref name="minutes"/> old. 0 never syncs.</summary>
+    public Task SyncIfDue(int minutes)
+    {
+        if (minutes <= 0) return Task.CompletedTask;
+        var last = _lastAttempt is { } a && !(LastUpdated > a) ? a : LastUpdated;
+        return last is { } at && _time.GetUtcNow() - at < TimeSpan.FromMinutes(minutes) ? Task.CompletedTask : StartSyncAsync();
+    }
+
     /// <summary>Runs the sync; never throws into the caller. Does nothing while one runs or when sync is unavailable.</summary>
     public async Task StartSyncAsync()
     {
         if (!CanRefresh) return;
+        _lastAttempt = _time.GetUtcNow();
         IsSyncing = true;
         LastSyncError = null;
         var ranToEnd = false;

@@ -54,6 +54,29 @@ public sealed class ShellViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SyncIfDue_waits_for_the_interval_also_after_a_failure()
+    {
+        var (runs, fail) = (0, false);
+        var time = new FakeTime(T0);
+        var vm = MakeWithDb((_, _) => { runs++; return fail ? throw new IOException("offline") : Task.CompletedTask; }, time);
+        await vm.SyncIfDue(0);
+        Assert.Equal(0, runs);
+        await vm.SyncIfDue(30); // never synced
+        time.Now = T0.AddMinutes(29);
+        await vm.SyncIfDue(30);
+        Assert.Equal(1, runs);
+        time.Now = T0.AddMinutes(30);
+        fail = true;
+        await vm.SyncIfDue(30);
+        time.Now = T0.AddMinutes(31);
+        await vm.SyncIfDue(30);
+        Assert.Equal(2, runs);
+        time.Now = T0.AddMinutes(60);
+        await vm.SyncIfDue(30);
+        Assert.Equal(3, runs);
+    }
+
+    [Fact]
     public async Task LastUpdatedText_follows_LastUpdated()
     {
         var vm = MakeWithDb();

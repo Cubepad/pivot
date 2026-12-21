@@ -83,7 +83,8 @@ public partial class App : Application
             shell.SyncStatusText = ""; // nothing to report until Refresh runs a sync this session
         }
 
-        _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>());
+        _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
+            Services.GetRequiredService<AppSettings>());
         _window.Activate();
 
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.

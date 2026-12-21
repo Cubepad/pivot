@@ -35,6 +35,8 @@ public static class RecentSearches
         }
     }
 
+    public static void Clear(PivotDb db) => db.SetSetting(SettingKey, "");
+
     public static IReadOnlyList<RecentSearch> Add(PivotDb db, RecentSearch item)
     {
         var list = Load(db).Where(r => !(r.Kind == item.Kind && r.Id == item.Id && r.Season == item.Season)).ToList();

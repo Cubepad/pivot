@@ -26,6 +26,9 @@ public sealed partial class TeamSurfaceLayer : Grid
     // UI thread only. Shared by every layer, so a card and the page it opens reuse one picture.
     private static readonly Dictionary<object, ImageBrush> Cache = new();
 
+    /// <summary>The Team colours switch on the Settings page. Off, every layer is empty and the plain card or page shows.</summary>
+    public static bool Allowed { get; set; } = true;
+
     private readonly Rectangle _picture = new() { IsHitTestVisible = false };
 
     public static readonly DependencyProperty RadiusProperty = DependencyProperty.Register(
@@ -72,10 +75,11 @@ public sealed partial class TeamSurfaceLayer : Grid
     private void Render()
     {
         var dark = ActualTheme == ElementTheme.Dark;
-        object key = (_kind, _firstId, _secondId, _season, dark);
+        var kind = Allowed ? _kind : Kind.None;
+        object key = (kind, _firstId, _secondId, _season, dark);
         if (key.Equals(_drawn)) return;
         _drawn = key;
-        _picture.Fill = _kind == Kind.None ? null : Picture(key, dark);
+        _picture.Fill = kind == Kind.None ? null : Picture(key, dark);
     }
 
     private ImageBrush Picture(object key, bool dark)

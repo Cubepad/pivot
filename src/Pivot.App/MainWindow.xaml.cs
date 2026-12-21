@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pivot.App.Controls;
 using Pivot.App.Views;
+using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Search;
 using Pivot.Core.StatSearch;
@@ -24,12 +25,16 @@ public sealed partial class MainWindow : Window
 
     public ShellViewModel ViewModel { get; }
 
-    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb)
+    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb, AppSettings settings)
     {
         ViewModel = viewModel;
         _navigator = navigator;
         _openDb = openDb;
         InitializeComponent();
+
+        // Settings that reach the whole window, now and whenever they change.
+        Apply(settings);
+        settings.PropertyChanged += (_, _) => Apply(settings);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -48,7 +53,7 @@ public sealed partial class MainWindow : Window
             FollowPage();
         };
         navigator.Attach(ContentFrame, Nav);
-        navigator.Go("Home");
+        navigator.Go(settings.StartPage);
 
         // Rail: the selected item fills its icon, hides its label and plays its animation (silently the first time).
         Nav.SelectionChanged += (_, _) => UpdateRail(animate: true);
@@ -78,9 +83,26 @@ public sealed partial class MainWindow : Window
         // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
         _lastUpdatedTimer.Interval = TimeSpan.FromMinutes(1);
-        _lastUpdatedTimer.Tick += (_, _) => ViewModel.RefreshLastUpdatedText();
+        _lastUpdatedTimer.Tick += (_, _) =>
+        {
+            ViewModel.RefreshLastUpdatedText();
+            _ = ViewModel.SyncIfDue(settings.SyncEveryMinutes);
+        };
         _lastUpdatedTimer.Start();
         Closed += (_, _) => _lastUpdatedTimer.Stop();
+    }
+
+    private void Apply(AppSettings settings)
+    {
+        RootGrid.RequestedTheme = settings.Theme switch
+        {
+            "Light" => ElementTheme.Light,
+            "Dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        Motion.Allowed = settings.Animations;
+        CardPreview.Allowed = settings.GamePreviews;
+        TeamSurfaceLayer.Allowed = settings.TeamColours; // read as each page is built
     }
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
@@ -90,6 +112,41 @@ public sealed partial class MainWindow : Window
         foreach (var item in Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>())
         {
             if (item.Content is RailIcon icon) icon.SetSelected(ReferenceEquals(item, Nav.SelectedItem), animate);
+        }
+        _ = FixStripsAsync();
+    }
+
+    /// <summary>
+    /// Going to a page without a rail item (a player, a search answer) clears the selection, but NavigationView can leave
+    /// its blue strip beside the last item, notably the first time a footer item was used. Hides it then, and shows
+    /// it again when an item is next selected; once at once, and once after NavigationView's own animation.
+    /// </summary>
+    private async Task FixStripsAsync()
+    {
+        await Task.Delay(50);
+        FixStrips();
+        await Task.Delay(700);
+        FixStrips();
+
+        void FixStrips()
+        {
+            foreach (var item in Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>())
+            {
+                if (Strip(item) is not { } strip) continue;
+                if (ReferenceEquals(item, Nav.SelectedItem)) strip.Opacity = 1;
+                else if (Nav.SelectedItem is null) strip.Opacity = 0; // otherwise it may still be sliding to the new item
+            }
+        }
+
+        static UIElement? Strip(DependencyObject root)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                if (child is FrameworkElement { Name: "SelectionIndicator" } found) return found;
+                if (Strip(child) is { } deeper) return deeper;
+            }
+            return null;
         }
     }
 

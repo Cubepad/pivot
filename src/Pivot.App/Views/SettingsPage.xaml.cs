@@ -1,20 +1,210 @@
+using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Pivot.App.Controls;
+using Pivot.Core;
+using Pivot.Core.StatSearch;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>App preferences. Edits the shell's view model, which saves each change at once.</summary>
+/// <summary>Every preference, each saved and applied the moment it changes, and what the app keeps on this PC.</summary>
 public sealed partial class SettingsPage : Page
 {
-    public ShellViewModel ViewModel { get; }
+    private const double TwoColumnWidth = 1000;
+
+    private readonly Dictionary<int, ToggleButton> _teamButtons = new();
+    private bool _showing; // the controls are being set from the settings, not by the user
+
+    public SettingsViewModel ViewModel { get; }
+    public AppSettings Settings => ViewModel.Settings;
+    public ShellViewModel Shell => ViewModel.Shell;
 
     public SettingsPage()
     {
-        ViewModel = ((App)Application.Current).Services.GetRequiredService<ShellViewModel>();
+        ViewModel = ((App)Application.Current).Services.GetRequiredService<SettingsViewModel>();
         InitializeComponent();
-        Loaded += (_, _) => Bindings.Initialize(); // re-hooks x:Bind after StopTracking; no-op otherwise
-        Unloaded += (_, _) => Bindings.StopTracking(); // the view model is a singleton: don't keep this page alive
+        Fill(ThemeBox, AppSettings.Themes, t => t == "System" ? "Same as Windows" : t);
+        Fill(StartBox, AppSettings.StartPages, p => p);
+        Fill(SyncBox, AppSettings.SyncIntervals, m => m switch
+        {
+            0 => "Never",
+            < 60 => $"Every {m} minutes",
+            60 => "Every hour",
+            _ => $"Every {m / 60} hours",
+        });
+        Loaded += (_, _) =>
+        {
+            Bindings.Initialize(); // re-hooks x:Bind after StopTracking; no-op otherwise
+            Settings.PropertyChanged += Settings_Changed;
+            Shell.SyncCompleted += Shell_SyncCompleted;
+            ViewModel.PropertyChanged += ViewModel_Changed;
+            ShowChoices();
+            _ = ViewModel.Load();
+        };
+        Unloaded += (_, _) =>
+        {
+            // The settings and the shell outlive this page: don't let them keep it.
+            Bindings.StopTracking();
+            Settings.PropertyChanged -= Settings_Changed;
+            Shell.SyncCompleted -= Shell_SyncCompleted;
+            ViewModel.PropertyChanged -= ViewModel_Changed;
+        };
+    }
+
+    // ---- Shown text ----
+
+    public bool HasText(string? s) => !string.IsNullOrEmpty(s);
+
+    public bool Not(bool value) => !value;
+
+    public bool WindowsAnimates => Motion.WindowsAnimates;
+
+    public string AnimationsDetail => WindowsAnimates ? "Page changes, previews and other movement" : "Turned off in Windows, under Accessibility, Visual effects";
+
+    public string VersionText
+    {
+        get
+        {
+            var v = Windows.ApplicationModel.Package.Current.Id.Version;
+            return $"Pivot {v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
+    public string SyncDetail(bool isSyncing, string status, string lastUpdated) =>
+        isSyncing ? (status.StartsWith("Syncing", StringComparison.Ordinal) ? status : "Syncing\u2026") : lastUpdated;
+
+    public Visibility NeedsSetup(LocalModelState state) => state == LocalModelState.NeedsSetup ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility IsReady(LocalModelState state) => state == LocalModelState.Ready ? Visibility.Visible : Visibility.Collapsed;
+
+    public string ModelDetail(LocalModelState state) => state switch
+    {
+        LocalModelState.Ready => "Works out questions the built-in reader can't. It runs on this PC, so what you type stays here.",
+        LocalModelState.NeedsSetup => "Windows can set up its own AI to work out harder questions. It runs on this PC.",
+        _ => "This PC doesn't have Windows' on-device AI. Advanced search uses its built-in reader.",
+    };
+
+    // ---- Lists ----
+
+    private static void Fill<T>(ComboBox box, IReadOnlyList<T> values, Func<T, string> text) where T : notnull
+    {
+        foreach (var value in values) box.Items.Add(new ComboBoxItem { Content = text(value), Tag = value });
+    }
+
+    private void ShowChoices()
+    {
+        _showing = true;
+        Select(ThemeBox, Settings.Theme);
+        Select(StartBox, Settings.StartPage);
+        Select(SyncBox, Settings.SyncEveryMinutes);
+        _showing = false;
+    }
+
+    private static void Select(ComboBox box, object value) =>
+        box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => value.Equals(i.Tag));
+
+    private void Settings_Changed(object? sender, PropertyChangedEventArgs e) => ShowChoices();
+
+    private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && ThemeBox.SelectedItem is ComboBoxItem { Tag: string theme }) Settings.Theme = theme;
+    }
+
+    private void StartBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && StartBox.SelectedItem is ComboBoxItem { Tag: string page }) Settings.StartPage = page;
+    }
+
+    private void SyncBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && SyncBox.SelectedItem is ComboBoxItem { Tag: int minutes }) Settings.SyncEveryMinutes = minutes;
+    }
+
+    // ---- Favourite teams ----
+
+    private void ViewModel_Changed(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.Teams)) ShowTeams();
+    }
+
+    /// <summary>One button per team. The buttons stay when only a favourite changed, so keyboard focus isn't lost.</summary>
+    private void ShowTeams()
+    {
+        if (!ViewModel.Teams.Select(t => t.TeamId).SequenceEqual(_teamButtons.Keys))
+        {
+            _teamButtons.Clear();
+            foreach (var team in ViewModel.Teams) _teamButtons.Add(team.TeamId, TeamButton(team));
+            TeamsRepeater.ItemsSource = _teamButtons.Values.ToList();
+        }
+        foreach (var team in ViewModel.Teams) _teamButtons[team.TeamId].IsChecked = team.IsFavourite;
+    }
+
+    private ToggleButton TeamButton(FavouriteChoice team)
+    {
+        var button = new ToggleButton
+        {
+            Padding = new Thickness(8, 4, 12, 5),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8,
+                Children =
+                {
+                    new TeamLogo { TeamId = team.TeamId, Season = team.Season, Abbreviation = team.Abbr, Size = 24 },
+                    new TextBlock { Text = team.Name, VerticalAlignment = VerticalAlignment.Center },
+                },
+            },
+        };
+        AutomationProperties.SetName(button, team.Name);
+        button.Click += (_, _) => _ = ViewModel.SetFavourite(team.TeamId, button.IsChecked == true);
+        return button;
+    }
+
+    // ---- Buttons ----
+
+    private void SyncNow_Click(object sender, RoutedEventArgs e) => _ = Shell.StartSyncAsync();
+
+    private void Shell_SyncCompleted(object? sender, EventArgs e) => _ = ViewModel.Load();
+
+    private void SetUpModel_Click(object sender, RoutedEventArgs e) => _ = ViewModel.SetUpModel();
+
+    private void ClearRecents_Click(object sender, RoutedEventArgs e) => _ = ViewModel.ClearRecentSearches();
+
+    private void ClearPictures_Click(object sender, RoutedEventArgs e)
+    {
+        PicturesFlyout.Hide();
+        _ = ViewModel.ClearPictures();
+    }
+
+    private void Reset_Click(object sender, RoutedEventArgs e)
+    {
+        ResetFlyout.Hide();
+        ViewModel.Reset();
+    }
+
+    private void ErrorBar_Closed(InfoBar sender, object args) => ViewModel.Error = null;
+
+    private async void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            // Windows keeps a packaged app's local files under its own package folder; File Explorer needs that real path.
+            var folder = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "Local", "Pivot");
+            if (!Directory.Exists(folder)) folder = AppServices.DataFolder;
+            if (!await Windows.System.Launcher.LaunchFolderPathAsync(folder)) ViewModel.Error = "Windows couldn't open " + folder;
+        }
+        catch (Exception ex) { ViewModel.Error = ex.Message; }
+    }
+
+    private void Columns_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wide = e.NewSize.Width >= TwoColumnWidth;
+        SecondColumn.Width = wide ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Columns.ColumnSpacing = wide ? 32 : 0;
+        Grid.SetColumn(Second, wide ? 1 : 0);
+        Grid.SetRow(Second, wide ? 0 : 1);
     }
 }

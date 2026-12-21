@@ -5,20 +5,183 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls">
 
-    <Grid Padding="{StaticResource PagePadding}">
-        <controls:PageColumn MaxContentWidth="720">
-            <StackPanel Spacing="16">
-                <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+    <Page.Resources>
+        <Style x:Key="SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="Section" TargetType="StackPanel">
+            <Setter Property="Spacing" Value="4" />
+        </Style>
+        <Style x:Key="Choice" TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+            <Setter Property="MinWidth" Value="168" />
+        </Style>
+        <Style x:Key="Switch" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+            <Setter Property="MinWidth" Value="0" />
+            
+        </Style>
+        <!-- An expander's header is a setting card without its own box. -->
+        <Style x:Key="HeaderCard" TargetType="controls:SettingCard" BasedOn="{StaticResource DefaultSettingCardStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0,12" />
+        </Style>
+    </Page.Resources>
 
-                <StackPanel Spacing="4">
-                    <ToggleSwitch Header="Sync on startup"
-                                  IsOn="{x:Bind ViewModel.SyncOnStartup, Mode=TwoWay}" />
-                    <TextBlock Text="When off, Pivot only syncs when you press Refresh."
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" />
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space16}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+        <InfoBar x:Name="ErrorBar" Grid.Row="1" Severity="Error" IsClosable="True" Title="That didn't work" CloseButtonClick="ErrorBar_Closed"
+                 Message="{x:Bind ViewModel.Error, Mode=OneWay}" IsOpen="{x:Bind HasText(ViewModel.Error), Mode=OneWay}"
+                 Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" />
+
+        <ScrollViewer Grid.Row="2" Margin="-32,0" Padding="32,0">
+            <!-- Two columns in a wide window, one under the other in a narrow one (SettingsPage.xaml.cs). -->
+            <Grid x:Name="Columns" ColumnSpacing="{StaticResource Space32}" RowSpacing="{StaticResource Space24}" Padding="0,0,0,32"
+                  SizeChanged="Columns_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="SecondColumn" Width="0" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Spacing="{StaticResource Space24}">
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE790;" Title="Theme" Description="Light, dark, or whatever Windows is using">
+                            <ComboBox x:Name="ThemeBox" Style="{StaticResource Choice}" SelectionChanged="ThemeBox_SelectionChanged" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE771;" Title="Team colours" Description="Tint game cards, games and team pages with the teams' colours">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.TeamColours, Mode=TwoWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE8B0;" Title="Game previews" Description="Open a bigger preview when you rest the mouse on a game that has been played">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.GamePreviews, Mode=TwoWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE945;" Title="Animations" Description="{x:Bind AnimationsDetail}">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.Animations, Mode=TwoWay}" IsEnabled="{x:Bind WindowsAnimates}" />
+                        </controls:SettingCard>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Start and favourites" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE7E8;" Title="Open Pivot on" Description="The page you see first">
+                            <ComboBox x:Name="StartBox" Style="{StaticResource Choice}" SelectionChanged="StartBox_SelectionChanged" />
+                        </controls:SettingCard>
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Favourite teams">
+                            <Expander.Header>
+                                <controls:SettingCard Style="{StaticResource HeaderCard}" Glyph="&#xE734;" Title="Favourite teams"
+                                                      Description="{x:Bind ViewModel.FavouritesText, Mode=OneWay}" />
+                            </Expander.Header>
+                            <ItemsRepeater x:Name="TeamsRepeater">
+                                <ItemsRepeater.Layout>
+                                    <controls:WrapRepeaterLayout Spacing="8" LineSpacing="8" />
+                                </ItemsRepeater.Layout>
+                            </ItemsRepeater>
+                        </Expander>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Advanced search" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE99A;" Title="On-device AI" Description="{x:Bind ModelDetail(ViewModel.ModelState), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.SettingUpModel, Mode=OneWay}" />
+                                <Button Content="Set up" Click="SetUpModel_Click" IsEnabled="{x:Bind Not(ViewModel.SettingUpModel), Mode=OneWay}"
+                                        Visibility="{x:Bind NeedsSetup(ViewModel.ModelState), Mode=OneWay}" />
+                                <ToggleSwitch Style="{StaticResource Switch}" AutomationProperties.Name="On-device AI"
+                                              IsOn="{x:Bind Settings.OnDeviceAi, Mode=TwoWay}"
+                                              Visibility="{x:Bind IsReady(ViewModel.ModelState), Mode=OneWay}" />
+                            </StackPanel>
+                        </controls:SettingCard>
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
-        </controls:PageColumn>
+
+                <StackPanel x:Name="Second" Grid.Row="1" Spacing="{StaticResource Space24}">
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Updating stats" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE895;" Title="Stats from NBA.com"
+                                              Description="{x:Bind SyncDetail(Shell.IsSyncing, Shell.SyncStatusText, Shell.LastUpdatedText), Mode=OneWay}">
+                            <Button Content="Update now" Click="SyncNow_Click" IsEnabled="{x:Bind Shell.CanRefresh, Mode=OneWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE7B5;" Title="Update when Pivot opens" Description="When off, open with the stats already on this PC">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Shell.SyncOnStartup, Mode=TwoWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE823;" Title="Update while Pivot is open" Description="Handy on game nights">
+                            <ComboBox x:Name="SyncBox" Style="{StaticResource Choice}" SelectionChanged="SyncBox_SelectionChanged" />
+                        </controls:SettingCard>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Storage" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE9D9;" Title="Stats" Description="{x:Bind ViewModel.StatsText, Mode=OneWay}">
+                            <Button Content="Open folder" Click="OpenFolder_Click" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE91B;" Title="Logos and photos" Description="{x:Bind ViewModel.PicturesText, Mode=OneWay}">
+                            <Button Content="Clear" AutomationProperties.Name="Clear logos and photos" IsEnabled="{x:Bind ViewModel.HasPictures, Mode=OneWay}">
+                                <Button.Flyout>
+                                    <Flyout x:Name="PicturesFlyout">
+                                        <StackPanel Spacing="12" MaxWidth="280">
+                                            <TextBlock TextWrapping="Wrap" Text="Clear the stored logos and photos? Each one downloads again the next time it's needed." />
+                                            <Button Content="Clear" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="ClearPictures_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE81C;" Title="Recent searches" Description="Shown when you click into the empty search box">
+                            <Button Content="Clear" AutomationProperties.Name="Clear recent searches" Click="ClearRecents_Click"
+                                    IsEnabled="{x:Bind ViewModel.HasRecentSearches, Mode=OneWay}" />
+                        </controls:SettingCard>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="About" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE946;" Title="{x:Bind VersionText}"
+                                              Description="Stats, logos and photos come from NBA.com. Pivot isn't affiliated with the NBA." />
+                        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Keyboard and mouse">
+                            <Expander.Header>
+                                <controls:SettingCard Style="{StaticResource HeaderCard}" Glyph="&#xE765;" Title="Keyboard and mouse"
+                                                      Description="Shortcuts for getting around" />
+                            </Expander.Header>
+                            <Grid ColumnSpacing="24" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Alt + Left, or the mouse's back button" />
+                                <TextBlock Grid.Column="1" Text="Back" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="1" Text="Alt + Right, or the mouse's forward button" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="Forward" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="2" Text="Esc" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="Close a preview, or leave advanced search" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </Expander>
+                        <controls:SettingCard Glyph="&#xE777;" Title="Reset settings" Description="Favourite teams, saved items and stats stay">
+                            <Button Content="Reset">
+                                <Button.Flyout>
+                                    <Flyout x:Name="ResetFlyout">
+                                        <StackPanel Spacing="12" MaxWidth="280">
+                                            <TextBlock TextWrapping="Wrap" Text="Put every setting on this page back to how it was at first?" />
+                                            <Button Content="Reset" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="Reset_Click" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </controls:SettingCard>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>

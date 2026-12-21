@@ -77,7 +77,7 @@ public sealed partial class RailIcon : UserControl
         _selected = selected;
         if (Glyphs.TryGetValue(Kind, out var pair)) Glyph.Glyph = selected ? pair.Filled : pair.Outline;
         VisualStateManager.GoToState(this, selected ? "Selected" : "Unselected", animate);
-        if (selected && changed && animate && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) PlayPop();
+        if (selected && changed && animate && Motion.Enabled) PlayPop();
     }
 
     private void ApplyKind()

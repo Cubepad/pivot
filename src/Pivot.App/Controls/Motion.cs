@@ -5,12 +5,17 @@ using Microsoft.UI.Xaml.Hosting;
 
 namespace Pivot.App.Controls;
 
-/// <summary>The app's small movements. Every one is skipped when Windows' animation effects are off.</summary>
+/// <summary>The app's small movements. Every one is skipped when Windows' animation effects, or Pivot's own, are off.</summary>
 internal static class Motion
 {
     private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
 
-    public static bool Enabled => Settings.AnimationsEnabled;
+    /// <summary>The Animations switch on the Settings page.</summary>
+    public static bool Allowed { get; set; } = true;
+
+    public static bool WindowsAnimates => Settings.AnimationsEnabled;
+
+    public static bool Enabled => Allowed && WindowsAnimates;
 
     /// <summary>Fades an element in while it slides from an offset into its place.</summary>
     public static void Enter(UIElement element, float dx = 0, float dy = 16, int delayMs = 0, int durationMs = 320)

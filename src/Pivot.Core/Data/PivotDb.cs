@@ -919,6 +919,15 @@ public sealed class PivotDb : IDisposable
         return new GameDetailsState(r.GetInt32(0) != 0, r.GetInt32(1) != 0, r.GetInt32(2) != 0, fetchedAt);
     }
 
+    /// <summary>How many played games are stored, and the first and last season they come from.</summary>
+    public (int Games, string First, string Last) PlayedGamesSummary()
+    {
+        using var cmd = Cmd("SELECT COUNT(*), COALESCE(MIN(season), ''), COALESCE(MAX(season), '') FROM games WHERE home_pts IS NOT NULL");
+        using var r = cmd.ExecuteReader();
+        r.Read();
+        return (r.GetInt32(0), r.GetString(1), r.GetString(2));
+    }
+
     public string? GetSetting(string key)
     {
         using var cmd = Cmd("SELECT value FROM settings WHERE key = $key");

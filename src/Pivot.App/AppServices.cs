@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
+using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Images;
@@ -17,6 +18,10 @@ namespace Pivot.App;
 /// <summary>Composition root. Each consumer opens its own PivotDb (not thread-safe, never shared).</summary>
 internal static class AppServices
 {
+    /// <summary>Where the database, pictures and error log live, as the app itself sees it.</summary>
+    public static string DataFolder { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pivot");
+
     public static ServiceProvider Build(DispatcherQueue ui)
     {
         var services = new ServiceCollection();
@@ -28,7 +33,7 @@ internal static class AppServices
         services.AddSingleton<INbaStatsClient>(sp =>
             new NbaStatsClient(sp.GetRequiredService<HttpClient>(), TimeSpan.FromMilliseconds(700)));
 
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pivot");
+        var dir = DataFolder;
         Directory.CreateDirectory(dir);
         var cs = new SqliteConnectionStringBuilder
         {
@@ -87,7 +92,25 @@ internal static class AppServices
         // One instance: every bookmark button follows it.
         services.AddSingleton(sp => new SavedMarks(sp.GetRequiredService<Func<PivotDb>>()));
 
-        services.AddSingleton<ILocalModel, LocalLanguageModel>();
+        // First asked for after the database is migrated: its constructor reads the settings table.
+        services.AddSingleton(sp => new AppSettings(sp.GetRequiredService<Func<PivotDb>>()));
+
+        services.AddSingleton<LocalLanguageModel>();
+        services.AddSingleton<ILocalModel>(sp =>
+        {
+            var settings = sp.GetRequiredService<AppSettings>();
+            return new SwitchedModel(sp.GetRequiredService<LocalLanguageModel>(), () => settings.OnDeviceAi);
+        });
+
+        services.AddTransient(sp => new SettingsViewModel(
+            sp.GetRequiredService<AppSettings>(),
+            sp.GetRequiredService<ShellViewModel>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            sp.GetRequiredService<ImageCache>(),
+            sp.GetRequiredService<LocalLanguageModel>(), // the model itself, not the user's switch
+            () => DateOnly.FromDateTime(DateTime.Now),
+            Path.Combine(dir, "pivot.db"),
+            a => ui.TryEnqueue(() => a())));
 
         services.AddTransient(sp => new StatSearchViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

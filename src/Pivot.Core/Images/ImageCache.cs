@@ -50,6 +50,43 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
         return null;
     }
 
+    /// <summary>How many pictures are stored and how much room they take.</summary>
+    public (int Count, long Bytes) Usage()
+    {
+        var (count, bytes) = (0, 0L);
+        try
+        {
+            foreach (var file in Files())
+            {
+                if (file.Extension is not (".svg" or ".png")) continue;
+                count++;
+                bytes += file.Length;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* changing under us: what was counted so far */ }
+        return (count, bytes);
+    }
+
+    /// <summary>
+    /// Deletes every stored picture, and what is remembered about missing or failed ones. Waits for a running download, so
+    /// none is cut off halfway. A file in use is left.
+    /// </summary>
+    public async Task ClearAsync(CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            foreach (var file in Files().ToList()) TryDelete(file.FullName);
+            _gaveUp.Clear();
+        }
+        finally { _gate.Release(); }
+    }
+
+    // Only the cache's own two folders and file types, whatever else may be under the root.
+    private IEnumerable<FileInfo> Files() => new[] { "teams", "players" }
+        .Select(folder => new DirectoryInfo(Path.Combine(root, folder))).Where(d => d.Exists)
+        .SelectMany(d => d.EnumerateFiles()).Where(f => f.Extension is ".svg" or ".png" or ".missing" or ".tmp");
+
     /// <summary>Rewrites a logo cached before styles were inlined; any failure leaves the file as it was.</summary>
     private static void ConvertStyledLogo(string path, byte[] bytes)
     {
