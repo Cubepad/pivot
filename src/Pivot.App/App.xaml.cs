@@ -20,6 +20,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        AppDomain.CurrentDomain.FirstChanceException += (_, a) => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pivot", "firstchance.log"), $"[{DateTimeOffset.Now:O}] {a.Exception}\n{Environment.StackTrace}\n\n"); } catch { } }; // TEMP DIAG
         UnhandledException += OnUnhandledException;
     }
 
