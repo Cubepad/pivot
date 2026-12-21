@@ -1,24 +1,11 @@
 using System.ComponentModel;
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using Pivot.Core.Games;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
-
-/// <summary>
-/// A game in the day's list, formatted for display. Scores are blank until the game has one; Status then says "Live",
-/// "Final" or the tip-off time, and the accessible name ("BOS at LAL, 7:30 PM") carries it.
-/// </summary>
-public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScore, string HomeAbbr, string HomeScore,
-    string Status, IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, string AutomationName)
-{
-    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
-    public override string ToString() => AutomationName;
-}
 
 public sealed partial class GamesPage : Page, IPageState
 {
@@ -139,15 +126,6 @@ public sealed partial class GamesPage : Page, IPageState
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
         _scroll.TryApply();
-    }
-
-    public static GameRowItem Item(GameListItem g)
-    {
-        var away = g.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        var home = g.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        var score = g.AwayPts != null && g.HomePts != null ? $"{g.AwayAbbr} {away}, {g.HomeAbbr} {home}" : $"{g.AwayAbbr} at {g.HomeAbbr}";
-        return new GameRowItem(g.GameId, g.AwayAbbr, away, g.HomeAbbr, home, g.Status, g.Sparkline,
-            g.AwayTeamId, g.HomeTeamId, g.Season, $"{score}, {g.Status}");
     }
 
     // ---- UI → view model ----
