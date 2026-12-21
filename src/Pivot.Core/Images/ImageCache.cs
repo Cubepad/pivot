@@ -36,12 +36,37 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
         if (!File.Exists(path)) return null;
         try
         {
-            if (LooksValid(key.Kind, File.ReadAllBytes(path))) return path;
-            File.Delete(path);
+            var bytes = File.ReadAllBytes(path);
+            if (!LooksValid(key.Kind, bytes))
+            {
+                File.Delete(path);
+                return null;
+            }
+            if (key.Kind == ImageKind.Team) ConvertStyledLogo(path, bytes);
+            return path;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return null;
+    }
+
+    /// <summary>Rewrites a logo cached before styles were inlined; any failure leaves the file as it was.</summary>
+    private static void ConvertStyledLogo(string path, byte[] bytes)
+    {
+        var temp = path + ".tmp";
+        try
+        {
+            var text = Encoding.UTF8.GetString(bytes);
+            if (!text.Contains("<style", StringComparison.OrdinalIgnoreCase)) return;
+            var inlined = SvgStyleInliner.Inline(text);
+            if (ReferenceEquals(inlined, text)) return;
+            File.WriteAllBytes(temp, Encoding.UTF8.GetBytes(inlined));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            TryDelete(temp);
+        }
     }
 
     /// <summary>The image's path, downloading it if needed; null when it is missing or the download failed.</summary>
@@ -105,6 +130,7 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
                 return null;
             }
         }
+        if (key.Kind == ImageKind.Team) bytes = Encoding.UTF8.GetBytes(SvgStyleInliner.Inline(Encoding.UTF8.GetString(bytes!)));
         if (!LooksValid(key.Kind, bytes!)) { _gaveUp[key] = true; return null; }
 
         var path = PathFor(key);

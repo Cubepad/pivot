@@ -94,6 +94,39 @@ public sealed class ImageCacheTests : IDisposable
         Assert.Equal(Svg, await File.ReadAllBytesAsync(first!));
     }
 
+    private static readonly byte[] StyledSvg =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>.st0{fill:#008348;}</style><path class=\"st0\" d=\"M0 0\"/></svg>"u8.ToArray();
+
+    [Fact]
+    public async Task Downloaded_team_logo_is_saved_inlined()
+    {
+        var (cache, _) = Rig((_, _) => Reply(HttpStatusCode.OK, StyledSvg));
+
+        var path = await Run(cache.GetAsync(new ImageKey(ImageKind.Team, 1610612738), default));
+
+        var text = await File.ReadAllTextAsync(path!);
+        Assert.DoesNotContain("<style", text);
+        Assert.Contains("fill=\"#008348\"", text);
+    }
+
+    [Fact]
+    public void Cached_styled_logo_is_converted_on_read()
+    {
+        var dir = Path.Combine(_root, "teams");
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "1610612738.svg");
+        File.WriteAllBytes(file, StyledSvg);
+        var cache = new ImageCache(new Cdn(_time), _root, _time);
+
+        var path = cache.CachedPath(new ImageKey(ImageKind.Team, 1610612738));
+
+        Assert.Equal(file, path);
+        var text = File.ReadAllText(file);
+        Assert.DoesNotContain("<style", text);
+        Assert.Contains("fill=\"#008348\"", text);
+        Assert.False(File.Exists(file + ".tmp"));
+    }
+
     [Fact]
     public async Task Sends_the_stats_client_user_agent()
     {
