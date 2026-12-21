@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Pivot.App.Controls;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
@@ -106,6 +107,12 @@ public sealed partial class GamePage : Page
         if (game == null) return;
 
         var final = game.HomePts != null && game.AwayPts != null;
+        AwayLogo.TeamId = game.AwayTeamId;
+        AwayLogo.Season = game.Season;
+        AwayLogo.Abbreviation = game.AwayAbbr;
+        HomeLogo.TeamId = game.HomeTeamId;
+        HomeLogo.Season = game.Season;
+        HomeLogo.Abbreviation = game.HomeAbbr;
         AwayAbbrText.Text = game.AwayAbbr;
         AwayNameText.Text = game.AwayName;
         AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -135,7 +142,7 @@ public sealed partial class GamePage : Page
         }
 
         var periods = line.PeriodLabels.Count;
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(74) }); // 48 for the abbreviation + 20 logo + 6 spacing
         for (var i = 0; i <= periods; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         for (var r = 0; r < 3; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
@@ -160,16 +167,20 @@ public sealed partial class GamePage : Page
         for (var i = 0; i < periods; i++) Add(0, i + 1, line.PeriodLabels[i], header: true, number: true);
         Add(0, periods + 1, "T", header: true, number: true);
 
-        void TeamRow(int row, string abbr, IReadOnlyList<int> points, int? total)
+        void TeamRow(int row, int teamId, string abbr, IReadOnlyList<int> points, int? total)
         {
-            Add(row, 0, abbr, header: false, number: false, strong: true);
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            label.Children.Add(new TeamLogo { TeamId = teamId, Season = game.Season, Abbreviation = abbr, Size = 20, VerticalAlignment = VerticalAlignment.Center });
+            label.Children.Add(new TextBlock { Text = abbr, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            Grid.SetRow(label, row);
+            grid.Children.Add(label);
             for (var i = 0; i < periods; i++)
                 Add(row, i + 1, i < points.Count ? points[i].ToString(CultureInfo.InvariantCulture) : "", header: false, number: true);
             Add(row, periods + 1, (total ?? points.Sum()).ToString(CultureInfo.InvariantCulture), header: false, number: true, strong: true);
         }
 
-        TeamRow(1, game.AwayAbbr, line.Away, game.AwayPts);
-        TeamRow(2, game.HomeAbbr, line.Home, game.HomePts);
+        TeamRow(1, game.AwayTeamId, game.AwayAbbr, line.Away, game.AwayPts);
+        TeamRow(2, game.HomeTeamId, game.HomeAbbr, line.Home, game.HomePts);
         grid.Visibility = Visibility.Visible;
         LineScoreCard.Visibility = Visibility.Visible;
     }

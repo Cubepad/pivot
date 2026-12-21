@@ -63,6 +63,7 @@
                     <Border Style="{StaticResource CardStyle}">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Border x:Name="AccentA" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
+                            <controls:TeamLogo x:Name="LogoA" Size="32" VerticalAlignment="Center" Visibility="Collapsed" />
                             <HyperlinkButton x:Name="TitleALink" Padding="0" VerticalAlignment="Center" Click="TitleALink_Click"
                                              ToolTipService.ToolTip="Open team page">
                                 <TextBlock x:Name="TitleAText" Style="{StaticResource SubtitleTextBlockStyle}" />
@@ -70,6 +71,7 @@
                             <TextBlock x:Name="VsText" Text="vs" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <Border x:Name="AccentB" Width="6" CornerRadius="3" MinHeight="32" VerticalAlignment="Stretch" />
+                            <controls:TeamLogo x:Name="LogoB" Size="32" VerticalAlignment="Center" Visibility="Collapsed" />
                             <HyperlinkButton x:Name="TitleBLink" Padding="0" VerticalAlignment="Center" Click="TitleBLink_Click"
                                              ToolTipService.ToolTip="Open team page">
                                 <TextBlock x:Name="TitleBText" Style="{StaticResource SubtitleTextBlockStyle}" />

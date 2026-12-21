@@ -23,7 +23,7 @@ public sealed record TeamStatItem(string Label, string Value, string Rank)
 /// <summary>A game in the team's schedule. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record ScheduleRowItem(string GameId, string Date, string Matchup, string Result, string Score,
     string Tag, Visibility TagVisibility, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId,
-    string Season, string HomeAbbr, string AwayAbbr, string AutomationName)
+    string Season, string HomeAbbr, string AwayAbbr, string AutomationName, int OppTeamId = 0, string OppAbbr = "")
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -249,6 +249,13 @@ public sealed partial class TeamPage : Page, IPageState
     private void RenderAccent()
     {
         var show = ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
+        HeaderLogo.Visibility = Visible(show);
+        if (show)
+        {
+            HeaderLogo.TeamId = ViewModel.TeamId;
+            HeaderLogo.Season = ViewModel.Season;
+            HeaderLogo.Abbreviation = ViewModel.Abbr;
+        }
         AccentBar.Visibility = Visible(show);
         if (show) AccentBar.Background = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
     }
@@ -327,7 +334,7 @@ public sealed partial class TeamPage : Page, IPageState
             (g.Score.Length > 0 ? $" {g.Score}" : "") + (tag.Length > 0 ? $", {tag}" : "");
         return new ScheduleRowItem(g.GameId, date, matchup, g.Result, g.Score, tag, Visible(tag.Length > 0), g.Sparkline,
             g.HomeTeamId, g.AwayTeamId, ViewModel.Season,
-            g.IsHome ? abbr : g.OppAbbr, g.IsHome ? g.OppAbbr : abbr, automation);
+            g.IsHome ? abbr : g.OppAbbr, g.IsHome ? g.OppAbbr : abbr, automation, g.OppTeamId, g.OppAbbr);
     }
 
     private void RenderSplits()

@@ -64,6 +64,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <controls:TeamLogo x:Name="AwayLogo" Size="40" VerticalAlignment="Center" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock x:Name="AwayAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
                                             <!-- Opens the Team page for the game's season. -->
@@ -80,6 +81,7 @@
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
                                         <TextBlock x:Name="HomeScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
                                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                        <controls:TeamLogo x:Name="HomeLogo" Size="40" VerticalAlignment="Center" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock x:Name="HomeAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
                                             <!-- Opens the Team page for the game's season. -->

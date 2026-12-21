@@ -20,6 +20,7 @@
                     </Grid.ColumnDefinitions>
                     <Border Width="4" Background="{x:Bind Accent}" CornerRadius="2" Margin="6,8,0,8" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbr}" Size="20" VerticalAlignment="Center" />
                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{x:Bind Abbr}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>

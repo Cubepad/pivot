@@ -2,7 +2,9 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Pivot.Core;
 using Pivot.Core.Data;
+using Pivot.Core.Images;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
@@ -84,9 +86,39 @@ public partial class App : Application
         {
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
+            PrefetchLogos();
         };
 
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
+    }
+
+    private int _prefetching; // 1 while a logo prefetch pass runs
+
+    /// <summary>
+    /// After a sync: one background pass that fetches the current season's team logos so they are on disk for offline use.
+    /// Never touches the UI thread; skipped while the previous pass runs; errors are ignored.
+    /// </summary>
+    private void PrefetchLogos()
+    {
+        if (Interlocked.Exchange(ref _prefetching, 1) == 1) return;
+        var openDb = Services.GetRequiredService<Func<PivotDb>>();
+        var cache = Services.GetRequiredService<ImageCache>();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var season = Seasons.Current(DateOnly.FromDateTime(DateTime.Now));
+                IReadOnlyList<TeamSeason> teams;
+                using (var db = openDb()) teams = db.GetTeamsInSeason(season);
+                foreach (var t in teams)
+                {
+                    if (ImageKeys.Logo(t.TeamId, season) is { } key)
+                        await cache.GetAsync(key, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) { Log(ex, "Logo prefetch failed"); }
+            finally { Interlocked.Exchange(ref _prefetching, 0); }
+        });
     }
 }

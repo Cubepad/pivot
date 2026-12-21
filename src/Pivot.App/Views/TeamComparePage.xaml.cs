@@ -98,7 +98,7 @@ public sealed partial class TeamComparePage : Page
             nameof(TeamCompareViewModel.Loading) or nameof(TeamCompareViewModel.Message) => Parts.State,
             nameof(TeamCompareViewModel.TitleA) or nameof(TeamCompareViewModel.TitleB) => Parts.Header | Parts.Stats,
             nameof(TeamCompareViewModel.Rows) => Parts.Stats,
-            nameof(TeamCompareViewModel.Trend) => Parts.Trend | Parts.Stats, // the column headers use the series names
+            nameof(TeamCompareViewModel.Trend) => Parts.Header | Parts.Trend | Parts.Stats, // the column headers and header logos use the series names
             nameof(TeamCompareViewModel.Games) or nameof(TeamCompareViewModel.HeadToHeadText) => Parts.Games,
             _ => Parts.None,
         };
@@ -178,9 +178,18 @@ public sealed partial class TeamComparePage : Page
         var show = HasData && _pair != null;
         AccentA.Visibility = Visible(show);
         AccentB.Visibility = Visible(show);
+        LogoA.Visibility = Visible(show);
+        LogoB.Visibility = Visible(show);
         if (!show) return;
         AccentA.Background = TeamBrushes.Visible(_pair!.TeamA, _pair.Season, ActualTheme);
         AccentB.Background = TeamBrushes.Visible(_pair.TeamB, _pair.Season, ActualTheme);
+        var (abbrA, abbrB) = ColumnNames();
+        LogoA.TeamId = _pair.TeamA;
+        LogoA.Season = _pair.Season;
+        LogoA.Abbreviation = abbrA;
+        LogoB.TeamId = _pair.TeamB;
+        LogoB.Season = _pair.Season;
+        LogoB.Abbreviation = abbrB;
     }
 
     /// <summary>Short column names: the series names are the abbreviations; the titles stand in without them.</summary>
