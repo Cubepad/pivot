@@ -84,9 +84,9 @@ public sealed class SyncServiceTests : IDisposable
 
         await Run();
 
-        var logSeasons = _client.Calls.Where(c => c.Endpoint == "leaguegamelog").Select(c => c.Season).Distinct().ToList();
+        var logSeasons = _client.Calls.Where(c => c.Endpoint is "leaguegamelog" or "scheduleleaguev2").Select(c => c.Season).Distinct().ToList();
         Assert.Equal(["2026-27"], logSeasons);
-        Assert.Equal(4, _client.Calls.Count(c => c.Season == "2026-27" && c.Endpoint == "leaguegamelog"));
+        Assert.Equal(4, _client.Calls.Count(c => c.Season == "2026-27" && c.Endpoint == "leaguegamelog" && c.SeasonType != "IST"));
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public sealed class SyncServiceTests : IDisposable
     {
         await Run();
 
-        var call = Assert.Single(_client.Calls, c => c.Endpoint == "scheduleleaguev2");
+        var call = Assert.Single(_client.Calls, c => c.Endpoint == "scheduleleaguev2" && c.Season == "2026-27");
         Assert.Equal("2026-27", call.Season);
         Assert.Equal("00", call.Parameters["LeagueID"]);
         using var db = new PivotDb(_cs);
@@ -550,5 +550,103 @@ public sealed class SyncServiceTests : IDisposable
         Assert.DoesNotContain(reports, r => r.SeasonType == "Schedule");
         using var db = new PivotDb(_cs);
         Assert.Empty(db.GetGamesOn(new DateOnly(2026, 12, 20)));
+    }
+
+    // ---- NBA Cup ----
+
+    /// <summary>The log fixture with its game renumbered as a Cup final, plus the original (a regular Cup game).</summary>
+    private static StatsTable CupLog(string fixture)
+    {
+        var t = FakeStatsClient.Load(fixture);
+        var id = t.Headers.ToList().IndexOf("GAME_ID");
+        var final = t.Rows.Where(r => r[id].GetString() == "0022500001").Select(r =>
+        {
+            var copy = r.ToArray();
+            copy[id] = System.Text.Json.JsonDocument.Parse("\"0062400001\"").RootElement.Clone();
+            return copy;
+        });
+        return new StatsTable(t.Name, t.Headers, t.Rows.Concat(final).ToList());
+    }
+
+    private void MapCup(string season) => _client.TablesWhen = c =>
+        c.Endpoint == "leaguegamelog" && c.SeasonType == "IST" && c.Season == season
+            ? [CupLog(c.Parameters["PlayerOrTeam"] == "T" ? "leaguegamelog_team.json" : "leaguegamelog_player.json")] : null;
+
+    [Fact]
+    public async Task A_past_cup_season_stores_only_the_final_from_the_cup_log()
+    {
+        MapCup("2024-25");
+        await Run();
+
+        using var db = new PivotDb(_cs);
+        var final = db.GetGame("0062400001")!;
+        Assert.Equal((SeasonTypes.Cup, "2024-25", 120, 108), (final.SeasonType, final.Season, final.HomePts, final.AwayPts));
+        Assert.NotEmpty(db.GetBoxScore("0062400001"));
+        Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM games WHERE season_type = 'NBA Cup' AND home_pts IS NOT NULL"));
+        Assert.NotEqual(SeasonTypes.Cup, db.GetGame("0022500001")!.SeasonType);
+    }
+
+    [Fact]
+    public async Task Cup_data_is_fetched_from_2023_24_on_and_once_per_past_season()
+    {
+        await Run();
+        string[] past = ["2025-26", "2024-25", "2023-24"];
+        Assert.Equal(past, _client.Calls.Where(c => c.SeasonType == "IST" && c.Season != "2026-27").Select(c => c.Season!).Distinct());
+        Assert.Equal(past, _client.Calls.Where(c => c.Endpoint == "scheduleleaguev2" && c.Season != "2026-27").Select(c => c.Season!));
+
+        _client.Calls.Clear();
+        await Run();
+        Assert.DoesNotContain(_client.Calls, c => c.SeasonType == "IST" && c.Season != "2026-27");
+        Assert.Equal(1, ScheduleCalls());
+    }
+
+    [Fact]
+    public async Task A_past_schedule_labels_stored_games_without_adding_any()
+    {
+        _client.MapJsonText("scheduleleaguev2", "{\"leagueSchedule\":{\"gameDates\":[{\"games\":[" + string.Join(",",
+            new[] { "0022500001", "0022599999" }.Select(id => $"{{\"gameId\":\"{id}\",\"gameStatus\":3,\"gameLabel\":\"Emirates NBA Cup\",\"gameSubLabel\":\"West Group B\"," +
+            "\"gameDateEst\":\"2025-10-21T00:00:00Z\",\"homeTeam\":{\"teamId\":1610612760},\"awayTeam\":{\"teamId\":1610612742}}")) + "]}]}}");
+        // Only past seasons' schedules answer, so nothing comes in through the current season's schedule.
+        _client.ThrowWhen = c => c.Endpoint == "scheduleleaguev2" && c.Season == "2026-27" ? new NbaApiException("bad data") : null;
+        await Run();
+
+        using var db = new PivotDb(_cs);
+        var g = db.GetGame("0022500001")!;
+        Assert.Equal(("Emirates NBA Cup", "West Group B", 120), (g.Label, g.SubLabel, g.HomePts));
+        Assert.Null(db.GetGame("0022599999"));
+    }
+
+    [Fact]
+    public async Task The_current_cup_log_is_fetched_only_while_a_stored_final_has_no_score()
+    {
+        // The schedule fixture's final is on 11 December, before today, and has no score yet.
+        MapCup("2026-27");
+        await Run();
+        Assert.Equal(2, LogCalls("2026-27", "IST"));
+
+        _client.Calls.Clear();
+        _today = new DateOnly(2026, 12, 10); // the day before the final
+        await Run();
+        Assert.Equal(0, LogCalls("2026-27", "IST"));
+    }
+
+    [Fact]
+    public async Task A_failed_label_fetch_keeps_labels_and_is_tried_again()
+    {
+        await Run();
+        using (var db = new PivotDb(_cs))
+        {
+            db.SetGameLabels([new ScheduledGame("0022500001", "2024-25", "Regular Season", new DateOnly(2025, 10, 21), 1, 2, null, 3, "Emirates NBA Cup", "East Group A")]);
+            db.SetSyncState(new SeasonSyncState("2024-25", "Schedule", null, null));
+        }
+        _client.ThrowWhen = c => c.Endpoint == "scheduleleaguev2" && c.Season == "2024-25" ? new NbaApiException("Server error", 503) : null;
+        await Run();
+        using (var db = new PivotDb(_cs)) Assert.Equal("Emirates NBA Cup", db.GetGame("0022500001")!.Label);
+        Assert.Contains("503", State("2024-25", "Schedule")!.LastError);
+
+        _client.ThrowWhen = null;
+        _client.Calls.Clear();
+        await Run();
+        Assert.Contains(_client.Calls, c => c.Endpoint == "scheduleleaguev2" && c.Season == "2024-25");
     }
 }

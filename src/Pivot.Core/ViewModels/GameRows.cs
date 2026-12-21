@@ -21,9 +21,10 @@ public static class GameRows
         var flow = played ? GameFlowJson.Deserialize(db.GetFlowJson(g.GameId)) : null;
         var status = !played ? GameStatusText.Unplayed(g, zone, culture) : flow is { Periods: > 4 } ? "Final/OT" : "Final";
         var unavailable = played && flow == null && GameDetailsService.IsUnavailable(db.GetDetailsState(g.GameId), nowUtc);
+        var label = GameLabels.For(db, g);
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,
-            g.AwayName, g.HomeName, unavailable, 0, g.Date);
+            g.AwayName, g.HomeName, unavailable, 0, g.Date, label?.Title ?? "", label?.Detail ?? "");
     }
 
     /// <summary>True when hovering the game can show its flow: it was played and NBA.com is not known to lack one.</summary>
@@ -34,13 +35,14 @@ public static class GameRows
     {
         var away = string.IsNullOrEmpty(g.AwayName) ? g.AwayAbbr : g.AwayName;
         var home = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
-        if (!g.Played) return $"{away} at {home}, {g.Status}";
+        var label = (g.Label.Length > 0 ? ", " + g.Label : "") + (g.LabelDetail.Length > 0 ? ", " + g.LabelDetail : "");
+        if (!g.Played) return $"{away} at {home}, {g.Status}{label}";
         var text = $"{away} {g.AwayPts} at {home} {g.HomePts}, {g.Status}";
         return g.Winner switch
         {
-            GameSide.Away => $"{text}, {away} won",
-            GameSide.Home => $"{text}, {home} won",
-            _ => text,
+            GameSide.Away => $"{text}, {away} won{label}",
+            GameSide.Home => $"{text}, {home} won{label}",
+            _ => text + label,
         };
     }
 

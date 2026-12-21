@@ -405,7 +405,7 @@ public sealed partial class TeamPage : Page, IPageState
     {
         var date = g.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
         var matchup = $"{(g.IsHome ? "vs" : "@")} {g.OppAbbr}";
-        var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", _ => "" };
+        var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", Pivot.Core.SeasonTypes.Cup => "NBA Cup", _ => "" };
         var abbr = ViewModel.Abbr;
         var automation = $"{date}, {(g.IsHome ? "vs" : "at")} {g.OppAbbr}, {g.Result}" +
             (g.Score.Length > 0 ? $" {g.Score}" : "") + (tag.Length > 0 ? $", {tag}" : "");

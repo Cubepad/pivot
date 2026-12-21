@@ -46,7 +46,7 @@ public static class Comparisons
             return new HeadToHeadResult(BuildRows(players.Select(_ => (IReadOnlyList<PlayerGameRow>)[]).ToList(), view, league), []);
 
         var byGame = players
-            .Select(p => p.Games.GroupBy(g => g.Line.GameId).ToDictionary(x => x.Key, x => x.First()))
+            .Select(p => p.Games.Where(g => g.SeasonType != SeasonTypes.Cup).GroupBy(g => g.Line.GameId).ToDictionary(x => x.Key, x => x.First()))
             .ToList();
 
         var games = new List<(H2HGame Game, PlayerGameRow[] Rows)>();

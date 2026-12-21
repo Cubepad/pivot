@@ -306,4 +306,17 @@ public sealed class GameViewModelTests : IDisposable
         Assert.EndsWith("\u00b7 Not final", vm.SubText);
         Assert.Equal(GameViewModel.NoBoxScoreMessage, vm.FlowMessage);
     }
+
+    [Fact]
+    public async Task The_label_shows_for_a_special_game_only()
+    {
+        using (var db = Open())
+            db.UpsertGames([new Game("P1", "2024-25", "Playoffs", new DateOnly(2025, 6, 1), Bos, Lal, 100, 90)]);
+        var vm = Vm();
+        vm.Load("P1");
+        await vm.LastLoad!;
+        Assert.Equal("First Round \u00b7 Game 1 \u00b7 BOS leads 1\u20130", vm.LabelText);
+        vm.Load("G2");
+        Assert.Equal("", vm.LabelText);
+    }
 }

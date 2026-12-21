@@ -1,5 +1,15 @@
 namespace Pivot.Core;
 
+/// <summary>The season types stored with each game.</summary>
+public static class SeasonTypes
+{
+    public const string Regular = "Regular Season";
+    public const string Playoffs = "Playoffs";
+    /// <summary>The NBA Cup final only. The NBA leaves it out of every season total, so it has a type of its own; the other
+    /// Cup games are regular season games.</summary>
+    public const string Cup = "NBA Cup";
+}
+
 /// <summary>Helpers for NBA season IDs in the form "2026-27".</summary>
 public static class Seasons
 {
@@ -26,7 +36,10 @@ public static class Seasons
     public static DateTimeOffset FinalAfter(string season) =>
         new(StartYear(season) + 1, 7, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static int StartYear(string season) => int.Parse(season[..4]);
+    /// <summary>True from 2023-24, the first season with an NBA Cup.</summary>
+    public static bool HasCup(string season) => StartYear(season) >= 2023;
+
+    internal static int StartYear(string season) => int.Parse(season[..4]);
 
     private static string Format(int startYear) =>
         $"{startYear}-{(startYear + 1) % 100:00}";

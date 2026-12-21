@@ -15,7 +15,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(5, db.SchemaVersion);
+        Assert.Equal(6, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM player_bios"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM settings"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM saved_comparisons"));
@@ -71,7 +71,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(5, db.SchemaVersion);
+        Assert.Equal(6, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'start_time_utc'"));
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'status'"));
         var g = db.GetGame("G1")!;
@@ -81,12 +81,27 @@ public class MigrationTests
     }
 
     [Fact]
+    public void Migrate_upgrades_v5_to_v6_adding_game_labels_and_keeps_games()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate(Migrations.Load().Where(m => m.Version <= 5).ToList());
+        db.UpsertGames(new[] { new Game("G1", "2024-25", "Regular Season", new DateOnly(2025, 1, 1), 1, 2, 100, 90) });
+
+        db.Migrate();
+
+        Assert.Equal(6, db.SchemaVersion);
+        var g = db.GetGame("G1")!;
+        Assert.Equal((100, 90), (g.HomePts, g.AwayPts));
+        Assert.Equal((null, null), (g.Label, g.SubLabel));
+    }
+
+    [Fact]
     public void Migrate_is_idempotent_at_the_latest_version()
     {
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate();
         db.Migrate();
-        Assert.Equal(5, db.SchemaVersion);
+        Assert.Equal(6, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM schema_version"));
     }
 
@@ -96,12 +111,12 @@ public class MigrationTests
         using var db = new PivotDb("Data Source=:memory:");
         var steps = Migrations.Load().Concat(new[]
         {
-            (6, "CREATE TABLE should_vanish (x INTEGER); THIS IS NOT SQL;"),
+            (7, "CREATE TABLE should_vanish (x INTEGER); THIS IS NOT SQL;"),
         }).ToList();
 
         Assert.ThrowsAny<Exception>(() => db.Migrate(steps));
 
-        Assert.Equal(5, db.SchemaVersion);
+        Assert.Equal(6, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = 'should_vanish'"));
     }
 }

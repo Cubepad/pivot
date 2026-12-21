@@ -235,7 +235,7 @@ public sealed partial class TeamComparePage : Page
         var items = ViewModel.Games.Select(g =>
         {
             var date = g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture);
-            var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", _ => "" };
+            var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", Pivot.Core.SeasonTypes.Cup => "NBA Cup", _ => "" };
             var automation = $"{date}, {g.Matchup.Replace(" @ ", " at ")}, {g.Score}" + (tag.Length > 0 ? $", {tag}" : "");
             return new TeamH2HItem(g.GameId, date, g.Matchup, tag, Visible(tag.Length > 0), g.Score, automation);
         }).ToList();

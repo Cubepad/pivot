@@ -34,11 +34,16 @@ public class ScheduleTests
     // ---- Mapper ----
 
     [Fact]
-    public void Maps_real_schedule_keeping_regular_season_only()
+    public void Maps_real_schedule_keeping_regular_season_and_cup_final()
     {
         var games = Mappers.FromSchedule(Fixture(), Season);
 
-        // 4 games on 19 Dec + 10 on 20 Dec; the preseason (001) and NBA Cup final (006) games are skipped.
+        var cup = Assert.Single(games, g => g.GameId.StartsWith("006"));
+        Assert.Equal((SeasonTypes.Cup, "Emirates NBA Cup", "Championship"), (cup.SeasonType, cup.Label, cup.SubLabel));
+        Assert.Equal(new DateOnly(2026, 12, 11), cup.Date);
+        games = games.Where(g => g != cup).ToList();
+
+        // 4 games on 19 Dec + 10 on 20 Dec; the preseason (001) games are skipped.
         Assert.Equal(14, games.Count);
         Assert.All(games, g => Assert.StartsWith("002", g.GameId));
         Assert.All(games, g => Assert.Equal((Season, "Regular Season"), (g.Season, g.SeasonType)));
@@ -104,6 +109,34 @@ public class ScheduleTests
     [InlineData("[]")]
     public void Missing_or_odd_shapes_give_no_games(string json) =>
         Assert.Empty(Mappers.FromSchedule(Json(json), Season));
+
+    [Fact]
+    public void Blank_labels_map_to_null()
+    {
+        var g = Assert.Single(Mappers.FromSchedule(Day(G("0022600001").Replace("\"gameStatus\"", "\"gameLabel\":\"\",\"gameSubLabel\":\" \",\"gameStatus\"")), Season));
+        Assert.Equal((null, null), (g.Label, g.SubLabel));
+    }
+
+    [Fact]
+    public void Schedule_stores_and_updates_labels()
+    {
+        using var db = Db();
+        db.UpsertSchedule([Sched("G1", Dec20) with { Label = "Emirates NBA Cup", SubLabel = "East Group A" }]);
+        Assert.Equal(("Emirates NBA Cup", "East Group A"), (db.GetGame("G1")!.Label, db.GetGame("G1")!.SubLabel));
+        db.UpsertSchedule([Sched("G1", Dec20)]);
+        Assert.Null(db.GetGame("G1")!.Label);
+    }
+
+    [Fact]
+    public void SetGameLabels_labels_stored_games_and_never_adds_any()
+    {
+        using var db = Db();
+        db.UpsertGames([new Game("G1", Season, "Regular Season", Dec20, 1, 2, 100, 90)]);
+        db.SetGameLabels([Sched("G1", Dec20) with { Label = "Emirates NBA Cup", SubLabel = "West Semifinal" }, Sched("G2", Dec20) with { Label = "X" }]);
+        var g = db.GetGame("G1")!;
+        Assert.Equal(("Emirates NBA Cup", "West Semifinal", 100), (g.Label, g.SubLabel, g.HomePts));
+        Assert.Null(db.GetGame("G2"));
+    }
 
     [Fact]
     public void Unknown_status_is_kept_as_scheduled()

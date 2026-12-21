@@ -115,7 +115,7 @@ public partial class TeamCompareViewModel : ObservableObject
             g.IsHome ? $"{abbrA} vs {abbrB}" : $"{abbrA} @ {abbrB}",
             g.Pts is not null && g.OppPts is not null ? $"{g.Pts}-{g.OppPts}" : "Not final")).ToList();
 
-        var finals = h2h.Where(g => g.Pts is not null && g.OppPts is not null).ToList();
+        var finals = h2h.Where(g => g.SeasonType != SeasonTypes.Cup && g.Pts is not null && g.OppPts is not null).ToList();
         var winsA = finals.Count(g => g.Pts > g.OppPts);
         var winsB = finals.Count - winsA;
         var text = finals.Count == 0 ? "No games this season"

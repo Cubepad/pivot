@@ -45,6 +45,10 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial string SubText { get; set; } = "";
 
+    /// <summary>What makes the game special ("First Round · Game 3 · BOS leads 2–1"); empty for an ordinary game.</summary>
+    [ObservableProperty]
+    public partial string LabelText { get; set; } = "";
+
     /// <summary>Away first, then home.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
@@ -89,17 +93,20 @@ public partial class GameViewModel : ObservableObject
         GameSummary? game;
         List<BoxLine> box = [];
         Dictionary<int, TeamGameLine> teamLines = new();
+        GameLabel? label = null;
         using (var db = _openDb())
         {
             game = db.GetGame(gameId);
             if (game != null)
             {
                 box = db.GetBoxScore(gameId).ToList();
+                label = GameLabels.For(db, game);
                 foreach (var id in new[] { game.AwayTeamId, game.HomeTeamId })
                     if (db.GetTeamLine(gameId, id) is { } line) teamLines[id] = line;
             }
         }
 
+        LabelText = label?.Text ?? "";
         Game = game;
         NotFound = game == null;
         if (game == null)

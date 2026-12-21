@@ -87,8 +87,8 @@ public static class Mappers
     }
 
     /// <summary>
-    /// The league schedule (scheduleleaguev2): Regular Season (002…) and Playoffs (004…) games only, the same games the
-    /// game logs list. The date is gameDateEst's (Eastern) day, as in the logs. An entry with an unreadable id, date or
+    /// The league schedule (scheduleleaguev2): Regular Season (002…), Playoffs (004…) and NBA Cup final (006…) games only, with
+    /// their labels. The date is gameDateEst's (Eastern) day, as in the logs. An entry with an unreadable id, date or
     /// team is skipped; nothing here throws for odd data.
     /// </summary>
     public static IReadOnlyList<ScheduledGame> FromSchedule(JsonElement root, string season)
@@ -152,8 +152,9 @@ public static class Mappers
         if (id is not { Length: 10 } || !id.All(char.IsAsciiDigit)) return null;
         var seasonType = id[..3] switch
         {
-            "002" => "Regular Season",
-            "004" => "Playoffs",
+            "002" => SeasonTypes.Regular,
+            "004" => SeasonTypes.Playoffs,
+            "006" => SeasonTypes.Cup,
             _ => null,
         };
         if (seasonType == null) return null;
@@ -178,8 +179,11 @@ public static class Mappers
             && DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t))
             start = t;
 
-        return new ScheduledGame(id, season, seasonType, date, home.Value, away.Value, start, status);
+        return new ScheduledGame(id, season, seasonType, date, home.Value, away.Value, start, status,
+            Text(g, "gameLabel"), Text(g, "gameSubLabel"));
     }
+
+    private static string? Text(JsonElement o, string name) => Str(o, name)?.Trim() is { Length: > 0 } s ? s : null;
 
     private static string? Str(JsonElement o, string name) =>
         o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

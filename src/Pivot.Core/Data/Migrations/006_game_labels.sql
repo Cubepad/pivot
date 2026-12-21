@@ -1,0 +1,2 @@
+ALTER TABLE games ADD COLUMN label TEXT;
+ALTER TABLE games ADD COLUMN sub_label TEXT;

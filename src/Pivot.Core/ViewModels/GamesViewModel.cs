@@ -11,11 +11,13 @@ namespace Pivot.Core.ViewModels;
 /// "Scheduled" or "Not final" (see <see cref="GameStatusText.Unplayed"/>). Played is false until both scores are synced.
 /// The team ids and season pick the sparkline's team colours. The names are the teams' names ("Raptors"), empty when
 /// unknown. <paramref name="FlowUnavailable"/> means NBA.com has no play-by-play for it; <paramref name="HighlightTeamId"/>
-/// is the favourite team to outline the card for (0 for none).
+/// is the favourite team to outline the card for (0 for none). <paramref name="Label"/> and
+/// <paramref name="LabelDetail"/> are the game's <see cref="GameLabel"/>, empty for an ordinary game.
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
-    string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default)
+    string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default,
+    string Label = "", string LabelDetail = "")
 {
     /// <summary>The side with more points; null unless played and not level.</summary>
     public GameSide? Winner => !Played || AwayPts is not { } a || HomePts is not { } h || a == h ? null

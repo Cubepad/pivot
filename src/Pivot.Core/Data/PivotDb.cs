@@ -141,9 +141,9 @@ public sealed class PivotDb : IDisposable
     /// plus its date while it has no score (postponed games move); points, season type and teams stay the game log's.
     /// </summary>
     public void UpsertSchedule(IEnumerable<ScheduledGame> rows) => Batch(
-        "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts, start_time_utc, status) " +
-        "VALUES ($id, $season, $type, $date, $home, $away, NULL, NULL, $start, $status) " +
-        "ON CONFLICT(game_id) DO UPDATE SET start_time_utc=excluded.start_time_utc, status=excluded.status, " +
+        "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts, start_time_utc, status, label, sub_label) " +
+        "VALUES ($id, $season, $type, $date, $home, $away, NULL, NULL, $start, $status, $label, $sub) " +
+        "ON CONFLICT(game_id) DO UPDATE SET start_time_utc=excluded.start_time_utc, status=excluded.status, label=excluded.label, sub_label=excluded.sub_label, " +
         "date=CASE WHEN games.home_pts IS NOT NULL AND games.away_pts IS NOT NULL THEN games.date ELSE excluded.date END",
         rows, (c, r) =>
         {
@@ -152,7 +152,24 @@ public sealed class PivotDb : IDisposable
             c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId);
             c.Set("$start", r.StartUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             c.Set("$status", r.Status);
+            c.Set("$label", r.Label); c.Set("$sub", r.SubLabel);
         });
+
+    /// <summary>Sets the schedule's labels on games already stored. A game that isn't stored is not added.</summary>
+    public void SetGameLabels(IEnumerable<ScheduledGame> rows) => Batch(
+        "UPDATE games SET label = $label, sub_label = $sub WHERE game_id = $id",
+        rows, (c, r) => { c.Set("$id", r.GameId); c.Set("$label", r.Label); c.Set("$sub", r.SubLabel); });
+
+    /// <summary>True when the season's stored NBA Cup final is due by the day but has no score.</summary>
+    public bool HasUnscoredCupFinal(string season, DateOnly onOrBefore)
+    {
+        using var cmd = Cmd("SELECT COUNT(*) FROM games WHERE season = $season AND season_type = $type AND date <= $date " +
+            "AND (home_pts IS NULL OR away_pts IS NULL)");
+        cmd.Set("$season", season);
+        cmd.Set("$type", SeasonTypes.Cup);
+        cmd.Set("$date", FormatDate(onOrBefore));
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) > 0;
+    }
 
     /// <summary>How many of the season's games came from the league schedule (have a status), played or not.</summary>
     public int CountScheduledGames(string season)
@@ -399,14 +416,15 @@ public sealed class PivotDb : IDisposable
     private const string GameSelect =
         "SELECT g.game_id, g.season, g.season_type, g.date, g.home_team_id, COALESCE(h.abbreviation, CAST(g.home_team_id AS TEXT)), " +
         "COALESCE(h.name, CAST(g.home_team_id AS TEXT)), g.home_pts, g.away_team_id, COALESCE(a.abbreviation, CAST(g.away_team_id AS TEXT)), " +
-        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts, g.start_time_utc, g.status FROM games g " +
+        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts, g.start_time_utc, g.status, g.label, g.sub_label FROM games g " +
         "LEFT JOIN team_seasons h ON h.team_id = g.home_team_id AND h.season = g.season " +
         "LEFT JOIN team_seasons a ON a.team_id = g.away_team_id AND a.season = g.season ";
 
     private static GameSummary ReadGame(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2),
         ParseDate(r.GetString(3)), r.GetInt32(4), r.GetString(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetInt32(7),
         r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11),
-        r.IsDBNull(12) ? null : ParseTime(r.GetString(12)), r.IsDBNull(13) ? null : r.GetInt32(13));
+        r.IsDBNull(12) ? null : ParseTime(r.GetString(12)), r.IsDBNull(13) ? null : r.GetInt32(13),
+        r.IsDBNull(14) ? null : r.GetString(14), r.IsDBNull(15) ? null : r.GetString(15));
 
     private static DateOnly ParseDate(string s) => DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -450,6 +468,20 @@ public sealed class PivotDb : IDisposable
         cmd.Set("$a", teamA);
         cmd.Set("$b", teamB);
         cmd.Set("$limit", limit);
+        using var r = cmd.ExecuteReader();
+        var list = new List<GameSummary>();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
+    }
+
+    /// <summary>The team's playoff games of a season, played or not, oldest first.</summary>
+    public IReadOnlyList<GameSummary> GetTeamPlayoffGames(int teamId, string season)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE g.season = $season AND g.season_type = $type " +
+            "AND (g.home_team_id = $team OR g.away_team_id = $team) ORDER BY g.date, g.game_id");
+        cmd.Set("$season", season);
+        cmd.Set("$type", SeasonTypes.Playoffs);
+        cmd.Set("$team", teamId);
         using var r = cmd.ExecuteReader();
         var list = new List<GameSummary>();
         while (r.Read()) list.Add(ReadGame(r));

@@ -6,11 +6,14 @@ namespace Pivot.Core.Sync;
 /// <summary>Fills the local database from NBA.com, newest season first. Throws only on cancellation.</summary>
 public sealed class SyncService
 {
-    private static readonly string[] SeasonTypes = ["Regular Season", "Playoffs"];
+    private static readonly string[] LogTypes = [SeasonTypes.Regular, SeasonTypes.Playoffs];
     // sync_state season type for a season's standings, fetched after its Regular Season logs.
     private const string StandingsType = "Standings";
-    // sync_state season type for the current season's league schedule (today's and upcoming games).
+    // sync_state season type for a season's league schedule: the current season's games, or a past Cup season's labels.
     private const string ScheduleType = "Schedule";
+    // leaguegamelog's season type for the NBA Cup. It lists the regular season Cup games too, not just the final.
+    private const string CupLogType = "IST";
+    private const string CupFinalPrefix = "006";
     private const int MaxTransportFailures = 3;
     private const string Unreachable = "NBA.com unreachable — will retry next launch";
 
@@ -39,7 +42,7 @@ public sealed class SyncService
             var today = _today();
             var current = Seasons.Current(today);
             var seasons = Seasons.All(today);
-            total = seasons.Count * SeasonTypes.Length;
+            total = seasons.Count * LogTypes.Length;
 
             using var db = _openDb();
             var streak = new Streak();
@@ -63,7 +66,7 @@ public sealed class SyncService
 
             foreach (var season in seasons)
             {
-                foreach (var type in SeasonTypes)
+                foreach (var type in LogTypes)
                 {
                     ct.ThrowIfCancellationRequested();
                     try
@@ -98,6 +101,32 @@ public sealed class SyncService
                     catch (Exception ex)
                     {
                         if (Fail(season, StandingsType, ex)) return;
+                    }
+                }
+
+                if (!Seasons.HasCup(season)) continue;
+                // After the season's logs, so the games to label are stored. Uncounted units, like standings.
+                foreach (var (type, sync) in new (string, Func<Task>)[]
+                {
+                    (ScheduleType, () => SyncLabelsAsync(db, streak, season, ct)),
+                    (SeasonTypes.Cup, () => SyncCupFinalAsync(db, streak, season, ct)),
+                })
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var due = season != current ? !IsFinal(db.GetSyncState(season, type), current)
+                        : type == SeasonTypes.Cup && db.HasUnscoredCupFinal(season, today);
+                    if (!due) continue;
+                    try
+                    {
+                        await sync();
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (Fail(season, type, ex)) return;
                     }
                 }
             }
@@ -173,6 +202,49 @@ public sealed class SyncService
             d.UpsertTeamGameLines(teamLines);
             d.UpsertPlayerGameLines(playerLines);
             d.SetSyncState(new SeasonSyncState(season, type, now, null));
+            return 0;
+        });
+    }
+
+    // A past season's schedule, for its game labels only: its games and scores come from the logs.
+    private async Task SyncLabelsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    {
+        var json = await _client.GetJsonAsync("scheduleleaguev2", new Dictionary<string, string>
+        {
+            ["LeagueID"] = "00",
+            ["Season"] = season,
+        }, ct);
+        streak.TransportFailures = 0;
+        var games = Mappers.FromSchedule(json, season);
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.SetGameLabels(games);
+            d.SetSyncState(new SeasonSyncState(season, ScheduleType, now, null));
+            return 0;
+        });
+    }
+
+    // The Cup final's score and box score. The other games in the Cup log are regular season games already stored.
+    private async Task SyncCupFinalAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    {
+        var teamTables = await FetchAsync(streak, "leaguegamelog", LogParams(season, CupLogType, "T"), ct);
+        var playerTables = await FetchAsync(streak, "leaguegamelog", LogParams(season, CupLogType, "P"), ct);
+
+        IReadOnlyList<Game> games = [];
+        IReadOnlyList<TeamGameLine> teamLines = [];
+        if (Pick(teamTables, "LeagueGameLog") is { } teamLog) (games, teamLines, _) = Mappers.FromTeamGameLog(teamLog, season, SeasonTypes.Cup);
+        var playerLines = Pick(playerTables, "LeagueGameLog") is { } playerLog ? Mappers.FromPlayerGameLog(playerLog) : [];
+
+        static bool IsFinalGame(string id) => id.StartsWith(CupFinalPrefix, StringComparison.Ordinal);
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.UpsertGames(games.Where(g => IsFinalGame(g.GameId)));
+            d.UpsertTeamGameLines(teamLines.Where(l => IsFinalGame(l.GameId)));
+            d.UpsertPlayerGameLines(playerLines.Where(l => IsFinalGame(l.GameId)));
+            d.SetSyncState(new SeasonSyncState(season, SeasonTypes.Cup, now, null));
             return 0;
         });
     }
