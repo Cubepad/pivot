@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Images;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
 using Pivot.Core.Sync;
@@ -34,6 +35,9 @@ internal static class AppServices
             DefaultTimeout = 30,
         }.ToString();
         services.AddSingleton<Func<PivotDb>>(() => new PivotDb(cs));
+
+        // One instance only: pacing and de-duplication of downloads work within an instance.
+        services.AddSingleton(new ImageCache(new SocketsHttpHandler(), Path.Combine(dir, "images")));
 
         services.AddSingleton(sp => new SyncService(
             sp.GetRequiredService<INbaStatsClient>(),
