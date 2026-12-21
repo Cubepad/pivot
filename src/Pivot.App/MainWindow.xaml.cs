@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Pivot.App.Controls;
 using Pivot.Core.Data;
 using Pivot.Core.Search;
 using Pivot.Core.ViewModels;
@@ -38,6 +39,16 @@ public sealed partial class MainWindow : Window
         navigator.Attach(ContentFrame, Nav);
         navigator.Go("Home");
 
+        // Rail: the selected item fills its icon, hides its label and plays its animation (silently the first time).
+        Nav.SelectionChanged += (_, _) => UpdateRail(animate: true);
+        UpdateRail(animate: false);
+
+        // Keep the search box centred on the window whenever either header or the window changes width.
+        RootGrid.SizeChanged += (_, _) => UpdateSearchShift();
+        TitleLeft.SizeChanged += (_, _) => UpdateSearchShift();
+        TitleRight.SizeChanged += (_, _) => UpdateSearchShift();
+        SearchPanel.Loaded += (_, _) => UpdateSearchShift();
+
         // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
         _lastUpdatedTimer.Interval = TimeSpan.FromMinutes(1);
@@ -47,6 +58,27 @@ public sealed partial class MainWindow : Window
     }
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
+
+    private void UpdateRail(bool animate)
+    {
+        foreach (var item in Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>())
+        {
+            if (item.Content is RailIcon icon) icon.SetSelected(ReferenceEquals(item, Nav.SelectedItem), animate);
+        }
+    }
+
+    /// <summary>
+    /// The title bar centres its content in the gap between its headers, which is off-centre whenever the headers differ in
+    /// width. The search panel is centred on that gap, so its parent's centre is the gap's centre; the shift is how far the
+    /// window's centre is from it. The panel's own width never moves the gap, so this can't feed back on itself.
+    /// </summary>
+    private void UpdateSearchShift()
+    {
+        if (RootGrid.ActualWidth <= 0 || VisualTreeHelper.GetParent(SearchPanel) is not FrameworkElement gap || gap.ActualWidth <= 0) return;
+        var gapCentre = gap.TransformToVisual(RootGrid).TransformPoint(new Windows.Foundation.Point(gap.ActualWidth / 2, 0)).X;
+        var shift = RootGrid.ActualWidth / 2 - gapCentre;
+        if (Math.Abs(shift - SearchPanel.Shift) > 0.5) SearchPanel.Shift = shift;
+    }
 
     /// <summary>The one status line in the title bar: "Syncing…" during a run, otherwise when data was last updated.</summary>
     public string StatusLine(bool isSyncing, string lastUpdated) => isSyncing ? "Syncing…" : lastUpdated;

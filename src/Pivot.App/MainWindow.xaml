@@ -80,12 +80,11 @@
             <KeyboardAccelerator Modifiers="Menu" Key="Right" Invoked="ForwardAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
 
-        <TitleBar x:Name="AppTitleBar" Title="Pivot">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="Assets/AppIcon.ico" />
-            </TitleBar.IconSource>
+        <!-- The logo and name come first, then Back and Forward, so they live in LeftHeader rather than the
+             TitleBar's own Icon and Title (which it draws after LeftHeader). -->
+        <TitleBar x:Name="AppTitleBar">
             <TitleBar.LeftHeader>
-                <StackPanel Orientation="Horizontal" Spacing="2" Margin="4,0,0,0" VerticalAlignment="Center">
+                <StackPanel x:Name="TitleLeft" Orientation="Horizontal" Spacing="2" Margin="12,0,0,0" VerticalAlignment="Center">
                     <StackPanel.Resources>
                         <!-- Title bar buttons: no fill or border, also when disabled; these keys reach only these two. -->
                         <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
@@ -95,6 +94,10 @@
                         <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
                         <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                     </StackPanel.Resources>
+                    <Image Source="Assets/Square44x44Logo.targetsize-24_altform-unplated.png" Width="16" Height="16"
+                           VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Text="Pivot" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                               Margin="10,0,12,0" />
                     <Button x:Name="BackButton" Width="40" Height="32" Padding="0" IsEnabled="False"
                             ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back"
                             Click="BackButton_Click">
@@ -108,10 +111,11 @@
                 </StackPanel>
             </TitleBar.LeftHeader>
 
-            <!-- The title bar centres its content at the content's own size and keeps the space beside it draggable;
-                 FillWidthPanel makes that size "all the room there is, 600 at most", so the box shrinks with the window. -->
+            <!-- The title bar centres its content in the space between the headers, at the content's own size, and keeps
+                 the space beside it draggable. FillWidthPanel takes up to 600 px of that space for the box and shifts it
+                 by Shift (set from the headers' widths in MainWindow) so the box is centred on the window, not the gap. -->
             <TitleBar.Content>
-                <controls:FillWidthPanel MaxWidth="600" VerticalAlignment="Center">
+                <controls:FillWidthPanel x:Name="SearchPanel" BoxMaxWidth="600" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players, teams and games" QueryIcon="Find"
                                     HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                     UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
@@ -133,7 +137,7 @@
             </TitleBar.Content>
 
             <TitleBar.RightHeader>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Center">
+                <StackPanel x:Name="TitleRight" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Center">
                     <StackPanel.Resources>
                         <!-- Same flat title bar button as Back and Forward. -->
                         <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
@@ -174,79 +178,31 @@
                         OpenPaneLength="76"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False">
-            <NavigationView.Resources>
-                <!--
-                    An item's icon sits above its label, both inside Content (no Icon, so the icon column shrinks to 8);
-                    20 + 4 + a 16 px caption line + 8 above and below makes it 56 tall, 60 with the item's own margin.
-                    The left-pane item template puts Content between fixed insets, 12 px on the left (the 8 px icon
-                    column plus a 4 px margin) and 22 px on the right (14 + 8), leaving about 36 px in a 76 px pane.
-                    These margins hand that back, so labels like "Standings" fit and centre on the whole item.
-                -->
-                <Style x:Key="RailItemContent" TargetType="StackPanel">
-                    <Setter Property="Margin" Value="-12,0,-22,0" />
-                    <Setter Property="Padding" Value="0,8" />
-                    <Setter Property="Spacing" Value="4" />
-                    <Setter Property="HorizontalAlignment" Value="Stretch" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                </Style>
-                <Style x:Key="RailIcon" TargetType="FontIcon">
-                    <Setter Property="FontSize" Value="20" />
-                    <Setter Property="HorizontalAlignment" Value="Center" />
-                </Style>
-                <Style x:Key="RailLabel" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="12" />
-                    <Setter Property="HorizontalAlignment" Value="Center" />
-                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                    <Setter Property="TextWrapping" Value="NoWrap" />
-                </Style>
-            </NavigationView.Resources>
-
             <NavigationView.MenuItems>
                 <NavigationViewItem Tag="Home" AutomationProperties.Name="Home">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE10F;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Home" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Home" Label="Home" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Games" AutomationProperties.Name="Games">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE163;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Games" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Games" Label="Games" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Standings" AutomationProperties.Name="Standings">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE14C;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Standings" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Standings" Label="Standings" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Teams" AutomationProperties.Name="Teams">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE125;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Teams" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Teams" Label="Teams" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Compare" AutomationProperties.Name="Compare">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE13C;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Compare" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Compare" Label="Compare" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Saved" AutomationProperties.Name="Saved">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE105;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Saved" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Saved" Label="Saved" />
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <!-- Settings is a footer item rather than the built-in one, so it can take the same icon-over-label layout. -->
             <NavigationView.FooterMenuItems>
                 <NavigationViewItem Tag="Settings" AutomationProperties.Name="Settings">
-                    <StackPanel Style="{StaticResource RailItemContent}">
-                        <FontIcon Glyph="&#xE115;" Style="{StaticResource RailIcon}" />
-                        <TextBlock Text="Settings" Style="{StaticResource RailLabel}" />
-                    </StackPanel>
+                    <controls:RailIcon Kind="Settings" Label="Settings" />
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
