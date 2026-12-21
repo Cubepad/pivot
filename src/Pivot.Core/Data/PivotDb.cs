@@ -106,6 +106,16 @@ public sealed class PivotDb : IDisposable
             c.Set("$name", r.Name); c.Set("$abbr", r.Abbreviation);
         });
 
+    /// <summary>Adds a team's season only when that (team, season) row is missing; an existing row is never changed.</summary>
+    public void InsertMissingTeamSeasons(IEnumerable<TeamSeason> rows) => Batch(
+        "INSERT INTO team_seasons (team_id, season, city, name, abbreviation) VALUES ($id, $season, $city, $name, $abbr) " +
+        "ON CONFLICT(team_id, season) DO NOTHING",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.TeamId); c.Set("$season", r.Season); c.Set("$city", r.City);
+            c.Set("$name", r.Name); c.Set("$abbr", r.Abbreviation);
+        });
+
     public void UpsertPlayers(IEnumerable<Player> rows) => Batch(
         "INSERT INTO players (player_id, name, from_year, to_year) VALUES ($id, $name, $from, $to) " +
         "ON CONFLICT(player_id) DO UPDATE SET name=excluded.name, from_year=excluded.from_year, to_year=excluded.to_year",
@@ -143,6 +153,43 @@ public sealed class PivotDb : IDisposable
             c.Set("$start", r.StartUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             c.Set("$status", r.Status);
         });
+
+    /// <summary>How many of the season's games came from the league schedule (have a status), played or not.</summary>
+    public int CountScheduledGames(string season)
+    {
+        using var cmd = Cmd("SELECT COUNT(*) FROM games WHERE season = $season AND status IS NOT NULL");
+        cmd.Set("$season", season);
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Removes the season's games that came only from the league schedule, have no score and are no longer in
+    /// <paramref name="fetchedIds"/> (a game that was dropped or re-numbered), with their cached flow, details and starters.
+    /// A game with a score, or one never seen in the schedule (no status), stays. Returns how many games were removed.
+    /// </summary>
+    public int DeleteStaleSchedule(string season, IReadOnlyCollection<string> fetchedIds)
+    {
+        var keep = fetchedIds as ISet<string> ?? fetchedIds.ToHashSet();
+        var stale = new List<string>();
+        using (var cmd = Cmd("SELECT game_id FROM games WHERE season = $season AND home_pts IS NULL AND away_pts IS NULL AND status IS NOT NULL"))
+        {
+            cmd.Set("$season", season);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                if (!keep.Contains(r.GetString(0))) stale.Add(r.GetString(0));
+        }
+        foreach (var chunk in stale.Chunk(400))
+        {
+            var ids = string.Join(", ", chunk.Select((_, i) => "$g" + i));
+            foreach (var table in new[] { "pbp_cache", "game_details", "game_starters", "games" })
+            {
+                using var del = Cmd($"DELETE FROM {table} WHERE game_id IN ({ids})");
+                for (var i = 0; i < chunk.Length; i++) del.Set("$g" + i, chunk[i]);
+                del.ExecuteNonQuery();
+            }
+        }
+        return stale.Count;
+    }
 
     public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
         $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
@@ -235,6 +282,13 @@ public sealed class PivotDb : IDisposable
             list.Add(new StandingRow(season, r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4),
                 r.GetDouble(5), r.GetDouble(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10)));
         return list;
+    }
+
+    /// <summary>The newest season (they sort as text) that has any standings rows, or null before the first sync.</summary>
+    public string? LatestStandingsSeason()
+    {
+        using var cmd = Cmd("SELECT MAX(season) FROM standings");
+        return cmd.ExecuteScalar() as string;
     }
 
     public TeamSeason? GetTeamSeason(int teamId, string season)
@@ -376,9 +430,43 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>Every team-season row (id, season, city, name, abbreviation), oldest first within a team. Read once for search.</summary>
+    public IReadOnlyList<TeamSeason> GetTeamNames()
+    {
+        using var cmd = Cmd("SELECT team_id, season, city, name, abbreviation FROM team_seasons ORDER BY team_id, season");
+        using var r = cmd.ExecuteReader();
+        var list = new List<TeamSeason>();
+        while (r.Read()) list.Add(new TeamSeason(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)));
+        return list;
+    }
+
+    /// <summary>Games between two teams in either arrangement, newest first.</summary>
+    public IReadOnlyList<GameSummary> GetGamesBetween(int teamA, int teamB, int limit)
+    {
+        if (limit <= 0) return Array.Empty<GameSummary>();
+        using var cmd = Cmd(GameSelect +
+            "WHERE (g.home_team_id = $a AND g.away_team_id = $b) OR (g.home_team_id = $b AND g.away_team_id = $a) " +
+            "ORDER BY g.date DESC, g.game_id DESC LIMIT $limit");
+        cmd.Set("$a", teamA);
+        cmd.Set("$b", teamB);
+        cmd.Set("$limit", limit);
+        using var r = cmd.ExecuteReader();
+        var list = new List<GameSummary>();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
+    }
+
     public DateOnly? LatestGameDateOnOrBefore(DateOnly date)
     {
         using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date");
+        cmd.Set("$date", FormatDate(date));
+        return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
+    }
+
+    /// <summary>The latest day on or before <paramref name="date"/> with at least one game that has both scores.</summary>
+    public DateOnly? LatestFinishedGameDateOnOrBefore(DateOnly date)
+    {
+        using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date AND home_pts IS NOT NULL AND away_pts IS NOT NULL");
         cmd.Set("$date", FormatDate(date));
         return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
     }
@@ -539,6 +627,23 @@ public sealed class PivotDb : IDisposable
         cmd.Set("$season", season);
         cmd.Set("$team", teamId);
         return ReadTeamGames(cmd);
+    }
+
+    /// <summary>
+    /// The team's games in the season that have no score yet (scheduled, live, postponed, or seen only in a game log),
+    /// oldest first by day then tip-off.
+    /// </summary>
+    public IReadOnlyList<GameSummary> GetUpcomingTeamGames(int teamId, string season)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE g.season = $season AND (g.home_team_id = $team OR g.away_team_id = $team) " +
+            "AND NOT (g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL) " +
+            "ORDER BY g.date, g.start_time_utc IS NULL, g.start_time_utc, g.game_id");
+        cmd.Set("$season", season);
+        cmd.Set("$team", teamId);
+        var list = new List<GameSummary>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
     }
 
     public IReadOnlyList<TeamGameRow> GetSeasonTeamGames(string season, string seasonType)

@@ -75,8 +75,15 @@ public sealed class PlayerViewModelTests : IDisposable
         _lines.Add(new PlayerGameLine(id, player, team, 34, pts, 10, 2, 8, 6, 1, 1, 3, 2, 8, 16, 2, 5, 4, 5, 7));
     }
 
-    private PlayerViewModel Vm(INbaStatsClient? client = null, Action<Action>? dispatch = null) =>
-        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2026, 12, 18), dispatch);
+    private PlayerViewModel Vm(INbaStatsClient? client = null, Action<Action>? dispatch = null, Pivot.Core.Stats.LeagueAveragesCache? leagues = null)
+    {
+        if (leagues == null)
+        {
+            leagues = new Pivot.Core.Stats.LeagueAveragesCache();
+            leagues.GetAsync(Open).GetAwaiter().GetResult(); // warm, as the app's is after start-up
+        }
+        return new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2026, 12, 18), dispatch, leagues);
+    }
 
     private sealed class GatedClient(FakeStatsClient inner, Task gate) : INbaStatsClient
     {
@@ -265,5 +272,23 @@ public sealed class PlayerViewModelTests : IDisposable
         vm.Load(Old);
         await vm.LoadBioAsync();
         Assert.Equal("", vm.AgeText);
+    }
+
+    [Fact]
+    public async Task A_cold_league_cache_does_not_block_load_and_rts_arrives_later()
+    {
+        var leagues = new Pivot.Core.Stats.LeagueAveragesCache();
+        var pending = new List<Action>();
+        var vm = Vm(null, a => { lock (pending) pending.Add(a); }, leagues);
+        var loaded = Task.Run(() => vm.Load(P));
+        await loaded.WaitAsync(TimeSpan.FromSeconds(10)); // throws if Load waited for the league averages
+        Assert.Null(vm.CurrentRts); // no league figure yet
+
+        await leagues.GetAsync(Open);
+        Assert.True(SpinWait.SpinUntil(() => { lock (pending) return pending.Count > 0; }, TimeSpan.FromSeconds(10)));
+        Action[] actions;
+        lock (pending) actions = pending.ToArray();
+        foreach (var a in actions) a();
+        Assert.NotNull(vm.CurrentRts);
     }
 }

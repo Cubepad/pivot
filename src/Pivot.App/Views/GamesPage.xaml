@@ -63,19 +63,25 @@
                         <DataTemplate x:DataType="views:GameRowItem">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="86" />
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="48" />
+                                    <ColumnDefinition Width="86" />
                                     <ColumnDefinition Width="40" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{x:Bind AwayAbbr}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <controls:TeamLogo TeamId="{x:Bind AwayTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind AwayAbbr}" Size="32" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Bind AwayAbbr}" VerticalAlignment="Center" />
+                                </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{x:Bind AwayScore}" Style="{StaticResource ScoreStyle}" />
                                 <TextBlock Grid.Column="2" Text="@" VerticalAlignment="Center" HorizontalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Grid.Column="3" Text="{x:Bind HomeAbbr}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <controls:TeamLogo TeamId="{x:Bind HomeTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind HomeAbbr}" Size="32" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Bind HomeAbbr}" VerticalAlignment="Center" />
+                                </StackPanel>
                                 <TextBlock Grid.Column="4" Text="{x:Bind HomeScore}" Style="{StaticResource ScoreStyle}" />
                                 <TextBlock Grid.Column="5" Text="{x:Bind Status}" VerticalAlignment="Center" Margin="12,0,0,0"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

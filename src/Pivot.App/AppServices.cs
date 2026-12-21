@@ -4,8 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Images;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
+using Pivot.Core.Stats;
 using Pivot.Core.Sync;
 using Pivot.Core.ViewModels;
 
@@ -35,10 +37,17 @@ internal static class AppServices
         }.ToString();
         services.AddSingleton<Func<PivotDb>>(() => new PivotDb(cs));
 
+        // One instance only: pacing and de-duplication of downloads work within an instance.
+        services.AddSingleton(new ImageCache(new SocketsHttpHandler(), Path.Combine(dir, "images")));
+
+        // One instance: the league averages are computed once and dropped after each sync (see App's SyncCompleted handler).
+        services.AddSingleton<LeagueAveragesCache>();
+
         services.AddSingleton(sp => new SyncService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
-            () => DateOnly.FromDateTime(DateTime.Now)));
+            () => DateOnly.FromDateTime(DateTime.Now),
+            log: message => App.Log(null, message)));
 
         services.AddSingleton(sp =>
         {
@@ -65,7 +74,8 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<LeagueAveragesCache>()));
 
         services.AddTransient(sp => new SavedViewModel(sp.GetRequiredService<Func<PivotDb>>()));
 
@@ -73,7 +83,8 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<LeagueAveragesCache>()));
 
         services.AddSingleton(sp => new GameDetailsService(
             sp.GetRequiredService<INbaStatsClient>(),
@@ -96,6 +107,12 @@ internal static class AppServices
         services.AddTransient(sp => new TeamCompareViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a())));
+
+        services.AddTransient(sp => new HomeViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<GameDetailsService>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
 
         services.AddTransient(sp => new GamesViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

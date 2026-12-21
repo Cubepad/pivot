@@ -57,4 +57,18 @@ public static class StatFormat
         var max = values.Where(v => v.HasValue).Select(v => Math.Abs(v!.Value)).DefaultIfEmpty(0).Max();
         return values.Select(v => v is { } x && x > 0 && max > 0 ? x / max : 0.0).ToList();
     }
+
+    /// <summary>Keys whose values can be negative and mean something: rTS% and plus-minus.</summary>
+    public static bool IsSigned(string key) => key is "rTS%" or "PLUS_MINUS";
+
+    /// <summary>
+    /// Bar lengths for one row. Signed keys give values in [−1, 1], scaled by the largest absolute value (negative values
+    /// point left); every other key uses <see cref="BarFractions(IReadOnlyList{double?})"/>.
+    /// </summary>
+    public static IReadOnlyList<double> BarFractions(string key, IReadOnlyList<double?> values)
+    {
+        if (!IsSigned(key)) return BarFractions(values);
+        var max = values.Where(v => v.HasValue).Select(v => Math.Abs(v!.Value)).DefaultIfEmpty(0).Max();
+        return values.Select(v => v is { } x && max > 0 ? x / max : 0.0).ToList();
+    }
 }

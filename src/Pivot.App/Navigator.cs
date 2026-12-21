@@ -36,7 +36,7 @@ public sealed class Navigator
     }
 
     /// <summary>
-    /// Tags: Home, Compare, Teams, Standings, Games, Saved, Settings (the NavigationView's settings item); and, with no nav item, Player (takes an int player id),
+    /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (the NavigationView's settings item); and, with no nav item, Player (takes an int player id),
     /// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
     /// </summary>
     public void Go(string tag, object? parameter = null)
@@ -105,6 +105,7 @@ public sealed class Navigator
 
     private static (Type Page, object? Arg) Resolve(string tag, object? parameter) => tag switch
     {
+        "Home" => (typeof(HomePage), parameter),
         "Compare" => (typeof(ComparePage), parameter),
         "Saved" => (typeof(SavedPage), parameter),
         "Standings" => (typeof(StandingsPage), parameter),

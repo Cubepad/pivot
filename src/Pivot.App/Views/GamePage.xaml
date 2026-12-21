@@ -36,6 +36,8 @@
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
+        <controls:TeamWashLayer x:Name="Wash" Margin="-32,-24,-32,0" Grid.RowSpan="100" Grid.ColumnSpan="100"
+                                IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
         <!-- Not found -->
         <controls:PageColumn>
             <StackPanel x:Name="NotFoundPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
@@ -57,29 +59,34 @@
                         <!-- Header: away – home and the date line -->
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel Spacing="12">
-                                <Grid ColumnSpacing="16" HorizontalAlignment="Left">
+                                <!-- Centred: the two team blocks mirror each other around the score, so the score is exactly in the middle. -->
+                                <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="AwayAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock x:Name="AwayAbbrText" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Right" />
                                             <!-- Opens the Team page for the game's season. -->
-                                            <HyperlinkButton x:Name="AwayNameLink" Padding="0" Click="AwayNameLink_Click"
+                                            <HyperlinkButton x:Name="AwayNameLink" Padding="0" HorizontalAlignment="Right" Click="AwayNameLink_Click"
                                                              ToolTipService.ToolTip="Open team page">
                                                 <TextBlock x:Name="AwayNameText" />
                                             </HyperlinkButton>
                                         </StackPanel>
+                                        <controls:TeamLogo x:Name="AwayLogo" Size="40" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                         <TextBlock x:Name="AwayScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
                                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="SeparatorText" Grid.Column="1" Style="{StaticResource TitleTextBlockStyle}"
-                                               VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+                                        <TextBlock x:Name="SeparatorText" Style="{StaticResource TitleTextBlockStyle}"
+                                                   VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <TextBlock x:Name="HomeScoreText" Style="{StaticResource TitleLargeTextBlockStyle}"
                                                    VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Left">
+                                        <controls:TeamLogo x:Name="HomeLogo" Size="40" VerticalAlignment="Center" />
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock x:Name="HomeAbbrText" Style="{StaticResource TitleTextBlockStyle}" />
                                             <!-- Opens the Team page for the game's season. -->
@@ -91,7 +98,8 @@
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+                                           Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
                             </StackPanel>
                         </Border>
 

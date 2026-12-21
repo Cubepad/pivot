@@ -2,7 +2,10 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Pivot.Core;
 using Pivot.Core.Data;
+using Pivot.Core.Images;
+using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
@@ -35,7 +38,7 @@ public partial class App : Application
         catch (Exception) { /* showing the error must not throw again */ }
     }
 
-    private static void Log(Exception? ex, string message)
+    internal static void Log(Exception? ex, string message)
     {
         var entry = $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}";
         Debug.WriteLine(entry);
@@ -80,13 +83,67 @@ public partial class App : Application
         _window.Activate();
 
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
-        shell.SyncCompleted += (_, _) =>
+        shell.SyncCompleted += async (_, _) =>
         {
+            // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
+            // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
+            _prefetchCts?.Cancel(); // a pass from the previous sync is out of date
+            if (shell.LastSyncError is null) PrefetchLogos(); // an offline or failed sync would only queue doomed downloads
+            try { await WarmLeagueAverages(invalidate: true); }
+            catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
         };
 
+        if (migrateError == null) _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
+    }
+
+    /// <summary>
+    /// Computes the league averages on the thread pool so Player and Compare find them ready. With <paramref name="invalidate"/>
+    /// the cached ones are first marked out of date. Throws when the computation fails.
+    /// </summary>
+    private Task WarmLeagueAverages(bool invalidate = false)
+    {
+        var cache = Services.GetRequiredService<LeagueAveragesCache>();
+        if (invalidate) cache.Invalidate();
+        return cache.GetAsync(Services.GetRequiredService<Func<PivotDb>>());
+    }
+
+    private int _prefetching; // 1 while a logo prefetch pass runs
+    private CancellationTokenSource? _prefetchCts;
+
+    /// <summary>
+    /// After a sync: one background pass that fetches the current season's team logos so they are on disk for offline use.
+    /// Never touches the UI thread; skipped while the previous pass runs; errors are ignored.
+    /// </summary>
+    private void PrefetchLogos()
+    {
+        if (Interlocked.Exchange(ref _prefetching, 1) == 1) return;
+        var openDb = Services.GetRequiredService<Func<PivotDb>>();
+        var cache = Services.GetRequiredService<ImageCache>();
+        var cts = _prefetchCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var season = Seasons.Current(DateOnly.FromDateTime(DateTime.Now));
+                IReadOnlyList<TeamSeason> teams;
+                using (var db = openDb()) teams = db.GetTeamsInSeason(season);
+                foreach (var t in teams)
+                {
+                    if (ImageKeys.Logo(t.TeamId, season) is { } key)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        await cache.GetAsync(key, ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log(ex, "Logo prefetch failed"); }
+            finally { Interlocked.Exchange(ref _prefetching, 0); }
+        });
     }
 }

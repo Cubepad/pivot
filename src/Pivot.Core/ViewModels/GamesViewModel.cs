@@ -17,8 +17,6 @@ public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string 
 /// <summary>Browse games by date. Reads SQLite only, from <see cref="Load"/> on; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
 {
-    private const int SparklineBuckets = 24;
-
     private readonly Func<PivotDb> _openDb;
     private readonly Func<DateOnly> _today;
     private readonly TimeZoneInfo _zone;
@@ -127,21 +125,12 @@ public partial class GamesViewModel : ObservableObject
     {
         var date = Date;
         using var db = _openDb();
-        var items = db.GetGamesOn(date).Select(g => Item(db, g, _zone, _culture)).ToList();
+        var items = db.GetGamesOn(date).Select(g => GameRows.Build(db, g, _zone, _culture)).ToList();
         var hasPrevious = db.AdjacentGameDate(date, -1) != null;
         var hasNext = db.AdjacentGameDate(date, 1) != null;
         Games = items;
         HasPrevious = hasPrevious;
         HasNext = hasNext;
         Message = items.Count > 0 ? null : hasPrevious || hasNext ? "No games on this day" : "No games synced yet";
-    }
-
-    private static GameListItem Item(PivotDb db, GameSummary g, TimeZoneInfo zone, CultureInfo culture)
-    {
-        var played = GameStatusText.Played(g);
-        var flow = played ? GameFlowJson.Deserialize(db.GetFlowJson(g.GameId)) : null;
-        var status = !played ? GameStatusText.Unplayed(g, zone, culture) : flow is { Periods: > 4 } ? "Final/OT" : "Final";
-        return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
-            flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played);
     }
 }

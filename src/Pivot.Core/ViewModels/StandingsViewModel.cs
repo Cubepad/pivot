@@ -7,7 +7,11 @@ namespace Pivot.Core.ViewModels;
 public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak,
-    StandingsZone Zone = StandingsZone.None, int TeamId = 0);
+    StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "")
+{
+    /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
+    public override string ToString() => $"{Rank}, {Team}, {Wins}-{Losses}";
+}
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
 public enum StandingsZone { None, Playoff, PlayIn }
@@ -29,6 +33,11 @@ public static class StandingsFormat
             return rank <= 6 ? StandingsZone.Playoff : rank <= 10 ? StandingsZone.PlayIn : StandingsZone.None;
         return rank <= 8 ? StandingsZone.Playoff : StandingsZone.None;
     }
+
+    /// <summary>One table row for a standings entry. <paramref name="view"/> is "East", "West" or "League".</summary>
+    public static StandingRowVm Row(StandingRow s, TeamSeason? team, int rank, double gamesBack, string view, string season) =>
+        new(rank, team?.Name ?? $"Team {s.TeamId}", team?.Abbreviation ?? "", s.Wins, s.Losses, s.WinPct, gamesBack,
+            s.Home, s.Road, s.Last10, s.Streak, Zone(rank, view, season), s.TeamId, season);
 
     /// <summary>NBA-style win percentage: ".750", "1.000".</summary>
     public static string Pct(double v)
@@ -117,10 +126,7 @@ public partial class StandingsViewModel : ObservableObject
 
         StandingRowVm Make(StandingRow s, int rank, double gb)
         {
-            var ts = names[s.TeamId];
-            return new StandingRowVm(rank, ts?.Name ?? $"Team {s.TeamId}", ts?.Abbreviation ?? "",
-                s.Wins, s.Losses, s.WinPct, gb, s.Home, s.Road, s.Last10, s.Streak,
-                StandingsFormat.Zone(rank, View, SelectedSeason), s.TeamId);
+            return StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason);
         }
 
         if (View != "League")

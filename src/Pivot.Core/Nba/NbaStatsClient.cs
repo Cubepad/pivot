@@ -35,6 +35,9 @@ public interface INbaStatsClient
 public sealed class NbaStatsClient : INbaStatsClient
 {
     private const string BaseUrl = "https://stats.nba.com/stats/";
+
+    /// <summary>Browser-like User-Agent shared with the image downloads.</summary>
+    internal const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36";
     private static readonly TimeSpan[] Backoff = { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8) };
 
     private readonly HttpClient _http;
@@ -151,7 +154,7 @@ public sealed class NbaStatsClient : INbaStatsClient
     {
         var r = new HttpRequestMessage(HttpMethod.Get, url);
         var h = r.Headers;
-        h.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36");
+        h.TryAddWithoutValidation("User-Agent", UserAgent);
         h.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
         h.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.5");
         h.TryAddWithoutValidation("Referer", "https://www.nba.com/");

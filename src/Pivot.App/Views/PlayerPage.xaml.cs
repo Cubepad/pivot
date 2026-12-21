@@ -35,6 +35,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
     private bool _syncingSeasons;
+    private readonly ScrollRestore _scroll;
 
     public PlayerViewModel ViewModel { get; }
 
@@ -46,7 +47,9 @@ public sealed partial class PlayerPage : Page, IPageState
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _scroll = new ScrollRestore(() => PageScroll);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Loaded += (_, _) => _scroll.TryApply(); // the load is synchronous: the content is there and now has a layout
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -66,14 +69,16 @@ public sealed partial class PlayerPage : Page, IPageState
     }
 
     /// <summary>The game log's season, the page's only choice; the player is the parameter.</summary>
-    private sealed record State(string LogSeason);
+    private sealed record State(string LogSeason, double Scroll);
 
-    public object? SaveState() => ViewModel.LogSeason.Length > 0 ? new State(ViewModel.LogSeason) : null;
+    public object? SaveState() => ViewModel.LogSeason.Length > 0 ? new State(ViewModel.LogSeason, _scroll.Offset) : null;
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
     public void RestoreState(object state)
     {
-        if (state is not State s || s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
+        if (state is not State s) return;
+        _scroll.Request(s.Scroll); // applied on Loaded, after the game log below has been rebuilt
+        if (s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
         try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
         catch (Exception ex)
         {
@@ -105,6 +110,12 @@ public sealed partial class PlayerPage : Page, IPageState
                 break;
             case nameof(PlayerViewModel.GameLog):
                 RenderGameLog();
+                break;
+            case nameof(PlayerViewModel.CurrentRts): // the league averages arrived after the page was shown
+                RenderSeason();
+                break;
+            case nameof(PlayerViewModel.Career):
+                RenderCareer();
                 break;
         }
     }
@@ -226,6 +237,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private void LogSeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingSeasons || LogSeasonBox.SelectedItem is not string season) return;
+        _scroll.Cancel();
         try { ViewModel.LogSeason = season; }
         catch (Exception ex)
         {

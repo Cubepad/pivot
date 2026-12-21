@@ -95,8 +95,16 @@ public sealed class CompareViewModelTests : IDisposable
     private static PlayerGameLine Pl(string g, int p, int t, int pts) =>
         new(g, p, t, 30, pts, 5, 1, 4, 5, 1, 1, 2, 2, 8, 16, 2, 6, 2, 3, 0);
 
+    /// <summary>A cache that already holds the league averages, as the app's does once its start-up warm-up is done.</summary>
+    private Pivot.Core.Stats.LeagueAveragesCache Warm()
+    {
+        var cache = new Pivot.Core.Stats.LeagueAveragesCache();
+        cache.GetAsync(Open).GetAwaiter().GetResult();
+        return cache;
+    }
+
     private CompareViewModel Vm(Pivot.Core.Nba.INbaStatsClient? client = null, Action<Action>? dispatch = null) =>
-        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1), dispatch);
+        new(Open, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1), dispatch, Warm());
 
     [Fact]
     public void Add_rejects_duplicates_fifth_and_unknown()
@@ -309,7 +317,7 @@ public sealed class CompareViewModelTests : IDisposable
     }
 
     private CompareViewModel CountingVm(Func<PivotDb> openDb, Pivot.Core.Nba.INbaStatsClient? client = null) =>
-        new(openDb, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1));
+        new(openDb, new PlayerBioService(client ?? _client, Open), () => new DateOnly(2025, 3, 1), null, Warm());
 
     [Fact]
     public async Task Toggles_compute_from_memory_without_reading_the_database()
@@ -358,9 +366,10 @@ public sealed class CompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Relative_true_shooting_uses_league_averages_reread_on_refresh()
+    public async Task Relative_true_shooting_uses_league_averages_reread_once_the_cache_is_invalidated()
     {
-        var vm = Vm();
+        var leagues = Warm();
+        var vm = new CompareViewModel(Open, new PlayerBioService(_client, Open), () => new DateOnly(2025, 3, 1), null, leagues);
         vm.AddPlayer(A);
         var playerTs = 62 / (2 * (32 + 0.44 * 6));
         double? Rts() => vm.SeasonData!.Rows.Single(r => r.Key == "rTS%").Values[0];
@@ -372,8 +381,14 @@ public sealed class CompareViewModelTests : IDisposable
             db.UpsertGames(new[] { new Game("G3", "2024-25", "Regular Season", new DateOnly(2025, 2, 1), T1, T2, 140, 140) });
             db.UpsertTeamGameLines(new[] { Team("G3", T1, true) with { Pts = 140 }, Team("G3", T2, false) with { Pts = 140 } });
         }
-        vm.View = StatView.Totals; // from memory: the league figure is cached with the games
+        vm.View = StatView.Totals; // from memory: the league figure is cached
         Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10);
+        vm.Refresh();
+        Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10); // the shared cache is still valid
+        leagues.Invalidate(); // what the app does when a sync completes...
+        vm.Refresh();
+        Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10); // ...readers keep the old figure meanwhile
+        await leagues.GetAsync(Open); // ...and refreshes Compare once the new figures are in
         vm.Refresh();
         Assert.Equal(playerTs - 680 / (2 * (480 + 0.44 * 120)), Rts()!.Value, 10);
     }
@@ -594,5 +609,37 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.Equal(new[] { "2015-16", "2024-25", "2024-25" }, vm.Players.Select(p => p.Season));
         Assert.Equal(new double?[] { 20, null, 31 }, vm.SeasonData!.Rows.Single(r => r.Key == "PTS").Values);
         Assert.Null(vm.Message);
+    }
+
+    [Fact]
+    public async Task Recalculate_with_a_cold_league_cache_does_not_wait_for_it()
+    {
+        using var gate = new ManualResetEventSlim(false);
+        PivotDb Gated()
+        {
+            gate.Wait(TimeSpan.FromSeconds(20));
+            return Open();
+        }
+        var cold = new Pivot.Core.Stats.LeagueAveragesCache();
+        var dispatched = new List<Action>();
+        var vm = new CompareViewModel(Open, new PlayerBioService(_client, Open), () => new DateOnly(2025, 3, 1),
+            a => { lock (dispatched) dispatched.Add(a); }, cold);
+        var computing = cold.GetAsync(Gated); // the league read is running, stuck on the gate
+
+        var added = Task.Run(() => vm.AddPlayer(A)); // Recalculate happens on this thread
+        await added.WaitAsync(TimeSpan.FromSeconds(10)); // throws if Recalculate waited for the league averages
+
+        Assert.False(computing.IsCompleted);
+        Assert.False(cold.TryGet(out _));
+        Assert.Null(vm.SeasonData!.Rows.Single(r => r.Key == "rTS%").Values[0]); // no league figure yet
+
+        gate.Set();
+        await computing;
+        // The miss asked for a recalculation, which arrives through the dispatcher once the averages are in.
+        Assert.True(SpinWait.SpinUntil(() => { lock (dispatched) return dispatched.Count > 0; }, TimeSpan.FromSeconds(10)));
+        Action[] pending;
+        lock (dispatched) pending = dispatched.ToArray();
+        foreach (var a in pending) a();
+        Assert.NotNull(vm.SeasonData!.Rows.Single(r => r.Key == "rTS%").Values[0]);
     }
 }

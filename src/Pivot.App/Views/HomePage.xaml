@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Pivot.App.Views.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    xmlns:vm="using:Pivot.Core.ViewModels"
+    xmlns:views="using:Pivot.App.Views">
+
+    <Page.Resources>
+        <Style x:Key="HomeRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="MinHeight" Value="44" />
+        </Style>
+
+        <Style x:Key="ScoreStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+
+        <Style x:Key="SectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="EmptyTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Margin" Value="12,4,0,4" />
+        </Style>
+
+        <!-- The Games page's row, a little tighter. -->
+        <DataTemplate x:Key="GameRowTemplate" x:DataType="views:GameRowItem">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="74" />
+                    <ColumnDefinition Width="34" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="74" />
+                    <ColumnDefinition Width="34" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <controls:TeamLogo TeamId="{x:Bind AwayTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind AwayAbbr}" Size="24" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind AwayAbbr}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{x:Bind AwayScore}" Style="{StaticResource ScoreStyle}" />
+                <TextBlock Grid.Column="2" Text="@" VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <controls:TeamLogo TeamId="{x:Bind HomeTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind HomeAbbr}" Size="24" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind HomeAbbr}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="4" Text="{x:Bind HomeScore}" Style="{StaticResource ScoreStyle}" />
+                <TextBlock Grid.Column="5" Text="{x:Bind Status}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <controls:Sparkline Grid.Column="6" Width="80" Height="24" VerticalAlignment="Center"
+                                    Points="{x:Bind Sparkline}" HomeTeamId="{x:Bind HomeTeamId}"
+                                    AwayTeamId="{x:Bind AwayTeamId}" Season="{x:Bind Season}"
+                                    HomeAbbr="{x:Bind HomeAbbr}" AwayAbbr="{x:Bind AwayAbbr}" />
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="StandingTemplate" x:DataType="vm:StandingRowVm">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind Rank}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="20" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Team}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{x:Bind views:HomePage.Record(Wins, Losses)}" VerticalAlignment="Center"
+                           Typography.NumeralAlignment="Tabular" />
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid Padding="{StaticResource PagePadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <controls:PageColumn>
+            <StackPanel Spacing="12" Padding="0,0,0,16">
+                <TextBlock Text="Home" Style="{StaticResource TitleTextBlockStyle}" />
+                <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
+            </StackPanel>
+        </controls:PageColumn>
+
+        <ScrollViewer Grid.Row="1" Margin="-32,0" Padding="32,0">
+            <controls:PageColumn>
+                <controls:ResponsiveColumns LeftFraction="0.6" Margin="0,0,0,32">
+                    <!-- Left: results, then today -->
+                    <StackPanel Spacing="24">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ResultsTitle" Text="Latest results" Style="{StaticResource SectionTitleStyle}" />
+                                <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeGames_Click"
+                                                 AutomationProperties.Name="See all games" />
+                            </Grid>
+                            <TextBlock x:Name="ResultsEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
+                            <ListView x:Name="ResultsList" SelectionMode="None" IsItemClickEnabled="True"
+                                      ItemClick="GameList_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
+                                      ItemTemplate="{StaticResource GameRowTemplate}"
+                                      AutomationProperties.Name="Latest results" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="TodaySection" Spacing="8" Visibility="Collapsed">
+                            <TextBlock Text="Today" Style="{StaticResource SectionTitleStyle}" />
+                            <ListView x:Name="TodayList" SelectionMode="None" IsItemClickEnabled="True"
+                                      ItemClick="GameList_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
+                                      ItemTemplate="{StaticResource GameRowTemplate}"
+                                      AutomationProperties.Name="Today's games" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Right: standings snapshot, then saved comparisons -->
+                    <StackPanel Spacing="24">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Standings" Style="{StaticResource SectionTitleStyle}" />
+                                <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeStandings_Click"
+                                                 AutomationProperties.Name="See all standings" />
+                            </Grid>
+                            <TextBlock x:Name="StandingsEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
+                            <StackPanel x:Name="StandingsTables" Spacing="12">
+                                <TextBlock Text="East" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
+                                <ListView x:Name="EastList" SelectionMode="None" IsItemClickEnabled="True"
+                                          ItemClick="Standing_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
+                                          ItemTemplate="{StaticResource StandingTemplate}"
+                                          AutomationProperties.Name="East standings" />
+                                <TextBlock Text="West" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
+                                <ListView x:Name="WestList" SelectionMode="None" IsItemClickEnabled="True"
+                                          ItemClick="Standing_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
+                                          ItemTemplate="{StaticResource StandingTemplate}"
+                                          AutomationProperties.Name="West standings" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Saved comparisons" Style="{StaticResource SectionTitleStyle}" />
+                                <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeSaved_Click"
+                                                 AutomationProperties.Name="See all saved comparisons" />
+                            </Grid>
+                            <TextBlock x:Name="SavedEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
+                            <ListView x:Name="SavedList" SelectionMode="None" IsItemClickEnabled="True"
+                                      ItemClick="Saved_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
+                                      AutomationProperties.Name="Saved comparisons">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SavedItem">
+                                        <StackPanel Padding="0,8" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </StackPanel>
+                </controls:ResponsiveColumns>
+            </controls:PageColumn>
+        </ScrollViewer>
+    </Grid>
+</Page>

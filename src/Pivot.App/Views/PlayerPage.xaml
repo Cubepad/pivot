@@ -61,7 +61,7 @@
             </StackPanel>
         </controls:PageColumn>
 
-        <ScrollViewer Margin="-32,0" Padding="32,0">
+        <ScrollViewer x:Name="PageScroll" Margin="-32,0" Padding="32,0">
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
                     <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
@@ -76,7 +76,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <PersonPicture DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72" />
+                                <PersonPicture AutomationProperties.AccessibilityView="Raw" DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72"
+                                               controls:Headshots.PlayerId="{x:Bind ViewModel.PlayerId, Mode=OneWay}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                     <TextBlock Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}"
                                                TextWrapping="Wrap" />

@@ -58,6 +58,8 @@
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
+        <controls:TeamWashLayer x:Name="Wash" Margin="-32,-24,-32,0" Grid.RowSpan="100" Grid.ColumnSpan="100"
+                                IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
         <!-- Not found -->
         <controls:PageColumn>
             <StackPanel x:Name="NotFoundPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
@@ -86,17 +88,19 @@
                         <Grid ColumnSpacing="16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <!-- Team colour, set from code and redrawn on a theme change. -->
                             <Border x:Name="AccentBar" Width="6" CornerRadius="3" VerticalAlignment="Stretch" MinHeight="48" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <controls:TeamLogo x:Name="HeaderLogo" Grid.Column="1" Size="48" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
                                 <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="RecordLineText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <ComboBox x:Name="SeasonBox" MinWidth="120" AutomationProperties.Name="Season"
                                           SelectionChanged="SeasonBox_SelectionChanged" />
                                 <ComboBox x:Name="CompareBox" MinWidth="200" PlaceholderText="Compare with…"
@@ -245,7 +249,7 @@
                                                   BorderThickness="0,0,0,1">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="96" />
-                                                    <ColumnDefinition Width="72" />
+                                                    <ColumnDefinition Width="98" />
                                                     <ColumnDefinition Width="72" />
                                                     <ColumnDefinition Width="72" />
                                                     <ColumnDefinition Width="*" />
@@ -263,14 +267,17 @@
                                                 <Grid ColumnSpacing="12">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="96" />
-                                                        <ColumnDefinition Width="72" />
+                                                        <ColumnDefinition Width="98" />
                                                         <ColumnDefinition Width="72" />
                                                         <ColumnDefinition Width="72" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="80" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind Matchup}" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <controls:TeamLogo TeamId="{x:Bind OppTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind OppAbbr}" Size="20" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{x:Bind Matchup}" VerticalAlignment="Center" />
+                                                    </StackPanel>
                                                     <TextBlock Grid.Column="2" Text="{x:Bind Result}" VerticalAlignment="Center" />
                                                     <TextBlock Grid.Column="3" Text="{x:Bind Score}" Style="{StaticResource NumberStyle}" />
                                                     <Border Grid.Column="4" Visibility="{x:Bind TagVisibility}" HorizontalAlignment="Left"
@@ -286,6 +293,31 @@
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
                                     </ListView>
+                                    <!-- Games with no score yet, after the results. -->
+                                    <StackPanel x:Name="UpcomingSection" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="Upcoming" Style="{StaticResource SectionTitleStyle}" />
+                                        <ListView x:Name="UpcomingList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="UpcomingList_ItemClick"
+                                                  ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Upcoming games">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="views:UpcomingRowItem">
+                                                    <Grid ColumnSpacing="12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="96" />
+                                                            <ColumnDefinition Width="98" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                            <controls:TeamLogo TeamId="{x:Bind OppTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind OppAbbr}" Size="20" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{x:Bind Matchup}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusText}" VerticalAlignment="Center"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

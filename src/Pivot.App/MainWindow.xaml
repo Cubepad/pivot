@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:Pivot.Core.Data"
+    xmlns:controls="using:Pivot.App.Controls"
     xmlns:local="using:Pivot.App"
     Title="Pivot">
     <Window.SystemBackdrop>
@@ -11,6 +12,56 @@
     </Window.SystemBackdrop>
 
     <Grid x:Name="RootGrid">
+        <Grid.Resources>
+            <DataTemplate x:Key="SearchHeaderTemplate" x:DataType="local:SearchHeaderRow">
+                <TextBlock Text="{x:Bind Title}" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+            </DataTemplate>
+            <DataTemplate x:Key="SearchEmptyTemplate" x:DataType="local:SearchEmptyRow">
+                <TextBlock Text="{x:Bind Text}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </DataTemplate>
+            <DataTemplate x:Key="SearchTeamTemplate" x:DataType="local:SearchTeamRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:TeamLogo AutomationProperties.AccessibilityView="Raw" Size="20" TeamId="{x:Bind TeamId}"
+                                       Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="SearchGameTemplate" x:DataType="local:SearchGameRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE7FC;" FontSize="16" Width="20"
+                              VerticalAlignment="Center" />
+                    <controls:TeamLogo AutomationProperties.AccessibilityView="Raw" Size="20" TeamId="{x:Bind AwayTeamId}"
+                                       Season="{x:Bind Season}" Abbreviation="{x:Bind AwayAbbr}" VerticalAlignment="Center" />
+                    <controls:TeamLogo AutomationProperties.AccessibilityView="Raw" Size="20" TeamId="{x:Bind HomeTeamId}"
+                                       Season="{x:Bind Season}" Abbreviation="{x:Bind HomeAbbr}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="SearchDayTemplate" x:DataType="local:SearchDayRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE787;" FontSize="16" Width="20"
+                              VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="SearchPlayerTemplate" x:DataType="local:SearchPlayerRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PersonPicture AutomationProperties.AccessibilityView="Raw" DisplayName="{x:Bind Text}" Width="24" Height="24"
+                                   controls:Headshots.PlayerId="{x:Bind PlayerId}" />
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </DataTemplate>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -55,21 +106,19 @@
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="True">
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players" QueryIcon="Find"
-                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players"
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players, teams and games" QueryIcon="Find"
+                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
                                 TextChanged="SearchBox_TextChanged"
                                 SuggestionChosen="SearchBox_SuggestionChosen"
                                 QuerySubmitted="SearchBox_QuerySubmitted">
-                    <AutoSuggestBox.ItemTemplate>
-                        <DataTemplate x:DataType="data:Player">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{x:Bind Name}" />
-                                <TextBlock Text="{x:Bind local:MainWindow.Years(FromYear, ToYear)}"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Typography.NumeralAlignment="Tabular" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </AutoSuggestBox.ItemTemplate>
+                    <AutoSuggestBox.ItemTemplateSelector>
+                        <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
+                                                         Empty="{StaticResource SearchEmptyTemplate}"
+                                                         Team="{StaticResource SearchTeamTemplate}"
+                                                         Game="{StaticResource SearchGameTemplate}"
+                                                         Day="{StaticResource SearchDayTemplate}"
+                                                         Player="{StaticResource SearchPlayerTemplate}" />
+                    </AutoSuggestBox.ItemTemplateSelector>
                 </AutoSuggestBox>
             </NavigationView.AutoSuggestBox>
 

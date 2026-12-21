@@ -18,9 +18,12 @@ public sealed class SyncService
     private readonly Func<PivotDb> _openDb;
     private readonly Func<DateOnly> _today;
     private readonly TimeProvider _time;
+    private readonly Action<string> _log;
 
-    public SyncService(INbaStatsClient client, Func<PivotDb> openDb, Func<DateOnly> today, TimeProvider? time = null)
+    public SyncService(INbaStatsClient client, Func<PivotDb> openDb, Func<DateOnly> today, TimeProvider? time = null,
+        Action<string>? log = null)
     {
+        _log = log ?? (m => System.Diagnostics.Debug.WriteLine(m));
         _client = client;
         _openDb = openDb;
         _today = today;
@@ -184,11 +187,20 @@ public sealed class SyncService
         }, ct);
         streak.TransportFailures = 0;
         var games = Mappers.FromSchedule(json, season);
+        var teams = Mappers.ScheduleTeams(json, season);
 
         var now = _time.GetUtcNow();
         db.InTransaction(d =>
         {
+            var known = d.CountScheduledGames(season);
             d.UpsertSchedule(games);
+            // Only after a fetch that looks complete: an empty, odd or truncated response (fewer than half the games we hold
+            // from the schedule) must never wipe the season's rows.
+            if (games.Count > 0 && games.Count * 2 >= known)
+                d.DeleteStaleSchedule(season, games.Select(g => g.GameId).ToHashSet());
+            else if (games.Count > 0)
+                _log($"Schedule {season}: fetch listed {games.Count} games against {known} stored; stale-row clean-up skipped");
+            d.InsertMissingTeamSeasons(teams);
             d.SetSyncState(new SeasonSyncState(season, ScheduleType, now, null));
             return 0;
         });

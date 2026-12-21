@@ -1,0 +1,289 @@
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Tests.Fakes;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class HomeViewModelTests : IDisposable
+{
+    private const int Bos = 1610612738, Lal = 1610612747;
+    private static readonly DateOnly Today = new(2025, 2, 10);
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-home-{Guid.NewGuid():N}.db");
+    private readonly string _cs;
+    private readonly FakeStatsClient _client = new();
+    private DateOnly _today = Today;
+
+    public HomeViewModelTests()
+    {
+        _cs = $"Data Source={_path};Pooling=False";
+        using var db = Open();
+        db.Migrate();
+        _client.MapJson("playbyplayv3", "playbyplayv3.json").MapJson("boxscoretraditionalv3", "boxscoretraditionalv3.json");
+    }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
+            if (File.Exists(f)) File.Delete(f);
+    }
+
+    private PivotDb Open() => new(_cs);
+
+    private TimeProvider _clock = TimeProvider.System;
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private HomeViewModel Vm(GameDetailsService? details = null) => new(Open, null, details ?? new GameDetailsService(_client, Open, _clock), () => _today,
+        TimeZoneInfo.Utc, System.Globalization.CultureInfo.InvariantCulture, _clock);
+
+    private void SeedTeams()
+    {
+        using var db = Open();
+        db.UpsertTeamSeasons(new[]
+        {
+            new TeamSeason(Bos, "2024-25", "Boston", "Celtics", "BOS"),
+            new TeamSeason(Lal, "2024-25", "Los Angeles", "Lakers", "LAL"),
+        });
+    }
+
+    private void SeedGames(params Game[] games)
+    {
+        SeedTeams();
+        using var db = Open();
+        db.UpsertGames(games);
+    }
+
+    private static Game G(string id, DateOnly date, int? away = 100, int? home = 90) =>
+        new(id, "2024-25", "Regular Season", date, Bos, Lal, away, home);
+
+    private int FlowCalls => _client.JsonCallCount("playbyplayv3");
+
+    [Fact]
+    public async Task Results_are_the_latest_day_with_finished_games()
+    {
+        SeedGames(G("OLD", new DateOnly(2025, 2, 5)), G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)),
+            G("T1", Today, null, null));
+        var vm = Vm();
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        await vm.Load();
+
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.ResultsDate);
+        Assert.Equal(["R1", "R2"], vm.Results.Select(r => r.GameId).ToArray());
+        Assert.All(vm.Results, r => Assert.Equal("Final", r.Status));
+        Assert.False(vm.ResultsEmpty);
+    }
+
+    [Fact]
+    public async Task Today_lists_scheduled_games_with_times()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)));
+        using (var db = Open())
+            db.UpsertSchedule(new[] { new ScheduledGame("T1", "2024-25", "Regular Season", Today, Bos, Lal,
+                new DateTimeOffset(2025, 2, 10, 19, 30, 0, TimeSpan.Zero), GameStatus.Scheduled) });
+        var vm = Vm();
+        await vm.Load();
+
+        var t = Assert.Single(vm.Today);
+        Assert.Equal("T1", t.GameId);
+        Assert.False(t.Played);
+        Assert.Equal(new DateTime(2025, 2, 10, 19, 30, 0).ToString("t", System.Globalization.CultureInfo.InvariantCulture), t.Status);
+        Assert.Equal(["R1"], vm.Results.Select(r => r.GameId).ToArray());
+    }
+
+    [Fact]
+    public async Task Fresh_database_shows_every_empty_text()
+    {
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Null(vm.ResultsDate);
+        Assert.Empty(vm.Results);
+        Assert.Empty(vm.Today);
+        Assert.Empty(vm.Saved);
+        Assert.Empty(vm.East);
+        Assert.Empty(vm.West);
+        Assert.True(vm.ResultsEmpty);
+        Assert.True(vm.SavedEmpty);
+        Assert.True(vm.StandingsEmpty);
+        Assert.Equal("No recent games", HomeViewModel.NoResultsText);
+        Assert.Equal("No saved comparisons yet", HomeViewModel.NoSavedText);
+        Assert.Equal("Standings appear after the first sync", HomeViewModel.NoStandingsText);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Standings_snapshot_is_top_six_per_conference()
+    {
+        SeedTeams();
+        using (var db = Open())
+        {
+            db.ReplaceStandings("2023-24", new[] { new StandingRow("2023-24", Lal, "East", 1, 1, 1, .5, 0, "", "", "", "") });
+            var rows = new List<StandingRow>();
+            for (var i = 1; i <= 8; i++)
+            {
+                rows.Add(new StandingRow("2024-25", 100 + i, "East", i, 60 - i, 20 + i, .7, i, "30-10", "20-10", "7-3", "W2"));
+                rows.Add(new StandingRow("2024-25", 200 + i, "West", i, 55 - i, 25 + i, .6, i, "30-10", "20-10", "7-3", "L1"));
+            }
+            db.ReplaceStandings("2024-25", rows);
+        }
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal([1, 2, 3, 4, 5, 6], vm.East.Select(r => r.Rank).ToArray());
+        Assert.Equal([1, 2, 3, 4, 5, 6], vm.West.Select(r => r.Rank).ToArray());
+        Assert.All(vm.East, r => Assert.Equal("2024-25", r.Season));
+        Assert.Equal(101, vm.East[0].TeamId);
+        Assert.Equal(201, vm.West[0].TeamId);
+        Assert.False(vm.StandingsEmpty);
+    }
+
+    [Fact]
+    public async Task Saved_is_newest_five()
+    {
+        using (var db = Open())
+            for (var i = 1; i <= 7; i++)
+                db.SaveComparison($"C{i}", [i], ["2024-25"], "ThisSeason", new DateTimeOffset(2025, 1, i, 0, 0, 0, TimeSpan.Zero));
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["C7", "C6", "C5", "C4", "C3"], vm.Saved.Select(s => s.Name).ToArray());
+        Assert.False(vm.SavedEmpty);
+    }
+
+    [Fact]
+    public async Task Missing_flows_are_fetched_one_at_a_time_and_fill_rows()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(G("R1", day), G("R2", day), G("R3", day));
+        var vm = Vm();
+        var seenFilledAtCall = new List<int>();
+        _client.OnCall = c =>
+        {
+            if (c.Endpoint != "playbyplayv3") return;
+            lock (seenFilledAtCall) seenFilledAtCall.Add(vm.Results.Count(r => r.Sparkline != null));
+        };
+        await vm.Load();
+
+        Assert.Equal(3, FlowCalls);
+        Assert.All(vm.Results, r => Assert.NotNull(r.Sparkline));
+        // Each fetch began only after the previous game's row was filled: strictly one at a time.
+        Assert.Equal([0, 1, 2], seenFilledAtCall.ToArray());
+    }
+
+    [Fact]
+    public async Task Flow_pass_is_capped_at_fifteen_games()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(Enumerable.Range(1, 17).Select(i => G($"R{i:00}", day)).ToArray());
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(15, FlowCalls);
+        Assert.Equal(15, vm.Results.Count(r => r.Sparkline != null));
+    }
+
+    [Fact]
+    public async Task Unplayed_and_unavailable_games_are_never_fetched()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(G("OK", day), G("GONE", day), G("LATER", day, null, null), G("T1", Today, null, null));
+        using (var db = Open()) db.MarkFlowUnavailable("GONE", DateTimeOffset.UtcNow);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(1, FlowCalls);
+        Assert.Equal("OK", _client.Calls.Single(c => c.Endpoint == "playbyplayv3").Parameters["GameID"]);
+        Assert.Null(vm.Results.Single(r => r.GameId == "GONE").Sparkline);
+    }
+
+    [Fact]
+    public async Task Unavailable_mark_expires_after_the_services_window()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(G("GONE", day));
+        using (var db = Open()) db.MarkFlowUnavailable("GONE", new DateTimeOffset(2025, 2, 1, 0, 0, 0, TimeSpan.Zero));
+
+        _clock = new FixedTime(new DateTimeOffset(2025, 2, 10, 0, 0, 0, TimeSpan.Zero));
+        await Vm().Load();
+        Assert.Equal(0, FlowCalls); // marked 9 days ago: still believed
+
+        _clock = new FixedTime(new DateTimeOffset(2025, 4, 1, 0, 0, 0, TimeSpan.Zero));
+        await Vm().Load();
+        Assert.Equal(1, FlowCalls); // marked 59 days ago: asked again
+    }
+
+    [Fact]
+    public async Task Pass_stops_at_the_first_failed_fetch()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)), G("R3", new DateOnly(2025, 2, 8)));
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(1, FlowCalls);
+        Assert.Equal(3, vm.Results.Count);
+    }
+
+    [Fact]
+    public async Task Empty_texts_wait_for_the_first_load()
+    {
+        var vm = Vm();
+        Assert.False(vm.IsLoaded);
+        await vm.Load();
+        Assert.True(vm.IsLoaded);
+    }
+
+    [Fact]
+    public async Task Newer_load_cancels_the_flow_pass()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(G("R1", day), G("R2", day), G("R3", day));
+        var gate = new TaskCompletionSource();
+        var started = new TaskCompletionSource();
+        _client.JsonGate = gate.Task;
+        _client.OnCall = c => { if (c.Endpoint == "playbyplayv3") started.TrySetResult(); };
+        var svc = new GameDetailsService(_client, Open, _clock);
+        var vm = Vm(svc);
+
+        var first = vm.Load();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _today = new DateOnly(2025, 1, 1); // the newer load finds no games, so it has nothing to fetch
+        var second = vm.Load();
+
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)); // the first stops without waiting on the gate
+        gate.SetResult();
+        // Joins the shared in-flight fetch, so the background work is over before the asserts and Dispose.
+        await svc.GetAsync("R1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, FlowCalls);
+        Assert.Empty(vm.Results);
+        Assert.Null(vm.ResultsDate);
+    }
+
+    [Fact]
+    public async Task Cancel_stops_the_pass_and_drops_late_results()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)));
+        var gate = new TaskCompletionSource();
+        var started = new TaskCompletionSource();
+        _client.JsonGate = gate.Task;
+        _client.OnCall = c => { if (c.Endpoint == "playbyplayv3") started.TrySetResult(); };
+        var svc = new GameDetailsService(_client, Open, _clock);
+        var vm = Vm(svc);
+
+        var load = vm.Load();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        vm.Cancel();
+        await load.WaitAsync(TimeSpan.FromSeconds(10));
+        gate.SetResult();
+        await svc.GetAsync("R1", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1, FlowCalls);
+        Assert.All(vm.Results, r => Assert.Null(r.Sparkline));
+    }
+}

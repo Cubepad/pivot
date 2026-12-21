@@ -34,7 +34,7 @@ public partial class CompareViewModel : ObservableObject
     private readonly Dictionary<int, Task<PlayerBio?>> _bioTasks = new(); // in flight, or succeeded
     private readonly HashSet<int> _biosApplied = new(); // succeeded and applied to the cache
     private readonly Dictionary<int, ComparedPlayer?> _cache = new(); // null: the id isn't in players
-    private LeagueAverages? _league; // read with the players' games; null until then
+    private readonly LeagueAveragesCache _leagues; // shared; the app invalidates it after a sync
     // Everything below runs on the UI thread in the app; the lock only keeps tests with an inline dispatcher safe.
     private readonly object _gate = new();
     private bool _suppress;
@@ -70,9 +70,11 @@ public partial class CompareViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Message { get; set; }
 
-    public CompareViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null)
+    public CompareViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
+        LeagueAveragesCache? leagues = null)
     {
         _openDb = openDb;
+        _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
         _dispatch = dispatch ?? (a => a());
         _currentSeason = Seasons.Current(today());
@@ -197,7 +199,7 @@ public partial class CompareViewModel : ObservableObject
     /// <summary>Re-reads every player's games and birth date (after a sync), then recalculates.</summary>
     public void Refresh()
     {
-        lock (_gate) { _cache.Clear(); _league = null; }
+        lock (_gate) _cache.Clear();
         if (Mode == "Career") StartBioLoad(); // a natural moment to retry bios that failed earlier
         Recalculate();
     }
@@ -270,10 +272,15 @@ public partial class CompareViewModel : ObservableObject
         foreach (var gone in _cache.Keys.Where(id => !ids.Contains(id)).ToList()) _cache.Remove(gone);
 
         var missing = Players.Where(p => !_cache.ContainsKey(p.PlayerId)).ToList();
-        if (missing.Count > 0 || _league == null)
+        // Never waits for the league figures: the last known ones (or none) now, and a recalculation when fresh ones arrive.
+        if (!_leagues.TryGet(out var league))
+        {
+            league = LeagueAverages.Empty;
+            RequestLeague();
+        }
+        if (missing.Count > 0)
         {
             using var db = _openDb();
-            _league ??= db.GetLeagueAverages();
             foreach (var chip in missing)
             {
                 var p = db.GetPlayer(chip.PlayerId);
@@ -281,7 +288,23 @@ public partial class CompareViewModel : ObservableObject
             }
         }
         var present = Players.Where(c => _cache[c.PlayerId] != null).ToList();
-        return (present.Select(c => _cache[c.PlayerId]!).ToList(), present.Select(c => c.Season).ToList(), _league);
+        return (present.Select(c => _cache[c.PlayerId]!).ToList(), present.Select(c => c.Season).ToList(), league);
+    }
+
+    private bool _leagueRequested;
+
+    /// <summary>Computes the league averages off the calling thread, then recalculates with them. One request at a time.</summary>
+    private void RequestLeague()
+    {
+        if (_leagueRequested) return;
+        _leagueRequested = true;
+        _ = Task.Run(async () =>
+        {
+            try { await _leagues.GetAsync(_openDb).ConfigureAwait(false); }
+            catch (Exception) { /* rTS% stays blank; the next recalculation asks again */ }
+            finally { lock (_gate) _leagueRequested = false; }
+            if (_leagues.TryGet(out _)) _dispatch(Recalculate);
+        });
     }
 
     /// <summary>A current player's bio fetch has started and its result isn't in yet.</summary>
@@ -415,7 +438,6 @@ public partial class CompareViewModel : ObservableObject
         {
             _cache.Clear();
             foreach (var (id, compared) in read) _cache[id] = compared;
-            _league = null;
         }
         try { using var db = _openDb(); db.SetSetting(ModeSetting, Mode); }
         catch (Exception) { /* remembering the mode is best effort */ }

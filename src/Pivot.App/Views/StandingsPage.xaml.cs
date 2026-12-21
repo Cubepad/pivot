@@ -17,6 +17,7 @@ public sealed partial class StandingsPage : Page, IPageState
 
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
+    private readonly ScrollRestore _scroll;
 
     public StandingsViewModel ViewModel { get; }
 
@@ -27,6 +28,7 @@ public sealed partial class StandingsPage : Page, IPageState
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _scroll = new ScrollRestore(() => ScrollRestore.Inside(RowsList));
 
         ViewBar.SelectedItem = ViewBar.Items.First(i => (string)i.Tag == ViewModel.View);
         UpdateHeaders();
@@ -35,6 +37,7 @@ public sealed partial class StandingsPage : Page, IPageState
             Unsubscribe(); // Loaded can repeat without an Unloaded in between
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             _shell.SyncDataChanged += OnSyncDataChanged;
+            _scroll.TryApply(); // the rows are there (the view model loads synchronously) and now have a layout
         };
         Unloaded += (_, _) => Unsubscribe();
     }
@@ -47,10 +50,10 @@ public sealed partial class StandingsPage : Page, IPageState
 
     private void OnSyncDataChanged(object? sender, EventArgs e) => ViewModel.Refresh();
 
-    private sealed record State(string Season, string View, string SortColumn, bool SortDescending);
+    private sealed record State(string Season, string View, string SortColumn, bool SortDescending, double Scroll);
 
     public object? SaveState() =>
-        new State(ViewModel.SelectedSeason, ViewModel.View, ViewModel.SortColumn, ViewModel.SortDescending);
+        new State(ViewModel.SelectedSeason, ViewModel.View, ViewModel.SortColumn, ViewModel.SortDescending, _scroll.Offset);
 
     /// <summary>
     /// Called before Loaded, so the view model's PropertyChanged isn't subscribed yet: the headers are updated here.
@@ -71,6 +74,7 @@ public sealed partial class StandingsPage : Page, IPageState
         if (s.SortColumn == ViewModel.SortColumn && s.SortDescending != ViewModel.SortDescending)
             ViewModel.SortBy(s.SortColumn); // the same column again flips the direction
         UpdateHeaders();
+        _scroll.Request(s.Scroll); // applied on Loaded; clamped when the list is shorter now
     }
 
     public Visibility ShowWhenEmpty(bool isEmpty) => isEmpty ? Visibility.Visible : Visibility.Collapsed;
@@ -79,6 +83,10 @@ public sealed partial class StandingsPage : Page, IPageState
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // Subscribed only from Loaded, so these are the user's changes, not the restore's.
+        if (e.PropertyName is nameof(StandingsViewModel.SelectedSeason) or nameof(StandingsViewModel.View)
+            or nameof(StandingsViewModel.SortColumn) or nameof(StandingsViewModel.SortDescending))
+            _scroll.Cancel();
         if (e.PropertyName is nameof(StandingsViewModel.SortColumn) or nameof(StandingsViewModel.SortDescending))
             UpdateHeaders();
     }

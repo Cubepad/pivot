@@ -11,7 +11,7 @@ using Pivot.Core.ViewModels;
 namespace Pivot.App.Views;
 
 /// <summary>A team button on the Teams screen; <see cref="Accent"/> is the team's colour for the current theme.</summary>
-public sealed record TeamTileItem(int TeamId, string Name, string Abbr, string Record, Brush Accent, string AutomationName)
+public sealed record TeamTileItem(int TeamId, string Name, string Abbr, string Record, Brush Accent, string AutomationName, string Season = "")
 {
     public override string ToString() => AutomationName;
 }
@@ -132,7 +132,7 @@ public sealed partial class TeamsPage : Page
 
     private TeamTileItem TileOf(TeamListItem t) => new(t.TeamId, t.Name, t.Abbr, t.RecordText,
         TeamBrushes.Visible(t.TeamId, ViewModel.Season, ActualTheme),
-        $"{t.Name}, {t.RecordText}, open team page");
+        $"{t.Name}, {t.RecordText}, open team page", ViewModel.Season);
 
     // ---- UI → navigation ----
 

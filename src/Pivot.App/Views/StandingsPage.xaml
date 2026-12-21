@@ -110,6 +110,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{x:Bind Rank}" Style="{StaticResource CellStyle}" />
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="20" VerticalAlignment="Center" />
                                     <!-- Opens the Team page for this season. -->
                                     <HyperlinkButton Content="{x:Bind Team}" Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
                                                      VerticalAlignment="Center" ToolTipService.ToolTip="Open team page"
