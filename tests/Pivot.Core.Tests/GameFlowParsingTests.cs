@@ -257,6 +257,17 @@ public class GameFlowParsingTests
         Assert.Equal(flow.Points, back.Points);
     }
 
+    [Fact]
+    public void Clock_text_with_quotes_and_backslashes_round_trips()
+    {
+        // Serialisation must not use reflection-based JsonSerializer: the trimmed Release build disables it,
+        // which silently stopped flows being cached. Odd clock text also has to survive escaping.
+        var flow = new GameFlow(new[] { new ScorePoint(1, 0, "12:00", 0, 0), new ScorePoint(1, 5, "a\"b\\c", 2, 0) }, 4);
+        var back = GameFlowJson.Deserialize(GameFlowJson.Serialize(flow));
+        Assert.NotNull(back);
+        Assert.Equal("a\"b\\c", back!.Points[1].Clock);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not json")]

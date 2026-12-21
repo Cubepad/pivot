@@ -143,15 +143,16 @@
                         <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
                         <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                     </StackPanel.Resources>
+                    <!-- The ring's slot and the text's width are fixed, so the status never resizes this column
+                         and the centred search box never shifts when a sync starts or ends. -->
                     <ProgressRing Width="16" Height="16" VerticalAlignment="Center"
                                   IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
-                                  Visibility="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
                                   AutomationProperties.Name="Syncing" />
                     <TextBlock Text="{x:Bind StatusLine(ViewModel.IsSyncing, ViewModel.LastUpdatedText), Mode=OneWay}"
                                ToolTipService.ToolTip="{x:Bind StatusDetail(ViewModel.IsSyncing, ViewModel.SyncStatusText, ViewModel.LastUpdatedText), Mode=OneWay}"
                                Style="{StaticResource CaptionTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="200"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Width="170" TextAlignment="Right"
                                VerticalAlignment="Center" />
                     <Button Width="40" Height="32" Padding="0" VerticalAlignment="Center"
                             ToolTipService.ToolTip="Refresh now" AutomationProperties.Name="Refresh now"

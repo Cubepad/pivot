@@ -53,8 +53,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The status line's tooltip: the full sync status ("Syncing 2025-26 · 3 of 10", "Up to date") and the last update.</summary>
     public string StatusDetail(bool isSyncing, string? syncStatus, string lastUpdated) =>
-        string.IsNullOrEmpty(syncStatus) ? lastUpdated
-        : isSyncing ? syncStatus
+        isSyncing ? (syncStatus is { } s && s.StartsWith("Syncing", StringComparison.Ordinal) ? s : "Syncing…")
+        : string.IsNullOrEmpty(syncStatus) || syncStatus == lastUpdated ? lastUpdated
         : $"{syncStatus} · {lastUpdated}";
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => _ = ViewModel.StartSyncAsync();

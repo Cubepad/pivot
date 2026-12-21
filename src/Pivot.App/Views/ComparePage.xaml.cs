@@ -69,6 +69,13 @@ public sealed partial class ComparePage : Page
         Build();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        Unsubscribe();
+        _stale = true;
+    }
+
     private void Build()
     {
         _stale = false;

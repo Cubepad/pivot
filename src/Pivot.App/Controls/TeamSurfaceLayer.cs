@@ -115,13 +115,21 @@ public sealed class TeamSurfaceLayer : Grid
             Children.Add(_gradient);
         }
 
-        _left.Fill = Acrylic(spec, spec.Fallbacks[0]);
-        SetColumnSpan(_left, game ? 1 : 2);
-        Children.Add(_left);
-        if (game)
+        if (game && !_transparency)
         {
-            _right.Fill = Acrylic(spec, spec.Fallbacks[1]);
+            // No acrylic to blend: two solid halves, one per team.
+            _left.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[0], 1));
+            _right.Fill = new SolidColorBrush(ToColor(spec.Fallbacks[1], 1));
+            SetColumnSpan(_left, 1);
+            Children.Add(_left);
             Children.Add(_right);
+        }
+        else
+        {
+            // One acrylic layer across both columns, so blur and noise have no seam at the midline.
+            _left.Fill = Acrylic(spec, spec.Fallbacks[0]);
+            SetColumnSpan(_left, 2);
+            Children.Add(_left);
         }
     }
 
