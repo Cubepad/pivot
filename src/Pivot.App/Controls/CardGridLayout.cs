@@ -6,14 +6,13 @@ using Windows.Foundation;
 namespace Pivot.App.Controls;
 
 /// <summary>
-/// An ItemsRepeater layout that fills the width with equal card columns (see <see cref="CardGridMath.Fit"/>), left-aligned.
+/// An ItemsRepeater layout that fills the width with equal card columns (see <see cref="CardGridMath.Fit"/>).
 /// Each row is as tall as its tallest card, and every card in the row is arranged at that height. Not virtualizing:
 /// meant for tens of cards, not thousands.
 /// </summary>
 public sealed partial class CardGridLayout : NonVirtualizingLayout
 {
-    public static readonly DependencyProperty MinItemWidthProperty = Register(nameof(MinItemWidth), 320.0);
-    public static readonly DependencyProperty MaxItemWidthProperty = Register(nameof(MaxItemWidth), 440.0);
+    public static readonly DependencyProperty MinItemWidthProperty = Register(nameof(MinItemWidth), CardGridMath.MinWidth);
     public static readonly DependencyProperty SpacingProperty = Register(nameof(Spacing), 12.0);
 
     private static DependencyProperty Register(string name, double fallback) =>
@@ -23,9 +22,6 @@ public sealed partial class CardGridLayout : NonVirtualizingLayout
     /// <summary>The narrowest a card gets; it decides the column count.</summary>
     public double MinItemWidth { get => (double)GetValue(MinItemWidthProperty); set => SetValue(MinItemWidthProperty, value); }
 
-    /// <summary>The widest a card gets.</summary>
-    public double MaxItemWidth { get => (double)GetValue(MaxItemWidthProperty); set => SetValue(MaxItemWidthProperty, value); }
-
     /// <summary>Space between columns and between rows.</summary>
     public double Spacing { get => (double)GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
 
@@ -34,8 +30,8 @@ public sealed partial class CardGridLayout : NonVirtualizingLayout
 
     protected override Size MeasureOverride(NonVirtualizingLayoutContext context, Size availableSize)
     {
-        var grid = CardGridMath.Fit(availableSize.Width, MinItemWidth, MaxItemWidth, Spacing);
         var children = context.Children;
+        var grid = CardGridMath.Fit(availableSize.Width, children.Count, MinItemWidth, Spacing);
         var rows = (children.Count + grid.Columns - 1) / grid.Columns;
         var heights = new double[rows];
         for (var i = 0; i < children.Count; i++)

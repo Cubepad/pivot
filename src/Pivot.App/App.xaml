@@ -20,6 +20,18 @@
             <x:Double x:Key="Space16">16</x:Double>
             <x:Double x:Key="Space24">24</x:Double>
             <x:Double x:Key="Space32">32</x:Double>
+            <!-- Stat tables: right-aligned numbers and the headings above them. -->
+            <Style x:Key="StatNumberTextStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+            </Style>
+            <Style x:Key="StatHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

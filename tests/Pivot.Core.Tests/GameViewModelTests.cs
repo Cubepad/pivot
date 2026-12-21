@@ -319,4 +319,17 @@ public sealed class GameViewModelTests : IDisposable
         vm.Load("G2");
         Assert.Equal("", vm.LabelText);
     }
+
+    [Fact]
+    public async Task Top_players_are_three_per_team_away_first_and_empty_before_the_game()
+    {
+        var vm = Vm();
+        vm.Load("G1");
+        await vm.LastLoad!;
+        Assert.Equal(2, vm.TopPlayers.Count);
+        Assert.Equal([1, 2, 4], vm.TopPlayers[0].Select(p => p.PlayerId)); // Lal, away
+        Assert.Equal([7, 6], vm.TopPlayers[1].Select(p => p.PlayerId));
+        vm.Load("G2");
+        Assert.Empty(vm.TopPlayers);
+    }
 }

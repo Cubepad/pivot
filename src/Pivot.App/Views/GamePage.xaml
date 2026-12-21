@@ -38,20 +38,103 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <Style x:Key="NumberStyle" TargetType="TextBlock">
-            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="HorizontalAlignment" Value="Right" />
-        </Style>
-
-        <Style x:Key="ColumnHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-
-        <Style x:Key="NumberHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource ColumnHeaderStyle}">
-            <Setter Property="HorizontalAlignment" Value="Right" />
-        </Style>
+        <!-- One team's box score. Rows are a flat list of headings, notes, players and the totals. The first child of each
+             StatRowPanel is the name; the header and the rows hide the same cells, so their columns line up. -->
+        <DataTemplate x:Key="BoxTemplate" x:DataType="views:BoxTeamItem">
+            <Border Style="{StaticResource CardStyle}" Padding="0,0,0,12">
+                <StackPanel>
+                    <!-- The team's colour band across the top of the card. -->
+                    <Border Background="{x:Bind Band}" CornerRadius="7,7,0,0" Padding="16,10">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbr}"
+                                               Size="28" VerticalAlignment="Center" />
+                            <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
+                                             ToolTipService.ToolTip="Open team page" AutomationProperties.Name="{x:Bind OpenLabel}">
+                                <!-- The band is tuned for primary text: keep it in every link state. -->
+                                <HyperlinkButton.Resources>
+                                    <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                                    <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                                    <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource TextFillColorSecondary}" />
+                                </HyperlinkButton.Resources>
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            </HyperlinkButton>
+                        </StackPanel>
+                    </Border>
+                    <!-- Scrolls sideways only when narrower than the columns' minimum (the width follows the scroller's in BoxScroll_SizeChanged). -->
+                    <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" SizeChanged="BoxScroll_SizeChanged"
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Margin="16,0">
+                        <StackPanel HorizontalAlignment="Left" MinWidth="{x:Bind MinWidth}">
+                            <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
+                            <controls:StatRowPanel>
+                                <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
+                                <TextBlock Text="MIN" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="FG" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="3PT" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="+/−" Style="{StaticResource StatHeaderTextStyle}" />
+                                <TextBlock Text="FT" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <TextBlock Text="STL" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <TextBlock Text="BLK" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <TextBlock Text="TOV" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <TextBlock Text="PF" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                            </controls:StatRowPanel>
+                            </Border>
+                            <ItemsRepeater ItemsSource="{x:Bind Lines}">
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="views:BoxLineItem">
+                                        <StackPanel>
+                                            <!-- "Starters" / "Bench" -->
+                                            <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}"
+                                                       Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,12,0,4" />
+                                            <!-- "Starters not loaded" -->
+                                            <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind NoteVisibility}"
+                                                       FontStyle="Italic" Margin="0,8,0,4"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Border Visibility="{x:Bind RowVisibility}" BorderBrush="{x:Bind RowBorderBrush}" BorderThickness="{x:Bind Border}"
+                                                    AutomationProperties.Name="{x:Bind AutomationName}">
+                                            <controls:StatRowPanel MinHeight="38">
+                                                <Grid ColumnSpacing="6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button Content="+" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
+                                                            Padding="0" Width="26" Height="24" VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
+                                                            AutomationProperties.Name="{x:Bind AddLabel}" />
+                                                    <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
+                                                                     Visibility="{x:Bind LinkVisibility}" Padding="0" VerticalAlignment="Center"
+                                                                     ToolTipService.ToolTip="{x:Bind NameTip}" AutomationProperties.Name="{x:Bind OpenLabel}">
+                                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                    </HyperlinkButton>
+                                                    <TextBlock Grid.ColumnSpan="2" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
+                                                               FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Pts}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Reb}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Ast}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Fg}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Fg3}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind PlusMinus}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Ft}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                            </controls:StatRowPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                        </StackPanel>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
@@ -66,7 +149,7 @@
             </StackPanel>
         </controls:PageColumn>
 
-        <ScrollViewer Margin="-32,0" Padding="32,0">
+        <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0" SizeChanged="ContentScroll_SizeChanged">
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
                     <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
@@ -81,6 +164,8 @@
                                 <controls:TeamSurfaceLayer x:Name="HeaderSurface" Radius="7" />
                             </controls:Card.Surface>
                             <StackPanel Spacing="8">
+                                <TextBlock x:Name="LabelTextBlock" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"
+                                           TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
                                 <!-- The two team blocks mirror each other around the score, so the score is exactly in the middle. -->
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
@@ -119,24 +204,26 @@
                             </StackPanel>
                         </controls:Card>
 
-                        <!-- Wide windows: line score, flow and summary on the left, both box scores on the right. -->
-                        <controls:ResponsiveColumns LeftFraction="0.42">
-                            <StackPanel Spacing="16">
-                                <!-- Line score: built in code from Summary.LineScore; the card is collapsed with the grid until the flow has loaded. -->
-                                <Border x:Name="LineScoreCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
-                                    <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
-                                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                                        <Grid x:Name="LineScoreGrid" HorizontalAlignment="Left" ColumnSpacing="8" RowSpacing="4"
-                                              Visibility="Collapsed" AutomationProperties.Name="Line score" />
-                                    </ScrollViewer>
-                                </Border>
+                        <!-- Hidden for a game that hasn't been played: there is nothing to put in the tabs. -->
+                        <SelectorBar x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged" Margin="-12,0,0,0"
+                                     AutomationProperties.Name="Game sections">
+                            <SelectorBarItem x:Name="OverviewTab" Text="Overview" IsSelected="True" />
+                            <SelectorBarItem x:Name="BoxTab" Text="Box score" />
+                        </SelectorBar>
 
+                        <StackPanel x:Name="OverviewPanel" Spacing="16">
+                            <Border x:Name="LineScoreCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                                <controls:LineScoreTable x:Name="LineScore" />
+                            </Border>
+
+                            <controls:ResponsiveColumns LeftFraction="0.66" Breakpoint="960" ColumnSpacing="16">
                                 <!-- Game flow -->
                                 <Border Style="{StaticResource CardStyle}">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="Game flow" Style="{StaticResource SectionTitleStyle}" />
                                         <InfoBar x:Name="FlowBar" Severity="Informational" IsClosable="False" IsOpen="False" />
-                                        <Grid x:Name="FlowArea" Height="280">
+                                        <!-- The height follows the window's (ContentScroll_SizeChanged), so the overview fits one screen. -->
+                                        <Grid x:Name="FlowArea" Height="360">
                                             <controls:GameFlowChart x:Name="FlowChart" Visibility="Collapsed" />
                                             <StackPanel x:Name="FlowLoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                         Spacing="8" Visibility="Collapsed">
@@ -151,143 +238,74 @@
                                                    Visibility="Collapsed" />
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
 
-                            <!-- Box score: one card per team, away first. Rows are a flat list of headings, notes and players. -->
-                            <ItemsRepeater x:Name="TeamsRepeater">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Vertical" Spacing="16" />
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="views:BoxTeamItem">
-                                        <Border Style="{StaticResource CardStyle}" Padding="0,0,20,16">
-                                            <StackPanel Spacing="8">
-                                                <!-- The team's colour band across the top of the card. -->
-                                                <Border Background="{x:Bind Band}" CornerRadius="7,7,0,0" Padding="16,10">
-                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                <!-- Each team's top three scorers, away first. -->
+                                <Border x:Name="LeadersCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                                    <ItemsRepeater x:Name="LeadersRepeater">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Spacing="20" />
+                                        </ItemsRepeater.Layout>
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="views:LeadersItem">
+                                                <StackPanel Spacing="4">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbr}"
                                                                            Size="24" VerticalAlignment="Center" />
-                                                        <HyperlinkButton Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
-                                                                         ToolTipService.ToolTip="Open team page"
-                                                                         AutomationProperties.Name="{x:Bind OpenLabel}">
-                                                            <!-- The band is tuned for primary text: keep it in every link state. -->
-                                                            <HyperlinkButton.Resources>
-                                                                <SolidColorBrush x:Key="HyperlinkButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
-                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
-                                                                <SolidColorBrush x:Key="HyperlinkButtonForegroundPressed" Color="{ThemeResource TextFillColorSecondary}" />
-                                                            </HyperlinkButton.Resources>
-                                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                                       Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                        </HyperlinkButton>
+                                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SectionTitleStyle}" />
                                                     </StackPanel>
-                                                </Border>
-                                                <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
-                                                              VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Margin="20,0,0,0">
-                                                    <StackPanel HorizontalAlignment="Left" Padding="0,0,0,12">
-                                                        <!-- Column header; widths match the row template below. -->
-                                                        <Grid Padding="0,0,0,4" ColumnSpacing="4" BorderBrush="{x:Bind Accent}"
-                                                              BorderThickness="0,0,0,2">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="180" />
-                                                                <ColumnDefinition Width="32" />
-                                                                <ColumnDefinition Width="40" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                                <ColumnDefinition Width="52" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="Player" Style="{StaticResource ColumnHeaderStyle}" />
-                                                            <TextBlock Grid.Column="2" Text="Pos" Style="{StaticResource ColumnHeaderStyle}" />
-                                                            <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="7" Text="STL" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="8" Text="BLK" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="9" Text="TOV" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="10" Text="PF" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="11" Text="FG" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="12" Text="3P" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="13" Text="FT" Style="{StaticResource NumberHeaderStyle}" />
-                                                            <TextBlock Grid.Column="14" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
-                                                        </Grid>
-                                                        <ItemsRepeater ItemsSource="{x:Bind Lines}">
-                                                            <ItemsRepeater.ItemTemplate>
-                                                                <DataTemplate x:DataType="views:BoxLineItem">
-                                                                    <StackPanel>
-                                                                        <!-- "Starters" / "Bench" -->
-                                                                        <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}"
-                                                                                   Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,12,0,4" />
-                                                                        <!-- "Starters not loaded" -->
-                                                                        <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind NoteVisibility}"
-                                                                                   FontStyle="Italic" Margin="0,8,0,4"
-                                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                                        <Grid Visibility="{x:Bind RowVisibility}" MinHeight="32" ColumnSpacing="4"
-                                                                              BorderBrush="{x:Bind RowBorderBrush}"
-                                                                              BorderThickness="{x:Bind Border}"
-                                                                              AutomationProperties.Name="{x:Bind AutomationName}">
-                                                                            <Grid.ColumnDefinitions>
-                                                                                <ColumnDefinition Width="180" />
-                                                                                <ColumnDefinition Width="32" />
-                                                                                <ColumnDefinition Width="40" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                                <ColumnDefinition Width="52" />
-                                                                            </Grid.ColumnDefinitions>
-                                                                            <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
-                                                                                             Visibility="{x:Bind LinkVisibility}" Padding="0"
-                                                                                             VerticalAlignment="Center" ToolTipService.ToolTip="Open player page"
-                                                                                             AutomationProperties.Name="{x:Bind OpenLabel}" />
-                                                                            <TextBlock Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
-                                                                                       FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                                            <Button Grid.Column="1" Content="+" Click="AddToCompare_Click"
-                                                                                    Visibility="{x:Bind LinkVisibility}" Padding="0" Width="28" Height="24"
-                                                                                    VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
-                                                                                    AutomationProperties.Name="{x:Bind AddLabel}" />
-                                                                            <TextBlock Grid.Column="2" Text="{x:Bind Position}" VerticalAlignment="Center"
-                                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                                            <TextBlock Grid.Column="3" Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="4" Text="{x:Bind Pts}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="5" Text="{x:Bind Reb}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="6" Text="{x:Bind Ast}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="7" Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="8" Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="9" Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="10" Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="11" Text="{x:Bind Fg}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="12" Text="{x:Bind Fg3}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="13" Text="{x:Bind Ft}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                            <TextBlock Grid.Column="14" Text="{x:Bind PlusMinus}" FontWeight="{x:Bind Weight}" Style="{StaticResource NumberStyle}" />
-                                                                        </Grid>
+                                                    <ItemsRepeater ItemsSource="{x:Bind Players}">
+                                                        <ItemsRepeater.ItemTemplate>
+                                                            <DataTemplate x:DataType="views:LeaderItem">
+                                                                <Grid ColumnSpacing="12" MinHeight="56" AutomationProperties.Name="{x:Bind AutomationName}">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="48" />
+                                                                        <ColumnDefinition Width="40" />
+                                                                        <ColumnDefinition Width="40" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <controls:Headshot PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" Size="44"
+                                                                                       VerticalAlignment="Center" />
+                                                                    <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
+                                                                                     VerticalAlignment="Center" ToolTipService.ToolTip="Open player page"
+                                                                                     AutomationProperties.Name="{x:Bind OpenLabel}">
+                                                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                                    </HyperlinkButton>
+                                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{x:Bind Pts}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" />
                                                                     </StackPanel>
-                                                                </DataTemplate>
-                                                            </ItemsRepeater.ItemTemplate>
-                                                        </ItemsRepeater>
-                                                    </StackPanel>
-                                                </ScrollViewer>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                        </controls:ResponsiveColumns>
+                                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{x:Bind Reb}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" />
+                                                                        <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{x:Bind Ast}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" />
+                                                                        <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsRepeater.ItemTemplate>
+                                                    </ItemsRepeater>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                </Border>
+                            </controls:ResponsiveColumns>
+                        </StackPanel>
+
+                        <!-- Box score: one card per team, away first; side by side when both fit (the breakpoint is set in code). -->
+                        <StackPanel x:Name="BoxPanel" Spacing="12" Visibility="Collapsed">
+                            <ToggleButton x:Name="MoreButton" Content="More stats" HorizontalAlignment="Right" Click="MoreButton_Click"
+                                          ToolTipService.ToolTip="Free throws, steals, blocks, turnovers and fouls" />
+                            <controls:ResponsiveColumns x:Name="BoxColumns" ColumnSpacing="16">
+                                <ContentControl x:Name="AwayBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"
+                                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />
+                                <ContentControl x:Name="HomeBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"
+                                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />
+                            </controls:ResponsiveColumns>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </controls:PageColumn>

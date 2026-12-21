@@ -6,7 +6,7 @@
     xmlns:controls="using:Pivot.App.Controls">
 
     <Grid Padding="{StaticResource PagePadding}">
-        <controls:PageColumn>
+        <controls:PageColumn MaxContentWidth="720">
             <StackPanel Spacing="16">
                 <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
 

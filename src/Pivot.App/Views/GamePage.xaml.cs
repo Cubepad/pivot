@@ -9,6 +9,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Layout;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
@@ -24,17 +26,32 @@ public sealed record BoxLineItem(
     int PlayerId, string Name, string Position, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
     string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
-    string OpenLabel, string AddLabel, string AutomationName);
+    string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed);
 
 /// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
 public sealed record BoxTeamItem(
-    int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines);
+    int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines,
+    Visibility MoreVisibility, double MinWidth);
 
-public sealed partial class GamePage : Page
+/// <summary>One of a team's top scorers.</summary>
+public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName);
+
+/// <summary>A team's top scorers.</summary>
+public sealed record LeadersItem(int TeamId, string Season, string Abbr, string Title, IReadOnlyList<LeaderItem> Players);
+
+public sealed partial class GamePage : Page, IPageState
 {
+    private const int MainCells = 7;
+    private const int AllCells = 12;
+    // A box score card's own padding and border around its columns.
+    private const double BoxPadding = 34;
+    // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
+    private const double OverviewWithoutChart = 560;
+
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
     private readonly CompareNote _note;
+    private readonly ScrollRestore _scroll;
 
     public GameViewModel ViewModel { get; }
 
@@ -46,7 +63,10 @@ public sealed partial class GamePage : Page
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _scroll = new ScrollRestore(() => ContentScroll);
         _note = new CompareNote(CompareBar);
+        SetBoxBreakpoint();
+        Loaded += (_, _) => { if (!ViewModel.FlowLoading) _scroll.TryApply(); };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Unloaded += (_, _) => _note.Stop();
         // The bands and accents are built for one theme: build them again when it changes.
@@ -68,6 +88,24 @@ public sealed partial class GamePage : Page
         RenderAll();
     }
 
+    private sealed record State(bool Box, bool More, double Scroll);
+
+    public object? SaveState() => new State(Tabs.SelectedItem == BoxTab, MoreButton.IsChecked == true, _scroll.Offset);
+
+    /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s) return;
+        if (s.More)
+        {
+            MoreButton.IsChecked = true;
+            SetBoxBreakpoint();
+            RenderBox();
+        }
+        if (s.Box) Tabs.SelectedItem = BoxTab;
+        _scroll.Request(s.Scroll);
+    }
+
     // ---- View model → UI ----
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -77,6 +115,7 @@ public sealed partial class GamePage : Page
             case nameof(GameViewModel.Game):
             case nameof(GameViewModel.NotFound):
             case nameof(GameViewModel.SubText):
+            case nameof(GameViewModel.LabelText):
                 RenderHeader();
                 break;
             case nameof(GameViewModel.Summary):
@@ -89,8 +128,13 @@ public sealed partial class GamePage : Page
             case nameof(GameViewModel.RunLabels):
                 RenderFlow();
                 break;
+            case nameof(GameViewModel.TopPlayers):
+                RenderLeaders();
+                break;
             case nameof(GameViewModel.Teams):
                 RenderBox();
+                RenderTabs();
+                if (IsLoaded) _scroll.TryApply(); // the last thing a load renders
                 break;
         }
     }
@@ -100,7 +144,9 @@ public sealed partial class GamePage : Page
         RenderHeader();
         RenderLineScore();
         RenderFlow();
+        RenderLeaders();
         RenderBox();
+        RenderTabs();
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -143,66 +189,47 @@ public sealed partial class GamePage : Page
         AwayNameText.Style = (Style)Resources[winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle"];
         HomeNameText.Style = (Style)Resources[winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle"];
         SubTextBlock.Text = ViewModel.SubText;
+        LabelTextBlock.Text = ViewModel.LabelText;
+        LabelTextBlock.Visibility = Visible(ViewModel.LabelText.Length > 0);
     }
 
-    /// <summary>Team abbreviation, one column per period (OT included), then "T" from the game's final points.</summary>
     private void RenderLineScore()
     {
-        var grid = LineScoreGrid;
-        grid.Children.Clear();
-        grid.ColumnDefinitions.Clear();
-        grid.RowDefinitions.Clear();
         var game = ViewModel.Game;
         var line = ViewModel.Summary?.LineScore;
-        if (game == null || line == null || line.PeriodLabels.Count == 0)
-        {
-            grid.Visibility = Visibility.Collapsed;
-            LineScoreCard.Visibility = Visibility.Collapsed;
-            return;
-        }
+        var show = game != null && line is { PeriodLabels.Count: > 0 };
+        LineScoreCard.Visibility = Visible(show);
+        if (show)
+            LineScore.Show(new LineScoreTeam(game!.AwayTeamId, game.AwayAbbr, game.AwayName, game.AwayPts),
+                new LineScoreTeam(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.HomePts), game.Season, line!);
+    }
 
-        var periods = line.PeriodLabels.Count;
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(74) }); // 48 for the abbreviation + 20 logo + 6 spacing
-        for (var i = 0; i <= periods; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
-        for (var r = 0; r < 3; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        // Page styles carry ThemeResource foregrounds, so the headers follow a theme change.
-        var headerStyle = (Style)Resources["NumberHeaderStyle"];
-        void Add(int row, int column, string text, bool header, bool number, bool strong = false)
-        {
-            var block = new TextBlock
+    private void RenderLeaders()
+    {
+        var game = ViewModel.Game;
+        var teams = game == null || ViewModel.TopPlayers.Count < 2 ? []
+            : new[]
             {
-                Text = text,
-                HorizontalAlignment = number ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontWeight = strong ? FontWeights.SemiBold : FontWeights.Normal,
-            };
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(block, FontNumeralAlignment.Tabular);
-            if (header) block.Style = headerStyle;
-            Grid.SetRow(block, row);
-            Grid.SetColumn(block, column);
-            grid.Children.Add(block);
-        }
+                Leaders(game.AwayTeamId, game.AwayAbbr, game.AwayName, game.Season, ViewModel.TopPlayers[0]),
+                Leaders(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.Season, ViewModel.TopPlayers[1]),
+            }.Where(t => t.Players.Count > 0).ToArray();
+        LeadersRepeater.ItemsSource = teams;
+        LeadersCard.Visibility = Visible(teams.Length > 0);
+    }
 
-        for (var i = 0; i < periods; i++) Add(0, i + 1, line.PeriodLabels[i], header: true, number: true);
-        Add(0, periods + 1, "T", header: true, number: true);
+    private static LeadersItem Leaders(int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
+        new(teamId, season, abbr, string.IsNullOrEmpty(name) ? abbr : name, players.Select(p => new LeaderItem(p.PlayerId, p.Name,
+            p.Pts.ToString(CultureInfo.InvariantCulture), p.Reb.ToString(CultureInfo.InvariantCulture), p.Ast.ToString(CultureInfo.InvariantCulture),
+            $"Open {p.Name}", $"{p.Name}: {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists")).ToList());
 
-        void TeamRow(int row, int teamId, string abbr, IReadOnlyList<int> points, int? total)
-        {
-            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            label.Children.Add(new TeamLogo { TeamId = teamId, Season = game.Season, Abbreviation = abbr, Size = 20, VerticalAlignment = VerticalAlignment.Center });
-            label.Children.Add(new TextBlock { Text = abbr, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            Grid.SetRow(label, row);
-            grid.Children.Add(label);
-            for (var i = 0; i < periods; i++)
-                Add(row, i + 1, i < points.Count ? points[i].ToString(CultureInfo.InvariantCulture) : "", header: false, number: true);
-            Add(row, periods + 1, (total ?? points.Sum()).ToString(CultureInfo.InvariantCulture), header: false, number: true, strong: true);
-        }
-
-        TeamRow(1, game.AwayTeamId, game.AwayAbbr, line.Away, game.AwayPts);
-        TeamRow(2, game.HomeTeamId, game.HomeAbbr, line.Home, game.HomePts);
-        grid.Visibility = Visibility.Visible;
-        LineScoreCard.Visibility = Visibility.Visible;
+    /// <summary>The tabs and the chosen one's content. An unplayed game has no tabs, only the overview's note.</summary>
+    private void RenderTabs()
+    {
+        var played = ViewModel.Teams.Count > 0;
+        Tabs.Visibility = Visible(played);
+        var box = played && Tabs.SelectedItem == BoxTab;
+        OverviewPanel.Visibility = Visible(!box);
+        BoxPanel.Visibility = Visible(box);
     }
 
     private void RenderFlow()
@@ -249,10 +276,16 @@ public sealed partial class GamePage : Page
     {
         var game = ViewModel.Game;
         var theme = ActualTheme;
-        TeamsRepeater.ItemsSource = ViewModel.Teams.Select(t => TeamItem(t, game, theme)).ToList();
+        var more = Visible(MoreButton.IsChecked == true);
+        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more)).ToList();
+        foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
+        {
+            place.Content = i < teams.Count ? teams[i] : null;
+            place.Visibility = Visible(i < teams.Count);
+        }
     }
 
-    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme)
+    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, Visibility more)
     {
         var season = game?.Season ?? "";
         // The game's colours, so the two teams stay distinct; a team that isn't in the game keeps its own.
@@ -274,21 +307,22 @@ public sealed partial class GamePage : Page
         if (team.StartersKnown)
         {
             lines.Add(Heading("Starters", note: false));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more)));
             if (team.Bench.Count > 0)
             {
                 lines.Add(Heading("Bench", note: false));
-                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush)));
+                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush, more)));
             }
         }
         else
         {
             lines.Add(Heading("Starters not loaded", note: true));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more)));
         }
-        lines.Add(Line(team.Totals, totals: true, accentBrush));
+        lines.Add(Line(team.Totals, totals: true, accentBrush, more));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
-        return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines);
+        return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
+            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells));
     }
 
     private static BoxLineItem Heading(string text, bool note) => new(
@@ -296,7 +330,7 @@ public sealed partial class GamePage : Page
         0, "", "", "", "", "", "", "", "", "", "", "", "", "", "",
         Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), null!, "", "", text);
 
-    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent)
+    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
         var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {r.Min} minutes, {r.Pts} points, " +
@@ -309,8 +343,35 @@ public sealed partial class GamePage : Page
             r.Fg, r.Fg3, r.Ft, r.PlusMinus,
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
-            $"Open {r.Name}", $"Add {r.Name} to Compare", automation);
+            $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
+            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more);
     }
+
+    // ---- Tabs and sizes ----
+
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => RenderTabs();
+
+    private void MoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetBoxBreakpoint();
+        RenderBox();
+    }
+
+    private int CellCount => MoreButton.IsChecked == true ? AllCells : MainCells;
+
+    /// <summary>The two box scores go side by side from the width at which both show every column.</summary>
+    private void SetBoxBreakpoint() =>
+        BoxColumns.Breakpoint = 2 * (StatRowMath.MinWidth(CellCount) + BoxPadding) + BoxColumns.ColumnSpacing;
+
+    /// <summary>The columns fill the card, and scroll sideways only below their minimum width.</summary>
+    private void BoxScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is ScrollViewer { Content: FrameworkElement content })
+            content.Width = e.NewSize.Width; // its MinWidth wins in a narrower card
+    }
+
+    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        FlowArea.Height = Math.Clamp(e.NewSize.Height - OverviewWithoutChart, 280, 560);
 
     // ---- UI → navigation and Compare ----
 

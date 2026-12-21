@@ -171,7 +171,7 @@ public sealed partial class GamesPage : Page, IPageState
     }
 
     /// <summary>The preview wants a flow: fetch it. The updated item reaches the card through RenderGames.</summary>
-    private void GameCard_FlowWanted(object? sender, string gameId) => _ = ViewModel.RequestFlow(gameId);
+    private void GameCard_FlowWanted(object? sender, Controls.FlowWantedEventArgs e) => e.Result = ViewModel.RequestFlow(e.GameId);
 
     private void ShowError(string title, Exception ex)
     {

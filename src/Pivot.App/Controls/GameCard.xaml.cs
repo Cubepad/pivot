@@ -7,10 +7,17 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Controls;
 
+/// <summary>A preview's request for a game flow. The page sets <see cref="Result"/> to its fetch: true when the game now has one.</summary>
+public sealed class FlowWantedEventArgs(string gameId) : EventArgs
+{
+    public string GameId { get; } = gameId;
+    public Task<bool> Result { get; set; } = Task.FromResult(false);
+}
+
 /// <summary>
 /// One game as a card: both teams' logos and names, the score (the winner's in primary text, the loser's in secondary)
-/// and the status, over a surface of the two teams' colours (away from the left, home from the right). A sparkline
-/// shares the status cell, invisible until the hover preview (<see cref="CardPreview"/>) shows it. <see cref="HighlightBrush"/> outlines the card
+/// and the status, over a surface of the two teams' colours (away from the left, home from the right). A special
+/// game's label runs across the top. Hovering opens a <see cref="CardPreview"/>. <see cref="HighlightBrush"/> outlines the card
 /// (a favourite's game). Clicking, Enter or Space raises <see cref="Click"/>.
 /// </summary>
 public sealed partial class GameCard : UserControl
@@ -31,7 +38,7 @@ public sealed partial class GameCard : UserControl
     public GameCard()
     {
         InitializeComponent();
-        _preview = new CardPreview(this, CardRoot, StatusText, FlowSparkline, () => Game, id => FlowWanted?.Invoke(this, id));
+        _preview = new CardPreview(this, CardRoot, () => Game, RequestFlow, () => Click?.Invoke(this, new RoutedEventArgs()));
         // The surface repaints itself on a theme change; the highlight is the page's per-theme brush, set again by it.
         ActualThemeChanged += (_, _) =>
         {
@@ -50,10 +57,17 @@ public sealed partial class GameCard : UserControl
     public event RoutedEventHandler? Click;
 
     /// <summary>
-    /// Raised with the game id when the hover preview wants a flow the game doesn't have. The page fetches it; the card
-    /// grows when its <see cref="Game"/> comes back with one, if the pointer or focus is still on it.
+    /// Raised with the game id when the hover preview wants a flow the game doesn't have. The page fetches it and
+    /// updates <see cref="Game"/>; the open preview then fills in.
     /// </summary>
-    public event EventHandler<string>? FlowWanted;
+    public event EventHandler<FlowWantedEventArgs>? FlowWanted;
+
+    private Task<bool> RequestFlow(string gameId)
+    {
+        var args = new FlowWantedEventArgs(gameId);
+        FlowWanted?.Invoke(this, args);
+        return args.Result;
+    }
 
     private void Card_Click(object sender, RoutedEventArgs e)
     {
@@ -87,13 +101,9 @@ public sealed partial class GameCard : UserControl
         AwayName.Style = Resource(winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle");
         HomeName.Style = Resource(winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle");
         StatusText.Text = g.Status;
+        LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
+        LabelText.Visibility = g.Label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        FlowSparkline.HomeTeamId = g.HomeTeamId;
-        FlowSparkline.AwayTeamId = g.AwayTeamId;
-        FlowSparkline.Season = g.Season;
-        FlowSparkline.HomeAbbr = g.HomeAbbr;
-        FlowSparkline.AwayAbbr = g.AwayAbbr;
-        FlowSparkline.Points = g.Sparkline;
 
         AutomationProperties.SetName(CardRoot, GameRows.AccessibleName(g));
         ApplySurface();

@@ -214,7 +214,10 @@
                     <InfoBar x:Name="AppErrorBar" Severity="Error" IsClosable="True" IsOpen="False"
                              Title="Something went wrong" />
                 </StackPanel>
-                <Frame x:Name="ContentFrame" Grid.Row="1" />
+                <!-- Pages step up one size in a wide window. -->
+                <controls:StepScale Grid.Row="1">
+                    <Frame x:Name="ContentFrame" />
+                </controls:StepScale>
             </Grid>
         </NavigationView>
     </Grid>

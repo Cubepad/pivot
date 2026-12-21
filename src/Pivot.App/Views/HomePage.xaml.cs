@@ -309,7 +309,7 @@ public sealed partial class HomePage : Page
     }
 
     /// <summary>The preview wants a flow: fetch it. The updated item reaches the card through the render methods.</summary>
-    private void GameCard_FlowWanted(object? sender, string gameId) => _ = ViewModel.RequestFlow(gameId);
+    private void GameCard_FlowWanted(object? sender, FlowWantedEventArgs e) => e.Result = ViewModel.RequestFlow(e.GameId);
 
     private void Standing_ItemClick(object sender, ItemClickEventArgs e)
     {

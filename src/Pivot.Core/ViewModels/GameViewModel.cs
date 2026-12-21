@@ -24,6 +24,8 @@ public partial class GameViewModel : ObservableObject
     public const string UnavailableMessage = "Play-by-play isn't available for this game";
     public const string NoBoxScoreMessage = "The box score and game flow appear once the game is final and synced";
 
+    private const int TopCount = 3;
+
     private readonly Func<PivotDb> _openDb;
     private readonly GameDetailsService _details;
     private readonly Action<Action> _dispatch;
@@ -52,6 +54,10 @@ public partial class GameViewModel : ObservableObject
     /// <summary>Away first, then home.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
+
+    /// <summary>Each team's top three scorers, away first; empty until the game is played.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<IReadOnlyList<TopPlayer>> TopPlayers { get; set; } = [];
 
     [ObservableProperty]
     public partial GameFlow? Flow { get; set; }
@@ -108,6 +114,8 @@ public partial class GameViewModel : ObservableObject
 
         LabelText = label?.Text ?? "";
         Game = game;
+        TopPlayers = game == null || !IsFinal(game) ? []
+            : [GameLeaders.Top(box, game.AwayTeamId, TopCount), GameLeaders.Top(box, game.HomeTeamId, TopCount)];
         NotFound = game == null;
         if (game == null)
         {

@@ -1,11 +1,16 @@
+using System.Numerics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
+using Pivot.Core.Data;
+using Pivot.Core.Games;
 using Pivot.Core.Layout;
 using Pivot.Core.ViewModels;
 using Windows.Foundation;
@@ -13,228 +18,313 @@ using Windows.Foundation;
 namespace Pivot.App.Controls;
 
 /// <summary>
-/// A game card's hover and focus preview. After <see cref="CardGrowth.Delay"/> of mouse or pen hover, or keyboard focus,
-/// a played game with a flow grows by <see cref="CardGrowth.Scale"/> in place (raised above its neighbours, without
-/// moving them) and cross-fades its status into the flow sparkline. A played game without a flow asks for one and grows
-/// when it arrives, if the pointer or focus is still there. Touch never previews.
+/// A game card's hover and focus preview. After <see cref="PreviewPlacement.Delay"/> of mouse or pen hover, or keyboard
+/// focus, a <see cref="GamePreviewPanel"/> grows out of a played game's card, above everything else and without moving
+/// it. A game without a stored flow asks for one and fills it in when it arrives. The panel covers the card, so it
+/// stays open while the pointer is over either. Touch never previews, and only one preview is open at a time.
 /// </summary>
 internal sealed class CardPreview
 {
-    private readonly FrameworkElement _card;       // the element placed in the grid: it grows and is raised
-    private readonly Control _focusTarget;         // the focusable surface: its focus state and help text
-    private readonly UIElement _status;
-    private readonly UIElement _sparkline;
-    private readonly Func<GameListItem?> _game;
-    private readonly Action<string> _flowWanted;
+    // Moving from the card onto the panel leaves one before entering the other: wait this long before closing.
+    private static readonly TimeSpan LeaveGrace = TimeSpan.FromMilliseconds(80);
     private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
-    private readonly ScaleTransform _scale = new() { ScaleX = 1, ScaleY = 1 };
-    private DispatcherQueueTimer? _timer;
-    private Storyboard? _board;
-    private bool _pointerOver, _keyboardFocus, _pending, _grown;
+    private static CardPreview? s_open;
 
-    public CardPreview(FrameworkElement card, Control focusTarget, UIElement status, UIElement sparkline,
-        Func<GameListItem?> game, Action<string> flowWanted)
+    private readonly FrameworkElement _card;
+    private readonly Control _focusTarget;         // the focusable surface: its focus state and help text
+    private readonly Func<GameListItem?> _game;
+    private readonly Func<string, Task<bool>> _requestFlow;
+    private readonly Action _click;
+    private DispatcherQueueTimer? _openTimer, _leaveTimer;
+    private Popup? _popup;
+    private StepScale? _host;
+    private GamePreviewPanel? _panel;
+    private XamlRoot? _root;
+    private LayoutRect _from, _to;                 // the card and the panel, in window coordinates
+    private bool _overCard, _overPanel, _keyboardFocus, _open, _loading;
+    private int _version;                          // bumped by every open and close: late work for an older one is dropped
+
+    public CardPreview(FrameworkElement card, Control focusTarget, Func<GameListItem?> game, Func<string, Task<bool>> requestFlow, Action click)
     {
-        (_card, _focusTarget, _status, _sparkline, _game, _flowWanted) = (card, focusTarget, status, sparkline, game, flowWanted);
-        _card.RenderTransform = _scale;
+        (_card, _focusTarget, _game, _requestFlow, _click) = (card, focusTarget, game, requestFlow, click);
 
         // handledEventsToo: the inner card handles its own pointer states and must not hide them from the preview.
-        _card.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(OnPointerEntered), true);
-        _card.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnPointerLeft), true);
-        _card.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnPointerLeft), true);
-        _focusTarget.GotFocus += OnGotFocus;
-        _focusTarget.LostFocus += OnLostFocus;
-        _card.Unloaded += (_, _) =>
+        _card.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(OnCardEntered), true);
+        _card.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnCardLeft), true);
+        _card.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnCardLeft), true);
+        _focusTarget.GotFocus += (_, _) =>
         {
-            _pointerOver = _keyboardFocus = false;
-            Reset();
+            if (_focusTarget.FocusState != FocusState.Keyboard) return;
+            _keyboardFocus = true;
+            Arm();
         };
+        _focusTarget.LostFocus += (_, _) =>
+        {
+            _keyboardFocus = false;
+            if (!IsWanted) Close(animate: true);
+        };
+        _focusTarget.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape || !_open) return;
+            e.Handled = true;
+            Close(animate: true);
+        };
+        _card.Unloaded += (_, _) => Reset();
     }
 
-    private bool IsWanted => _pointerOver || _keyboardFocus;
+    private bool IsWanted => _overCard || _overPanel || _keyboardFocus;
 
-    // ---- Arming ----
+    // ---- Opening and closing triggers ----
 
-    private void OnPointerEntered(object sender, PointerRoutedEventArgs e)
+    private void OnCardEntered(object sender, PointerRoutedEventArgs e)
     {
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) return;
-        _pointerOver = true;
+        _overCard = true;
         Arm();
     }
 
-    private void OnPointerLeft(object sender, PointerRoutedEventArgs e)
+    private void OnCardLeft(object sender, PointerRoutedEventArgs e)
     {
-        _pointerOver = false;
-        if (!IsWanted) Disarm(); // keyboard focus may still hold the preview
+        _overCard = false;
+        Left();
     }
 
-    private void OnGotFocus(object sender, RoutedEventArgs e)
+    private void Left()
     {
-        if (_focusTarget.FocusState != FocusState.Keyboard) return;
-        _keyboardFocus = true;
-        Arm();
+        if (!_open)
+        {
+            if (!IsWanted) _openTimer?.Stop();
+            return;
+        }
+        _leaveTimer ??= Timer(LeaveGrace, () => { if (!IsWanted) Close(animate: true); });
+        _leaveTimer.Stop();
+        _leaveTimer.Start();
     }
-
-    private void OnLostFocus(object sender, RoutedEventArgs e)
-    {
-        _keyboardFocus = false;
-        if (!IsWanted) Disarm(); // the pointer may still hold the preview
-    }
-
-    /// <summary>A click opens the game: drop the preview.</summary>
-    public void OnClick() => Disarm();
 
     private void Arm()
     {
-        if (_grown || _pending) return;
-        if (_timer is null)
-        {
-            _timer = _card.DispatcherQueue.CreateTimer();
-            _timer.Interval = CardGrowth.Delay;
-            _timer.IsRepeating = false;
-            _timer.Tick += (_, _) => OnDelayPassed();
-        }
-        _timer.Stop();
-        _timer.Start();
+        if (_open) return;
+        _openTimer ??= Timer(PreviewPlacement.Delay, () => _ = OpenAsync());
+        _openTimer.Stop();
+        _openTimer.Start();
     }
 
-    /// <summary>Stops the delay, forgets a pending request and shrinks.</summary>
-    private void Disarm()
+    private DispatcherQueueTimer Timer(TimeSpan interval, Action action)
     {
-        _timer?.Stop();
-        _pending = false;
-        Shrink(animate: true);
+        var timer = _card.DispatcherQueue.CreateTimer();
+        timer.Interval = interval;
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => action();
+        return timer;
     }
 
-    private void OnDelayPassed()
-    {
-        if (!IsWanted || _game() is not { } g || !GameRows.CanPreview(g)) return;
-        if (g.Sparkline is null)
-        {
-            _pending = true;
-            _flowWanted(g.GameId);
-        }
-        else Grow();
-    }
-
-    // ---- Game changes ----
+    /// <summary>A click opens the game: drop the preview.</summary>
+    public void OnClick() => Close(animate: false);
 
     /// <summary>Called by the card after it shows a new item; <paramref name="previous"/> is the item it showed before.</summary>
     public void OnGameChanged(GameListItem? previous, GameListItem? current)
     {
-        if (current is null || previous is null || previous.GameId != current.GameId)
-        {
-            Reset(); // a different game (a recycled card): start over at rest
-            return;
-        }
-        var canShow = GameRows.CanPreview(current) && current.Sparkline is not null;
-        if (_pending)
-        {
-            _pending = false;
-            if (canShow && IsWanted) Grow();
-        }
-        else if (_grown)
-        {
-            if (canShow) UpdateHelpText();
-            else Shrink(animate: true);
-        }
+        if (current is null || previous is null || previous.GameId != current.GameId) Reset(); // a recycled card
+        else if (_open) _ = FillAsync(current, _version);
     }
 
-    // ---- Grow and shrink ----
-
-    private void Grow()
-    {
-        _grown = true;
-        Canvas.SetZIndex(_card, 1);
-        var origin = (X: 0.5, Y: 0.5);
-        if (VisualTreeHelper.GetParent(_card) is FrameworkElement grid)
-        {
-            var at = _card.TransformToVisual(grid).TransformPoint(new Point(0, 0));
-            origin = CardGrowth.Origin(at.X, at.Y, _card.ActualWidth, _card.ActualHeight, grid.ActualWidth, grid.ActualHeight);
-        }
-        _card.RenderTransformOrigin = new Point(origin.X, origin.Y);
-        Animate(CardGrowth.Scale, statusOpacity: 0, sparklineOpacity: 1, animate: true);
-        UpdateHelpText();
-    }
-
-    private void Shrink(bool animate)
-    {
-        if (!_grown) return;
-        _grown = false;
-        _focusTarget.ClearValue(AutomationProperties.HelpTextProperty);
-        Animate(1, statusOpacity: 1, sparklineOpacity: 0, animate);
-    }
-
-    /// <summary>Back to rest at once, without animating.</summary>
     private void Reset()
     {
-        _timer?.Stop();
-        _pending = false;
-        _grown = false;
-        _focusTarget.ClearValue(AutomationProperties.HelpTextProperty);
-        Animate(1, statusOpacity: 1, sparklineOpacity: 0, animate: false);
+        _overCard = _keyboardFocus = false;
+        Close(animate: false);
     }
 
-    /// <summary>Narrator reads the final margin (the sparkline's own accessible name) while the flow shows.</summary>
-    private void UpdateHelpText() =>
-        AutomationProperties.SetHelpText(_focusTarget, AutomationProperties.GetName(_sparkline));
+    // ---- The panel ----
 
-    private void Animate(double scale, double statusOpacity, double sparklineOpacity, bool animate)
+    /// <summary>Reads the preview off the UI thread. A database failure just leaves its parts out.</summary>
+    private static async Task<GamePreview> ReadAsync(GameListItem g)
     {
-        if (_board is { } running)
+        var open = ((App)Application.Current).Services.GetRequiredService<Func<PivotDb>>();
+        try
         {
-            // Carry on from where the running animation is, not from where it started.
-            // Pause first: these are independent animations, and pausing brings their current values to the UI thread.
-            running.Pause();
-            var (s, o, p) = (_scale.ScaleX, _status.Opacity, _sparkline.Opacity);
-            _board = null;
-            running.Stop();
-            _scale.ScaleX = _scale.ScaleY = s;
-            _status.Opacity = o;
-            _sparkline.Opacity = p;
+            return await Task.Run(() =>
+            {
+                using var db = open();
+                return GamePreviews.Load(db, g.GameId, g.AwayTeamId, g.HomeTeamId);
+            });
         }
-        var growing = scale > 1;
-        if (!animate || !Settings.AnimationsEnabled)
+        catch (Exception)
         {
-            SetEnd(scale, statusOpacity, sparklineOpacity, growing);
+            return GamePreview.Empty;
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        if (_open || !IsWanted || _game() is not { } g || !GameRows.CanPreview(g)) return;
+        s_open?.Close(animate: false);
+        s_open = this;
+        _open = true;
+        var version = ++_version;
+        var preview = await ReadAsync(g);
+        if (version != _version) return;
+        if (!IsWanted || _card.XamlRoot is not { } root)
+        {
+            Close(animate: false);
             return;
         }
 
-        var board = new Storyboard();
-        Add(board, _scale, "ScaleX", scale);
-        Add(board, _scale, "ScaleY", scale);
-        Add(board, _status, "Opacity", statusOpacity);
-        Add(board, _sparkline, "Opacity", sparklineOpacity);
-        board.Completed += (_, _) =>
-        {
-            if (_board != board) return; // superseded by a later animation
-            _board = null;
-            SetEnd(scale, statusOpacity, sparklineOpacity, growing);
-            board.Stop(); // release the held values: the local values now match them
-        };
-        _board = board;
-        board.Begin();
+        _loading = preview.Flow == null;
+        Build(root);
+        _panel!.Show(g, preview, _loading);
+        Place(root);
+        Describe(preview);
+        Animate(opening: true);
+        if (!_loading) return;
+
+        // The card gets the flow through its Game (OnGameChanged); this only learns of a failure.
+        var arrived = false;
+        try { arrived = await _requestFlow(g.GameId); }
+        catch (Exception) { /* shown as "not available" */ }
+        if (version != _version) return;
+        _loading = false;
+        if (_game() is { } now && (!arrived || now.Sparkline != null)) await FillAsync(now, version);
     }
 
-    /// <summary>The end values, held as local values (stopping a storyboard drops its animated values).</summary>
-    private void SetEnd(double scale, double statusOpacity, double sparklineOpacity, bool growing)
+    private async Task FillAsync(GameListItem g, int version)
     {
-        _scale.ScaleX = _scale.ScaleY = scale;
-        _status.Opacity = statusOpacity;
-        _sparkline.Opacity = sparklineOpacity;
-        if (!growing) Canvas.SetZIndex(_card, 0);
+        var preview = await ReadAsync(g);
+        if (version != _version || _panel is null) return;
+        _panel.Show(g, preview, _loading && preview.Flow == null);
+        Describe(preview);
     }
 
-    private static void Add(Storyboard board, DependencyObject target, string property, double to)
+    private void Build(XamlRoot root)
     {
-        var anim = new DoubleAnimation
+        if (_popup is null)
         {
-            To = to,
-            Duration = new Duration(CardGrowth.Duration),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            _panel = new GamePreviewPanel();
+            _host = new StepScale { Children = { _panel } };
+            _popup = new Popup { Child = _host };
+            _host.PointerEntered += (_, _) => _overPanel = true;
+            _host.PointerExited += (_, _) =>
+            {
+                _overPanel = false;
+                Left();
+            };
+            _host.Tapped += (_, _) =>
+            {
+                Close(animate: false);
+                _click();
+            };
+            // The page can't scroll under the panel: get out of the way instead.
+            _host.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => Close(animate: true)), true);
+        }
+        _popup.XamlRoot = root;
+        _panel!.RequestedTheme = _card.ActualTheme;
+        _root = root;
+        root.Changed += OnRootChanged;
+    }
+
+    /// <summary>The window was resized: the panel no longer lines up.</summary>
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Close(animate: false);
+
+    private void Place(XamlRoot root)
+    {
+        var card = _card.TransformToVisual(null).TransformBounds(new Rect(0, 0, _card.ActualWidth, _card.ActualHeight));
+        _from = new LayoutRect(card.X, card.Y, card.Width, card.Height);
+        var host = _host!;
+        // The page may be drawn a size up (StepScale); the panel, outside the page, matches it.
+        host.FixedScale = _card.ActualWidth > 0 ? card.Width / _card.ActualWidth : 1;
+        host.Width = PreviewPlacement.Width(card.Width, root.Size.Width);
+        host.Height = double.NaN;
+        if (!_popup!.IsOpen) // else it is still closing: carry on from where it is
+        {
+            var visual = ElementCompositionPreview.GetElementVisual(host);
+            visual.StopAnimation("Opacity");
+            visual.Opacity = 0; // until it is placed
+            _popup.IsOpen = true;
+        }
+        host.Measure(new Size(host.Width, double.PositiveInfinity));
+        _to = PreviewPlacement.Fit(_from, host.DesiredSize.Height, root.Size.Width, root.Size.Height, TitleBarHeight);
+        host.Height = _to.Height;
+        _popup.HorizontalOffset = _to.X;
+        _popup.VerticalOffset = _to.Y;
+    }
+
+    private const double TitleBarHeight = 48;
+
+    /// <summary>Narrator reads the top scorers while the preview shows.</summary>
+    private void Describe(GamePreview preview)
+    {
+        var text = string.Join(", ", new[] { preview.Away, preview.Home }.OfType<TopPlayer>().Select(p => $"{p.Name} {p.Pts} points"));
+        if (text.Length > 0) AutomationProperties.SetHelpText(_focusTarget, text);
+    }
+
+    private void Close(bool animate)
+    {
+        _openTimer?.Stop();
+        _leaveTimer?.Stop();
+        if (!_open) return;
+        _open = _overPanel = _loading = false;
+        _version++;
+        if (s_open == this) s_open = null;
+        if (_root is { } root) root.Changed -= OnRootChanged;
+        _root = null;
+        _focusTarget.ClearValue(AutomationProperties.HelpTextProperty);
+        if (_popup is not { IsOpen: true }) return;
+        if (animate) Animate(opening: false);
+        else Hide();
+    }
+
+    private void Hide()
+    {
+        _popup!.IsOpen = false;
+        ElementCompositionPreview.GetElementVisual(_host!).Clip = null;
+    }
+
+    /// <summary>Uncovers the panel from the card's rectangle outwards (or back), fading it at the card's end.</summary>
+    private void Animate(bool opening)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(_host!);
+        if (!Settings.AnimationsEnabled)
+        {
+            visual.Clip = null;
+            visual.Opacity = 1;
+            if (!opening) Hide();
+            return;
+        }
+
+        var version = _version;
+        var compositor = visual.Compositor;
+        var card = (Left: (float)(_from.X - _to.X), Top: (float)(_from.Y - _to.Y), Right: (float)(_from.Right - _to.X), Bottom: (float)(_from.Bottom - _to.Y));
+        var full = (Left: 0f, Top: 0f, Right: (float)_to.Width, Bottom: (float)_to.Height);
+        var clip = visual.Clip as RectangleClip;
+        if (clip is null)
+        {
+            var at = opening ? card : full;
+            var radius = new Vector2(8);
+            visual.Clip = clip = compositor.CreateRectangleClip(at.Left, at.Top, at.Right, at.Bottom, radius, radius, radius, radius);
+        }
+        var to = opening ? full : card;
+        var duration = opening ? PreviewPlacement.OpenDuration : PreviewPlacement.CloseDuration;
+        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f));
+
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        Start(clip, "Left", to.Left);
+        Start(clip, "Top", to.Top);
+        Start(clip, "Right", to.Right);
+        Start(clip, "Bottom", to.Bottom);
+        Start(visual, "Opacity", opening ? 1 : 0);
+        batch.End();
+        batch.Completed += (_, _) =>
+        {
+            if (version != _version) return; // opened or closed again since
+            if (opening) visual.Clip = null; // it would cut off the shadow
+            else Hide();
         };
-        Storyboard.SetTarget(anim, target);
-        Storyboard.SetTargetProperty(anim, property);
-        board.Children.Add(anim);
+
+        void Start(CompositionObject target, string property, float value)
+        {
+            var animation = compositor.CreateScalarKeyFrameAnimation();
+            animation.InsertKeyFrame(1, value, ease);
+            animation.Duration = duration;
+            target.StartAnimation(property, animation);
+        }
     }
 }

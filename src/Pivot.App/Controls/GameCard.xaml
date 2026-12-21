@@ -11,7 +11,7 @@
     <UserControl.Resources>
         <!-- Score styles in XAML so their brushes follow the theme. The winner (or both, on an unplayed game) is primary. -->
         <Style x:Key="WinnerScoreStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="32" />
+            <Setter Property="FontSize" Value="36" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
@@ -20,12 +20,12 @@
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
-        <Style x:Key="WinnerNameStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Style x:Key="WinnerNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="MaxLines" Value="1" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
         </Style>
         <Style x:Key="LoserNameStyle" TargetType="TextBlock" BasedOn="{StaticResource WinnerNameStyle}">
             <Setter Property="FontWeight" Value="Normal" />
@@ -33,12 +33,16 @@
         </Style>
     </UserControl.Resources>
 
-    <controls:Card x:Name="CardRoot" IsClickable="True" Padding="16,12" MinHeight="120" Click="Card_Click">
+    <controls:Card x:Name="CardRoot" IsClickable="True" Padding="16,12" MinHeight="140" Click="Card_Click">
         <controls:Card.Surface>
             <controls:TeamSurfaceLayer x:Name="Surface" Radius="7" />
         </controls:Card.Surface>
 
-        <Grid ColumnSpacing="8" VerticalAlignment="Center">
+        <StackPanel VerticalAlignment="Center" Spacing="8">
+            <!-- What makes the game special ("First Round · Game 3 · BOS leads 2–1"), across the whole card. -->
+            <TextBlock x:Name="LabelText" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" HorizontalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="Collapsed" />
+        <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -46,12 +50,12 @@
             </Grid.ColumnDefinitions>
 
             <!-- Away -->
-            <StackPanel x:Name="AwayBlock" Width="72" HorizontalAlignment="Left" Spacing="4">
-                <controls:TeamLogo x:Name="AwayLogo" Size="48" HorizontalAlignment="Center" />
+            <StackPanel x:Name="AwayBlock" Width="96" HorizontalAlignment="Left" Spacing="4">
+                <controls:TeamLogo x:Name="AwayLogo" Size="56" HorizontalAlignment="Center" />
                 <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
             </StackPanel>
 
-            <!-- Scores, then the status; the sparkline shares the status cell (the hover preview cross-fades them). -->
+            <!-- Scores, then the status. -->
             <Grid Grid.Column="1" VerticalAlignment="Center" RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -63,20 +67,16 @@
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock x:Name="HomeScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Grid Grid.Row="1" x:Name="PreviewArea">
-                    <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <controls:Sparkline x:Name="FlowSparkline" Height="28" HorizontalAlignment="Stretch" Opacity="0"
-                                        IsHitTestVisible="False"
-                                        AutomationProperties.AccessibilityView="Raw" />
-                </Grid>
+                <TextBlock x:Name="StatusText" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Grid>
 
             <!-- Home -->
-            <StackPanel x:Name="HomeBlock" Grid.Column="2" Width="72" HorizontalAlignment="Right" Spacing="4">
-                <controls:TeamLogo x:Name="HomeLogo" Size="48" HorizontalAlignment="Center" />
+            <StackPanel x:Name="HomeBlock" Grid.Column="2" Width="96" HorizontalAlignment="Right" Spacing="4">
+                <controls:TeamLogo x:Name="HomeLogo" Size="56" HorizontalAlignment="Center" />
                 <TextBlock x:Name="HomeName" Style="{StaticResource WinnerNameStyle}" />
             </StackPanel>
         </Grid>
+        </StackPanel>
     </controls:Card>
 </UserControl>

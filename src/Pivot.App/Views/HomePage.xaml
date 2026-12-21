@@ -13,7 +13,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="MinHeight" Value="52" />
         </Style>
 
         <Style x:Key="SectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtitleTextBlockStyle}">
@@ -34,19 +34,19 @@
         <DataTemplate x:Key="StandingTemplate" x:DataType="vm:StandingRowVm">
             <Grid>
                 <Border Width="3" HorizontalAlignment="Left" Visibility="Collapsed" />
-                <Grid ColumnSpacing="8" Padding="16,0" VerticalAlignment="Center">
+                <Grid ColumnSpacing="12" Padding="16,0" VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="24" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Rank}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                    <TextBlock Text="{x:Bind Rank}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="20" VerticalAlignment="Center" />
-                        <TextBlock Text="{x:Bind Team}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="28" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind Team}" FontSize="16" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Grid.Column="2" Text="{x:Bind views:HomePage.Record(Wins, Losses)}" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="2" Text="{x:Bind views:HomePage.Record(Wins, Losses)}" FontSize="16" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" />
                 </Grid>
             </Grid>
@@ -56,7 +56,7 @@
         <DataTemplate x:Key="StandingsCardTemplate" x:DataType="vm:HomeStandings">
             <controls:Card Padding="0,12,0,8">
                 <StackPanel Spacing="{StaticResource Space4}">
-                    <TextBlock Text="{x:Bind Conference}" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="16,0" />
+                    <TextBlock Text="{x:Bind Conference}" Style="{StaticResource SubtitleTextBlockStyle}" Margin="16,0" />
                     <ListView SelectionMode="None" IsItemClickEnabled="True" ItemsSource="{x:Bind Rows}"
                               ItemClick="Standing_ItemClick" ContainerContentChanging="StandingRows_ContainerContentChanging"
                               ItemContainerStyle="{StaticResource HomeRowStyle}" ItemTemplate="{StaticResource StandingTemplate}"
@@ -75,7 +75,7 @@
         <!-- Today's date and the headline on one line, then any error. -->
         <StackPanel Spacing="12" Padding="0,0,0,16">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
-                <TextBlock x:Name="DateTextBlock" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Bottom" />
+                <TextBlock x:Name="DateTextBlock" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Bottom" />
                 <TextBlock x:Name="HeadlineText" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Bottom"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
                            TextWrapping="NoWrap" Margin="0,0,0,2" />
@@ -83,11 +83,9 @@
             <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />
         </StackPanel>
 
-        <!-- The negative side margins and padding put the scrollbar at the window edge. A card in the first row grows
-             upwards by about 15 px on preview; the 16 px of room above the sections keeps it inside the scroller's clip,
-             and the scroller's -16 top margin keeps the resting layout put. -->
-        <ScrollViewer x:Name="HomeScroll" Grid.Row="1" Margin="-32,-16,-32,0" Padding="32,0">
-            <StackPanel Spacing="{StaticResource Space24}" Margin="0,16,0,32">
+        <!-- The negative side margins and padding put the scrollbar at the window edge. -->
+        <ScrollViewer x:Name="HomeScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
+            <StackPanel Spacing="{StaticResource Space24}" Margin="0,0,0,32">
 
                 <!-- Your teams -->
                 <StackPanel x:Name="YourTeamsSection" Spacing="8" Visibility="Collapsed">

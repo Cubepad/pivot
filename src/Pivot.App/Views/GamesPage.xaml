@@ -47,12 +47,10 @@
                            Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            Visibility="Collapsed" />
 
-                <!-- The day's games as a card grid. The negative side margins and padding put the scrollbar at the window
-                     edge. The top row's hover preview grows upwards by about 15 px; the 16 px of room above the repeater
-                     keeps it inside the scroller's clip, and the scroller's -16 top margin keeps the resting layout put. -->
-                <ScrollViewer x:Name="GamesScroll" Grid.Row="2" Margin="-32,-16,-32,0" Padding="32,0">
+                <!-- The day's games as a card grid. The negative side margins and padding put the scrollbar at the window edge. -->
+                <ScrollViewer x:Name="GamesScroll" Grid.Row="2" Margin="-32,0" Padding="32,0">
                     <ItemsRepeater x:Name="GamesList" ItemTemplate="{StaticResource GameCardTemplate}"
-                                   AutomationProperties.Name="Games on this day" Margin="0,16,0,32">
+                                   AutomationProperties.Name="Games on this day" Margin="0,0,0,32">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>

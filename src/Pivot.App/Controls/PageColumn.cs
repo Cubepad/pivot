@@ -5,15 +5,14 @@ using Windows.Foundation;
 namespace Pivot.App.Controls;
 
 /// <summary>
-/// The page content column: lays out its single child at <c>min(available width, MaxContentWidth)</c>, anchored left
-/// (x = 0), with the height passed through. Every page uses one, so content starts at the same place everywhere and
-/// never moves sideways when the window is resized.
+/// The page content column: its single child fills the width, with the height passed through. A page of running text
+/// sets <see cref="MaxContentWidth"/> to keep lines readable; its content then stays at the left.
 /// </summary>
 public sealed partial class PageColumn : Panel
 {
     public static readonly DependencyProperty MaxContentWidthProperty = DependencyProperty.Register(
         nameof(MaxContentWidth), typeof(double), typeof(PageColumn),
-        new PropertyMetadata(1400.0, (d, _) => ((PageColumn)d).InvalidateMeasure()));
+        new PropertyMetadata(double.PositiveInfinity, (d, _) => ((PageColumn)d).InvalidateMeasure()));
 
     public double MaxContentWidth
     {
