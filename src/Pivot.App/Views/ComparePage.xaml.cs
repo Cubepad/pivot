@@ -209,8 +209,8 @@ public sealed partial class ComparePage : Page
         AddBox.HorizontalAlignment = alone ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
         AddBox.Width = alone ? 360 : double.NaN;
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
-        AddBox.IsEnabled = !full;
-        AddBox.PlaceholderText = full ? "Four players at most" : "Add player";
+        AddBox.Visibility = Collapsed(full); // four is the limit: the chips get its room
+        AddColumn.Width = new GridLength(alone || full ? 0 : 260);
     }
 
     private List<ChipItem> ChipItems() => ViewModel.Players

@@ -14,7 +14,7 @@
         <GridLength x:Key="ColNum">*</GridLength>
         <GridLength x:Key="ColPct">1.1*</GridLength>
         <GridLength x:Key="ColRecord">1.2*</GridLength>
-        <GridLength x:Key="ColLast10">3.4*</GridLength>
+        <GridLength x:Key="ColLast10">3.7*</GridLength>
         <GridLength x:Key="ColStreak">1.2*</GridLength>
 
         <Style x:Key="HeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
@@ -130,7 +130,7 @@
                                 <TextBlock Grid.Column="5" Text="{x:Bind vm:StandingsFormat.GamesBack(GamesBack)}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="6" Text="{x:Bind Home}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="7" Text="{x:Bind Road}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
-                                <controls:ResultChips Grid.Column="8" Results="{x:Bind Results}" Record="{x:Bind Last10}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                <controls:ResultChips Grid.Column="8" Results="{x:Bind Results}" Record="{x:Bind Last10}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="9" Text="{x:Bind Streak}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                             </Grid>
                         </DataTemplate>

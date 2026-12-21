@@ -13,7 +13,7 @@ namespace Pivot.App.Controls;
 /// </summary>
 public sealed partial class ResultChips : Panel
 {
-    private const double ChipSize = 20, Gap = 3;
+    private const double MaxChip = 20, MinChip = 16, Gap = 2;
 
     // White on these passes 4.5:1 in both themes, and the letters mean the colour is never the only signal.
     private static readonly Color Won = Color.FromArgb(255, 0x10, 0x7C, 0x10), Lost = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);
@@ -25,7 +25,7 @@ public sealed partial class ResultChips : Panel
         typeof(string), typeof(ResultChips), new PropertyMetadata("", (d, _) => ((ResultChips)d).UpdateRecord()));
 
     private readonly TextBlock _text = new() { VerticalAlignment = VerticalAlignment.Center };
-    private bool _chipsFit;
+    private double _chip; // the chip size measure chose; 0 when they don't fit and the record shows
 
     /// <summary>True for a win, oldest first.</summary>
     public IReadOnlyList<bool>? Results { get => (IReadOnlyList<bool>?)GetValue(ResultsProperty); set => SetValue(ResultsProperty, value); }
@@ -52,7 +52,7 @@ public sealed partial class ResultChips : Panel
         foreach (var won in Results ?? [])
             Children.Add(new Border
             {
-                Width = ChipSize, Height = ChipSize, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(won ? Won : Lost),
+                CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(won ? Won : Lost),
                 Child = new TextBlock
                 {
                     Text = won ? "W" : "L", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -65,21 +65,23 @@ public sealed partial class ResultChips : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         var chips = Children.Count - 1;
-        var chipsWidth = chips * ChipSize + Math.Max(chips - 1, 0) * Gap;
-        _chipsFit = chips > 0 && chipsWidth <= availableSize.Width;
-        foreach (var c in Children) c.Measure(availableSize);
-        return _chipsFit ? new Size(chipsWidth, ChipSize) : _text.DesiredSize;
+        var gaps = Math.Max(chips - 1, 0) * Gap;
+        var room = chips == 0 ? 0 : Math.Min(MaxChip, Math.Floor((availableSize.Width - gaps) / chips));
+        _chip = room >= MinChip ? room : 0;
+        _text.Measure(availableSize);
+        foreach (var c in Children.Skip(1)) c.Measure(new Size(_chip, _chip));
+        return _chip > 0 ? new Size(chips * _chip + gaps, _chip) : _text.DesiredSize;
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
         // Whichever isn't shown is arranged at no size, which clips it away without a second layout pass.
-        _text.Arrange(_chipsFit ? new Rect(0, 0, 0, 0)
+        _text.Arrange(_chip > 0 ? new Rect(0, 0, 0, 0)
             : new Rect(Math.Max(0, finalSize.Width - _text.DesiredSize.Width), 0, _text.DesiredSize.Width, finalSize.Height));
         var chips = Children.Count - 1;
-        var x = finalSize.Width - (chips * ChipSize + Math.Max(chips - 1, 0) * Gap);
-        for (var i = 1; i <= chips; i++, x += ChipSize + Gap)
-            Children[i].Arrange(_chipsFit ? new Rect(x, (finalSize.Height - ChipSize) / 2, ChipSize, ChipSize) : new Rect(0, 0, 0, 0));
+        var x = finalSize.Width - (chips * _chip + Math.Max(chips - 1, 0) * Gap);
+        for (var i = 1; i <= chips; i++, x += _chip + Gap)
+            Children[i].Arrange(_chip > 0 ? new Rect(x, (finalSize.Height - _chip) / 2, _chip, _chip) : new Rect(0, 0, 0, 0));
         return finalSize;
     }
 }
