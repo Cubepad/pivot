@@ -3,6 +3,7 @@ using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
@@ -16,6 +17,8 @@ public sealed partial class ComparePage : Page
     private readonly Func<PivotDb> _openDb;
     private readonly Navigator _navigator;
     private bool _rebuildQueued;
+    private bool _stale;
+    private ElementTheme _builtTheme = ElementTheme.Default;
     private bool _preparingChip; // set while a chip's season picker is filled from code: its selection events are not choices
 
     public CompareViewModel ViewModel { get; }
@@ -30,21 +33,19 @@ public sealed partial class ComparePage : Page
 
         SyncSelectors(); // before first layout, so no selector bar falls back to its first item
 
-        // The view model is a singleton that outlives this page: subscribe only while loaded.
+        // The view model is a singleton that outlives this page: subscribe only while loaded (and from OnNavigatedTo, below).
         Loaded += (_, _) =>
         {
             Bindings.Initialize(); // re-hooks x:Bind after StopTracking when the instance is reused; no-op otherwise
-            Unsubscribe(); // Loaded can repeat without an Unloaded in between
-            ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-            ViewModel.Players.CollectionChanged += OnPlayersChanged;
-            SyncSelectors();
-            RebuildChips();
-            Rebuild();
-            UpdateMessage();
+            Subscribe(); // Loaded can repeat without an Unloaded in between
+            // OnNavigatedTo already built the content. Build again only if it went stale: an unload in between, or a theme
+            // that wasn't known before the page was in the tree.
+            if (_stale || _builtTheme != ActualTheme) Build();
         };
         Unloaded += (_, _) =>
         {
             Unsubscribe();
+            _stale = true; // changes made while unloaded are not seen
             Bindings.StopTracking(); // stop listening to the singleton view model
         };
 
@@ -53,7 +54,36 @@ public sealed partial class ComparePage : Page
         {
             RebuildChips();
             Rebuild();
+            _builtTheme = ActualTheme;
         };
+    }
+
+    /// <summary>
+    /// Builds the chips, sections and message here, inside Frame.Navigate and before the first layout, so the frame's
+    /// entrance transition animates finished content. Building in Loaded put it in after the animation had started.
+    /// </summary>
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        Subscribe();
+        Build();
+    }
+
+    private void Build()
+    {
+        _stale = false;
+        _builtTheme = ActualTheme;
+        SyncSelectors();
+        RebuildChips();
+        Rebuild();
+        UpdateMessage();
+    }
+
+    private void Subscribe()
+    {
+        Unsubscribe();
+        ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.Players.CollectionChanged += OnPlayersChanged;
     }
 
     private void Unsubscribe()

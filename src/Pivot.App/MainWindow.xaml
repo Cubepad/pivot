@@ -53,8 +53,7 @@
             </DataTemplate>
             <DataTemplate x:Key="SearchPlayerTemplate" x:DataType="local:SearchPlayerRow">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <PersonPicture AutomationProperties.AccessibilityView="Raw" DisplayName="{x:Bind Text}" Width="24" Height="24"
-                                   controls:Headshots.PlayerId="{x:Bind PlayerId}" />
+                    <controls:Headshot DisplayName="{x:Bind Text}" Size="24" PlayerId="{x:Bind PlayerId}" />
                     <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" />
                     <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"

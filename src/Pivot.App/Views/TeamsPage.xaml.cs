@@ -53,13 +53,14 @@ public sealed partial class TeamsPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        Load();
+        // Read on this thread so the groups are built before Frame.Navigate returns and the entrance transition animates them.
+        Load(now: true);
         Render();
     }
 
-    private void Load()
+    private void Load(bool now = false)
     {
-        try { ViewModel.Load(); }
+        try { if (now) ViewModel.LoadNow(); else ViewModel.Load(); }
         catch (Exception ex) { ShowError("Couldn't load teams", ex); }
     }
 

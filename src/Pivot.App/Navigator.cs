@@ -65,7 +65,7 @@ public sealed class Navigator
         // Second guard against double navigation: already showing exactly this page.
         if (frame.CurrentSourcePageType == page && Equals(_lastParameter, arg)) return;
         SaveCurrentState();
-        if (!Show(frame, page, arg, null)) return;
+        if (!Show(frame, page, arg, TransitionFor(tag, travel: false))) return;
         _history.Push(tag, parameter);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -85,7 +85,7 @@ public sealed class Navigator
 
         var (page, arg) = Resolve(entry.Tag, entry.Parameter);
         var shown = false;
-        try { shown = Show(frame, page, arg, new SuppressNavigationTransitionInfo()); }
+        try { shown = Show(frame, page, arg, TransitionFor(entry.Tag, travel: true)); }
         finally
         {
             // The page didn't change (cancelled or threw): put the index back on the page still showing.
@@ -125,12 +125,19 @@ public sealed class Navigator
         if (_frame?.Content is IPageState page) _history.SaveState(page.SaveState());
     }
 
-    private bool Show(Frame frame, Type page, object? arg, NavigationTransitionInfo? transition)
+    private static NavigationTransitionInfo TransitionFor(string tag, bool travel) => NavTransitions.For(tag, travel) switch
+    {
+        NavTransition.Entrance => new EntranceNavigationTransitionInfo(),
+        NavTransition.DrillIn => new DrillInNavigationTransitionInfo(),
+        _ => new SuppressNavigationTransitionInfo(),
+    };
+
+    private bool Show(Frame frame, Type page, object? arg, NavigationTransitionInfo transition)
     {
         _navigating = true;
         try
         {
-            var shown = transition == null ? frame.Navigate(page, arg) : frame.Navigate(page, arg, transition);
+            var shown = frame.Navigate(page, arg, transition);
             if (shown) _lastParameter = arg;
             return shown;
         }
