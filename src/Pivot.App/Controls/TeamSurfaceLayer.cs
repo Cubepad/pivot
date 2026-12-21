@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
 using Pivot.Core.Teams;
 using Windows.Foundation;
@@ -33,6 +34,11 @@ public sealed class TeamSurfaceLayer : Grid
     private enum Kind { None, Team, Game }
     private Kind _kind;
     private object? _drawn; // what is on screen now, so repeat calls with the same inputs don't rebuild the brushes
+    private object? _shownTeams; // whose colours are showing; a new team fades in
+    private Storyboard? _fade;
+
+    /// <summary>How long a newly shown team surface takes to fade in.</summary>
+    private static readonly TimeSpan FadeIn = TimeSpan.FromMilliseconds(300);
 
     public TeamSurfaceLayer()
     {
@@ -101,7 +107,15 @@ public sealed class TeamSurfaceLayer : Grid
         _drawn = key;
 
         Children.Clear();
-        if (_kind == Kind.None) return;
+        if (_kind == Kind.None)
+        {
+            _shownTeams = null;
+            return;
+        }
+        // Only a change of team fades in; a theme, season or transparency change repaints in place.
+        object teams = (_kind, _teamId, _homeId, _awayId);
+        var newTeams = !teams.Equals(_shownTeams);
+        _shownTeams = teams;
 
         var game = _kind == Kind.Game;
         var spec = game
@@ -131,13 +145,43 @@ public sealed class TeamSurfaceLayer : Grid
             SetColumnSpan(_left, 2);
             Children.Add(_left);
         }
+        if (newTeams) FadeInNow();
+    }
+
+    /// <summary>
+    /// Starts the surface transparent and fades it in, so a page arrives without its colours popping in and without
+    /// acrylic's first frames (drawn before its effect is ready) showing. Skipped when animations are turned off.
+    /// </summary>
+    private void FadeInNow()
+    {
+        _fade?.Stop();
+        if (!new UISettings().AnimationsEnabled)
+        {
+            Opacity = 1;
+            return;
+        }
+        Opacity = 0;
+        var animation = new DoubleAnimation
+        {
+            To = 1,
+            Duration = new Duration(FadeIn),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(animation, this);
+        Storyboard.SetTargetProperty(animation, nameof(Opacity));
+        _fade = new Storyboard();
+        _fade.Children.Add(animation);
+        _fade.Begin();
     }
 
     private AcrylicBrush Acrylic(SurfaceSpec spec, Rgb fallback) => new()
     {
         TintColor = ToColor(spec.Tint, 1),
         TintOpacity = spec.TintOpacity,
-        FallbackColor = ToColor(fallback, 1),
+        // With transparency on, the fallback shows only for acrylic's first frames, before its effect is ready: the
+        // theme's base colour keeps those frames neutral instead of flashing a solid team colour. With transparency off
+        // the fallback is all there is, so it carries the team colour.
+        FallbackColor = _transparency ? ToColor(spec.Tint, 1) : ToColor(fallback, 1),
         AlwaysUseFallback = !_transparency,
     };
 

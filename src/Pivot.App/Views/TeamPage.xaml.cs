@@ -122,6 +122,13 @@ public sealed partial class TeamPage : Page, IPageState
         // A new page per navigation, and Navigator won't re-navigate to the same TeamRef, so each arrival loads its team.
         _team = e.Parameter as TeamRef ?? new TeamRef(0, null);
         _requestedSeason = _team.Season;
+        // The team is known before its data is: show its colours now, so the page arrives tinted rather than tinting
+        // a moment later. The load then repaints with the season it resolved (no second fade: same team).
+        if (_team.TeamId != 0)
+        {
+            Surface.SetTeam(_team.TeamId, _team.Season ?? Pivot.Core.Seasons.Current(DateOnly.FromDateTime(DateTime.Now)));
+            _surfaceTeamId = _team.TeamId;
+        }
         Load(_team);
         RenderAll();
     }
