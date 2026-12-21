@@ -236,6 +236,16 @@ public sealed partial class TeamPage : Page, IPageState
         LoadingPanel.Visibility = Visible(ViewModel.Loading);
         ContentScroll.Opacity = ViewModel.Loading ? 0.35 : 1;
         ContentScroll.IsHitTestVisible = !ViewModel.Loading;
+        RenderWash();
+    }
+
+    /// <summary>The wash shows only for a loaded team: none while loading, when not found, or after a failed load.</summary>
+    private void RenderWash()
+    {
+        var loaded = !ViewModel.Loading && !ViewModel.NotFound && string.IsNullOrEmpty(ViewModel.Message)
+            && ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
+        if (loaded) Wash.SetTeam(ViewModel.TeamId, ViewModel.Season);
+        else Wash.Clear();
     }
 
     private void RenderHeader()
@@ -244,6 +254,7 @@ public sealed partial class TeamPage : Page, IPageState
         RecordLineText.Text = ViewModel.RecordText;
         RecordLineText.Visibility = Visible(ViewModel.RecordText.Length > 0);
         RenderAccent();
+        RenderWash();
     }
 
     private void RenderAccent()

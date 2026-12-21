@@ -104,7 +104,15 @@ public sealed partial class GamePage : Page
         var game = ViewModel.Game;
         NotFoundPanel.Visibility = Visible(ViewModel.NotFound);
         ContentPanel.Visibility = Visible(game != null);
-        if (game == null) return;
+        if (game == null || ViewModel.NotFound)
+        {
+            Wash.Clear();
+            if (game == null) return;
+        }
+        else
+        {
+            Wash.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
+        }
 
         var final = game.HomePts != null && game.AwayPts != null;
         AwayLogo.TeamId = game.AwayTeamId;
