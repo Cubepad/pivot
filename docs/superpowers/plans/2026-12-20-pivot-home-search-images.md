@@ -345,6 +345,11 @@ Carry-overs come from Plan 5's final review and the schedule fix (see Notes on c
   - It is registered as a singleton, and `ShellViewModel.SyncCompleted` invalidates it.
   - `PlayerViewModel` and `CompareViewModel` use it instead of calling `GetLeagueAverages` themselves.
   - Its first computation runs off the UI thread: both VMs start it in their existing background work, or warm it after startup.
+- **Centred Game page score (owner's request, 2026-12-20):**
+  - The Game page header block (away team, the score, home team, and the status line under it) is centred horizontally in its column at every window width. Today it sits left-aligned.
+  - This covers `AwayScoreText`/`HomeScoreText` and their container in `GamePage.xaml`, and the Task 3 logos once they are there.
+  - The two team sides stay mirrored around the score, so the score sits exactly in the middle.
+  - Nothing else on the page moves: the line score, the box score and the columns keep their current alignment.
 - **Scroll restore:**
   - The `IPageState` state of Standings, Team, Player and Games also stores the main ScrollViewer's vertical offset.
   - `RestoreState` applies it after the content's first layout, using `ChangeView` with animation disabled.
@@ -356,7 +361,7 @@ Carry-overs come from Plan 5's final review and the schedule fix (see Notes on c
   - `Scheduled_team_names_fill_only_missing_rows`
   - `League_averages_cache_computes_once_until_invalidated`
 - [ ] **Step 2: Run.** Expected: FAIL. **Step 3: Implement** Core. **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: App:** signed bars, the Upcoming section, the cache registration and invalidation, and scroll restore.
+- [ ] **Step 5: App:** signed bars, the centred Game page score, the Upcoming section, the cache registration and invalidation, and scroll restore.
 - [ ] **Step 6: Build.** 0 warnings. **Step 7: Commit** "Polish: signed bars, upcoming games, schedule clean-up, league cache, scroll restore".
 - F5 check, for the report:
   - Two below-average shooters in Compare show left-pointing rTS% bars.
