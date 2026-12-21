@@ -29,7 +29,7 @@ public static partial class SvgStyleInliner
         try
         {
             XDocument doc;
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
             using (var reader = XmlReader.Create(new StringReader(svg), settings))
                 doc = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
 

@@ -75,4 +75,15 @@ public sealed class SvgStyleInlinerTests
         Assert.DoesNotContain("class=", result);
         Assert.Contains("fill=\"#008348\"", result);
     }
+
+    [Fact]
+    public void Svg_with_a_doctype_is_still_converted()
+    {
+        var svg = $"<?xml version=\"1.0\"?><!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\"><svg {Ns}><style>.st0{{fill:#BB9753;}}</style><path class=\"st0\" d=\"M0 0\"/></svg>";
+
+        var result = SvgStyleInliner.Inline(svg);
+
+        Assert.DoesNotContain("<style", result);
+        Assert.Contains("fill=\"#BB9753\"", result);
+    }
 }

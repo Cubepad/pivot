@@ -181,7 +181,8 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.TryAddWithoutValidation("User-Agent", NbaStatsClient.UserAgent);
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                // ResponseHeadersRead would leave the body read without a time limit; the files are small, so buffer under HttpClient.Timeout.
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
                 if (response.StatusCode == HttpStatusCode.NotFound) return (FetchStatus.NotFound, null);
                 if (response.IsSuccessStatusCode)
                     return (FetchStatus.Ok, await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));

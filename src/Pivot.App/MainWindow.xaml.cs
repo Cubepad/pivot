@@ -99,6 +99,7 @@ public sealed partial class MainWindow : Window
     // ---- Search ----
 
     private int _searchVersion;
+    private string? _shownFor; // the text the suggestion list was built for
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
@@ -110,12 +111,15 @@ public sealed partial class MainWindow : Window
             sender.ItemsSource = null;
             return;
         }
+        var queue = DispatcherQueue; // read here on the UI thread; the continuation below runs on the pool
         _ = Task.Run(() => RunSearch(text)).ContinueWith(t =>
         {
-            // Back on the UI thread; only the newest text's result is shown.
-            DispatcherQueue.TryEnqueue(() =>
+            // Hop back to the UI thread; only the newest text's result is shown.
+            queue.TryEnqueue(() =>
             {
-                if (version == _searchVersion) sender.ItemsSource = t.IsCompletedSuccessfully ? t.Result : null;
+                if (version != _searchVersion) return;
+                sender.ItemsSource = t.IsCompletedSuccessfully ? t.Result : null;
+                _shownFor = text;
             });
         });
     }
@@ -134,7 +138,8 @@ public sealed partial class MainWindow : Window
         else if (args.QueryText.Trim().Length < 2) row = null;
         else
         {
-            var shown = (sender.ItemsSource as IEnumerable<SearchRow>)?.FirstOrDefault(r => r.Selectable);
+            // The list on screen only counts when it was built for the text being submitted.
+            var shown = _shownFor == args.QueryText ? (sender.ItemsSource as IEnumerable<SearchRow>)?.FirstOrDefault(r => r.Selectable) : null;
             row = shown ?? RunSearch(args.QueryText).FirstOrDefault(r => r.Selectable);
         }
         if (row == null) return;

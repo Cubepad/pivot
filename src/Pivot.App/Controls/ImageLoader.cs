@@ -49,7 +49,7 @@ internal sealed class ImageLoader(DispatcherQueue ui, Action showPlaceholder, Ac
     public void Resume()
     {
         var key = _key;
-        if (key is null || _applied) return;
+        if (key is null || _applied || _cts is not null) return; // _cts is only null after Cancel(): otherwise a load is already running
         _key = null;
         Load(key);
     }

@@ -4,7 +4,11 @@ using Pivot.Core.Data;
 
 namespace Pivot.Core.ViewModels;
 
-public record SavedItem(long Id, string Name, string PlayersText, string Mode, DateTimeOffset CreatedAt);
+public record SavedItem(long Id, string Name, string PlayersText, string Mode, DateTimeOffset CreatedAt)
+{
+    /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
+    public override string ToString() => $"{Name}, {PlayersText}";
+}
 
 /// <summary>The list of saved comparisons, newest first.</summary>
 public partial class SavedViewModel : ObservableObject

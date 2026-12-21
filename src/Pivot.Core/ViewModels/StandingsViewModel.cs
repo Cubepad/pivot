@@ -7,7 +7,11 @@ namespace Pivot.Core.ViewModels;
 public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak,
-    StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "");
+    StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "")
+{
+    /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
+    public override string ToString() => $"{Rank}, {Team}, {Wins}-{Losses}";
+}
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
 public enum StandingsZone { None, Playoff, PlayIn }

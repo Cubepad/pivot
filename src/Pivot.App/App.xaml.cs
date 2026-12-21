@@ -87,7 +87,8 @@ public partial class App : Application
         {
             // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
             // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
-            PrefetchLogos();
+            _prefetchCts?.Cancel(); // a pass from the previous sync is out of date
+            if (shell.LastSyncError is null) PrefetchLogos(); // an offline or failed sync would only queue doomed downloads
             try { await WarmLeagueAverages(invalidate: true); }
             catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
@@ -111,6 +112,7 @@ public partial class App : Application
     }
 
     private int _prefetching; // 1 while a logo prefetch pass runs
+    private CancellationTokenSource? _prefetchCts;
 
     /// <summary>
     /// After a sync: one background pass that fetches the current season's team logos so they are on disk for offline use.
@@ -121,6 +123,8 @@ public partial class App : Application
         if (Interlocked.Exchange(ref _prefetching, 1) == 1) return;
         var openDb = Services.GetRequiredService<Func<PivotDb>>();
         var cache = Services.GetRequiredService<ImageCache>();
+        var cts = _prefetchCts = new CancellationTokenSource();
+        var ct = cts.Token;
         _ = Task.Run(async () =>
         {
             try
@@ -131,9 +135,13 @@ public partial class App : Application
                 foreach (var t in teams)
                 {
                     if (ImageKeys.Logo(t.TeamId, season) is { } key)
-                        await cache.GetAsync(key, CancellationToken.None).ConfigureAwait(false);
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        await cache.GetAsync(key, ct).ConfigureAwait(false);
+                    }
                 }
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex) { Log(ex, "Logo prefetch failed"); }
             finally { Interlocked.Exchange(ref _prefetching, 0); }
         });
