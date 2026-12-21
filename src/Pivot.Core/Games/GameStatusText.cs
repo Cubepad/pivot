@@ -10,7 +10,7 @@ public static class GameStatusText
     public static bool Played(GameSummary g) => g.HomePts != null && g.AwayPts != null;
 
     /// <summary>
-    /// "Live" or "Final" (final on NBA.com, score not synced yet) from the league schedule; otherwise the local tip-off
+    /// "Live", "Final" (final on NBA.com, score not synced yet) or "Postponed" from the league schedule; otherwise the local tip-off
     /// time in the culture's short time pattern, or "Scheduled" without one. A game only ever seen in a game log
     /// (no schedule status) reads "Not final", as before.
     /// </summary>
@@ -19,6 +19,7 @@ public static class GameStatusText
         null => "Not final",
         GameStatus.Live => "Live",
         GameStatus.Final => "Final",
+        GameStatus.Postponed => "Postponed",
         _ when g.StartUtc is { } start => TimeZoneInfo.ConvertTime(start, zone).ToString("t", culture),
         _ => "Scheduled",
     };

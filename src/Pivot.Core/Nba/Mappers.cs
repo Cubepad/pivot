@@ -133,6 +133,7 @@ public static class Mappers
         var status = g.TryGetProperty("gameStatus", out var st) && st.ValueKind == JsonValueKind.Number
             && st.TryGetInt32(out var n) && n is >= GameStatus.Scheduled and <= GameStatus.Final
             ? n : GameStatus.Scheduled;
+        if (Str(g, "postponedStatus") == "Y") status = GameStatus.Postponed;
 
         DateTimeOffset? start = null;
         var tbd = string.Equals(Str(g, "gameStatusText")?.Trim(), "TBD", StringComparison.OrdinalIgnoreCase);

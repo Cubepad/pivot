@@ -193,4 +193,14 @@ public class ScheduleTests
         db.UpsertSchedule(new[] { Sched("S1", Dec20, 1, null) });
         Assert.Null(db.GetGame("S1")!.StartUtc);
     }
+
+    [Fact]
+    public void Postponed_games_map_to_the_postponed_status()
+    {
+        var games = Mappers.FromSchedule(Day(
+            G("0022600001").Replace("\"gameStatus\":1,", "\"gameStatus\":1,\"postponedStatus\":\"Y\","),
+            G("0022600002").Replace("\"gameStatus\":1,", "\"gameStatus\":1,\"postponedStatus\":\"N\",")), Season);
+        Assert.Equal(new[] { GameStatus.Postponed, GameStatus.Scheduled }, games.Select(g => g.Status));
+        Assert.NotNull(games[0].StartUtc);
+    }
 }

@@ -293,4 +293,41 @@ public sealed class GamesViewModelTests : IDisposable
         var vm = ScheduleVm(new DateOnly(2025, 2, 25));
         Assert.Equal(Today, vm.Date);
     }
+
+    [Fact]
+    public void Refresh_moves_to_today_once_the_first_schedule_sync_brings_todays_games()
+    {
+        Seed(); // logs only: the latest game day is 8 Feb
+        var vm = ScheduleVm(Today);
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+
+        SeedSchedule(); // the sync lands today's schedule
+        vm.Refresh();
+        Assert.Equal(Today, vm.Date);
+        Assert.Equal(4, vm.Games.Count);
+    }
+
+    [Fact]
+    public void Refresh_keeps_a_day_the_user_moved_to_even_when_today_gains_games()
+    {
+        Seed();
+        var vm = ScheduleVm(Today);
+        vm.Previous();
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+
+        SeedSchedule();
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+    }
+
+    [Fact]
+    public void Postponed_game_says_postponed_instead_of_its_tip_off_time()
+    {
+        SeedSchedule();
+        using (var db = Open())
+            db.UpsertSchedule(new[] { new ScheduledGame("T2", "2024-25", "Regular Season", Today, Lal, Bos,
+                new DateTimeOffset(2025, 2, 21, 0, 30, 0, TimeSpan.Zero), GameStatus.Postponed) });
+        var t2 = ScheduleVm(Today).Games.Single(g => g.GameId == "T2");
+        Assert.Equal("Postponed", t2.Status);
+    }
 }

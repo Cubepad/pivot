@@ -24,6 +24,9 @@ public partial class GamesViewModel : ObservableObject
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
     private bool _suppress;
+    // True until the user moves to a day themselves: Refresh then follows the default day (e.g. to today once the
+    // first schedule sync brings today's games).
+    private bool _onDefaultDay = true;
 
     [ObservableProperty]
     public partial DateOnly Date { get; set; }
@@ -63,12 +66,19 @@ public partial class GamesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Re-reads the current day, e.g. after a sync, keeping the day the user is on. Only when nothing had been synced
-    /// yet (no games anywhere) and the day is still empty does it move to the default day (the latest game day on or
-    /// before today), so a first sync takes the empty page to real games.
+    /// Re-reads the current day, e.g. after a sync. While the user hasn't moved off the default day, it recomputes the
+    /// default day (the latest game day on or before today), so a sync that brings today's schedule moves the page to
+    /// today. A day the user went to is kept, except that when nothing had been synced yet (no games anywhere) and the
+    /// day is still empty it moves to the default day, so a first sync takes the empty page to real games.
     /// </summary>
     public void Refresh()
     {
+        if (_onDefaultDay)
+        {
+            SetDefaultDate();
+            Reload();
+            return;
+        }
         var wasUnsynced = Games.Count == 0 && !HasPrevious && !HasNext;
         Reload();
         if (!wasUnsynced || Games.Count > 0) return;
@@ -84,9 +94,15 @@ public partial class GamesViewModel : ObservableObject
         _suppress = true;
         try { Date = latest ?? now; }
         finally { _suppress = false; }
+        _onDefaultDay = true;
     }
 
-    public void GoTo(DateOnly date) => Date = date;
+    /// <summary>Shows a day the user chose; later refreshes keep it.</summary>
+    public void GoTo(DateOnly date)
+    {
+        _onDefaultDay = false;
+        Date = date;
+    }
 
     public void Previous()
     {

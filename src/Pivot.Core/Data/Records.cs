@@ -29,16 +29,18 @@ public record GameSummary(string GameId, string Season, string SeasonType, DateO
 /// <summary>A game from the league schedule (scheduleleaguev2): played or not, without points.</summary>
 /// <param name="Date">The game's day in Eastern time, as in the game logs.</param>
 /// <param name="StartUtc">Tip-off; null when unknown or TBD.</param>
-/// <param name="Status">1 scheduled, 2 live, 3 final (see <see cref="GameStatus"/>).</param>
+/// <param name="Status">1 scheduled, 2 live, 3 final, 4 postponed (see <see cref="GameStatus"/>).</param>
 public record ScheduledGame(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId,
     DateTimeOffset? StartUtc, int Status);
 
-/// <summary>scheduleleaguev2's gameStatus values.</summary>
+/// <summary>scheduleleaguev2's gameStatus values, plus Pivot's own <see cref="Postponed"/>.</summary>
 public static class GameStatus
 {
     public const int Scheduled = 1;
     public const int Live = 2;
     public const int Final = 3;
+    /// <summary>Not an NBA.com gameStatus: Pivot stores 4 when the schedule's postponedStatus is "Y".</summary>
+    public const int Postponed = 4;
 }
 
 public record BoxLine(PlayerGameLine Line, string Name);
