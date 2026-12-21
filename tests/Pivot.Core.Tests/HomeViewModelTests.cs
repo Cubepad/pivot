@@ -31,8 +31,15 @@ public sealed class HomeViewModelTests : IDisposable
 
     private PivotDb Open() => new(_cs);
 
-    private HomeViewModel Vm() => new(Open, null, new GameDetailsService(_client, Open), () => _today,
-        TimeZoneInfo.Utc, System.Globalization.CultureInfo.InvariantCulture);
+    private TimeProvider _clock = TimeProvider.System;
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private HomeViewModel Vm() => new(Open, null, new GameDetailsService(_client, Open, _clock), () => _today,
+        TimeZoneInfo.Utc, System.Globalization.CultureInfo.InvariantCulture, _clock);
 
     private void SeedTeams()
     {
@@ -192,6 +199,43 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(1, FlowCalls);
         Assert.Equal("OK", _client.Calls.Single(c => c.Endpoint == "playbyplayv3").Parameters["GameID"]);
         Assert.Null(vm.Results.Single(r => r.GameId == "GONE").Sparkline);
+    }
+
+    [Fact]
+    public async Task Unavailable_mark_expires_after_the_services_window()
+    {
+        var day = new DateOnly(2025, 2, 8);
+        SeedGames(G("GONE", day));
+        using (var db = Open()) db.MarkFlowUnavailable("GONE", new DateTimeOffset(2025, 2, 1, 0, 0, 0, TimeSpan.Zero));
+
+        _clock = new FixedTime(new DateTimeOffset(2025, 2, 10, 0, 0, 0, TimeSpan.Zero));
+        await Vm().Load();
+        Assert.Equal(0, FlowCalls); // marked 9 days ago: still believed
+
+        _clock = new FixedTime(new DateTimeOffset(2025, 4, 1, 0, 0, 0, TimeSpan.Zero));
+        await Vm().Load();
+        Assert.Equal(1, FlowCalls); // marked 59 days ago: asked again
+    }
+
+    [Fact]
+    public async Task Pass_stops_at_the_first_failed_fetch()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)), G("R3", new DateOnly(2025, 2, 8)));
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(1, FlowCalls);
+        Assert.Equal(3, vm.Results.Count);
+    }
+
+    [Fact]
+    public async Task Empty_texts_wait_for_the_first_load()
+    {
+        var vm = Vm();
+        Assert.False(vm.IsLoaded);
+        await vm.Load();
+        Assert.True(vm.IsLoaded);
     }
 
     [Fact]

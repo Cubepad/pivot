@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,8 @@ public sealed partial class HomePage : Page
     private readonly Navigator _navigator;
     private readonly Func<PivotDb> _openDb;
     private readonly CompareViewModel _compare;
+    private readonly ObservableCollection<GameRowItem> _results = new();
+    private readonly ObservableCollection<GameRowItem> _today = new();
     private bool _stopped;
 
     public HomeViewModel ViewModel { get; }
@@ -30,6 +33,8 @@ public sealed partial class HomePage : Page
         _openDb = services.GetRequiredService<Func<PivotDb>>();
         _compare = services.GetRequiredService<CompareViewModel>();
         InitializeComponent();
+        ResultsList.ItemsSource = _results;
+        TodayList.ItemsSource = _today;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The shell outlives this page: listen for finished syncs only while loaded.
@@ -67,34 +72,98 @@ public sealed partial class HomePage : Page
 
     // ---- View model → UI ----
 
-    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e) => RenderAll();
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(HomeViewModel.Results):
+            case nameof(HomeViewModel.ResultsDate):
+            case nameof(HomeViewModel.ResultsEmpty):
+                RenderResults();
+                break;
+            case nameof(HomeViewModel.Today):
+                RenderToday();
+                break;
+            case nameof(HomeViewModel.East):
+            case nameof(HomeViewModel.West):
+            case nameof(HomeViewModel.StandingsEmpty):
+                RenderStandings();
+                break;
+            case nameof(HomeViewModel.Saved):
+            case nameof(HomeViewModel.SavedEmpty):
+                RenderSaved();
+                break;
+            case nameof(HomeViewModel.ErrorMessage):
+                RenderError();
+                break;
+            case nameof(HomeViewModel.IsLoaded):
+                RenderAll(); // the empty texts may show from now on
+                break;
+        }
+    }
 
     private void RenderAll()
     {
-        var results = ViewModel.Results.Select(GamesPage.Item).ToList();
-        ResultsList.ItemsSource = results;
-        ResultsList.Visibility = results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RenderResults();
+        RenderToday();
+        RenderStandings();
+        RenderSaved();
+        RenderError();
+    }
+
+    /// <summary>
+    /// Brings <paramref name="target"/> to <paramref name="items"/> touching as little as possible: with the same games
+    /// in the same order (a sparkline arriving), only the rows that changed are replaced, so the other rows keep their
+    /// logos and focus. Otherwise the list is rebuilt.
+    /// </summary>
+    private static void Sync(ObservableCollection<GameRowItem> target, IReadOnlyList<GameRowItem> items)
+    {
+        if (target.Count == items.Count && target.Select(r => r.GameId).SequenceEqual(items.Select(r => r.GameId)))
+        {
+            for (var i = 0; i < items.Count; i++)
+                if (!Equals(target[i], items[i])) target[i] = items[i];
+            return;
+        }
+        target.Clear();
+        foreach (var item in items) target.Add(item);
+    }
+
+    private void RenderResults()
+    {
+        Sync(_results, ViewModel.Results.Select(GamesPage.Item).ToList());
+        ResultsList.Visibility = _results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         ResultsEmptyText.Text = HomeViewModel.NoResultsText;
-        ResultsEmptyText.Visibility = ViewModel.ResultsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        ResultsEmptyText.Visibility = ViewModel.IsLoaded && ViewModel.ResultsEmpty ? Visibility.Visible : Visibility.Collapsed;
         ResultsTitle.Text = ViewModel.ResultsDate is { } d
             ? $"Latest results \u2014 {d.ToString("d MMM", CultureInfo.CurrentCulture)}"
             : "Latest results";
+    }
 
-        var today = ViewModel.Today.Select(GamesPage.Item).ToList();
-        TodayList.ItemsSource = today;
-        TodaySection.Visibility = today.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    private void RenderToday()
+    {
+        Sync(_today, ViewModel.Today.Select(GamesPage.Item).ToList());
+        TodaySection.Visibility = _today.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
 
-        EastList.ItemsSource = ViewModel.East;
-        WestList.ItemsSource = ViewModel.West;
+    private void RenderStandings()
+    {
+        if (!ReferenceEquals(EastList.ItemsSource, ViewModel.East)) EastList.ItemsSource = ViewModel.East;
+        if (!ReferenceEquals(WestList.ItemsSource, ViewModel.West)) WestList.ItemsSource = ViewModel.West;
         StandingsTables.Visibility = ViewModel.StandingsEmpty ? Visibility.Collapsed : Visibility.Visible;
         StandingsEmptyText.Text = HomeViewModel.NoStandingsText;
-        StandingsEmptyText.Visibility = ViewModel.StandingsEmpty ? Visibility.Visible : Visibility.Collapsed;
+        StandingsEmptyText.Visibility = ViewModel.IsLoaded && ViewModel.StandingsEmpty ? Visibility.Visible : Visibility.Collapsed;
+    }
 
-        SavedList.ItemsSource = ViewModel.Saved;
+    private void RenderSaved()
+    {
+        if (!ReferenceEquals(SavedList.ItemsSource, ViewModel.Saved)) SavedList.ItemsSource = ViewModel.Saved;
         SavedList.Visibility = ViewModel.SavedEmpty ? Visibility.Collapsed : Visibility.Visible;
         SavedEmptyText.Text = HomeViewModel.NoSavedText;
-        SavedEmptyText.Visibility = ViewModel.SavedEmpty ? Visibility.Visible : Visibility.Collapsed;
+        SavedEmptyText.Visibility = ViewModel.IsLoaded && ViewModel.SavedEmpty ? Visibility.Visible : Visibility.Collapsed;
+    }
 
+    private void RenderError()
+    {
         if (ViewModel.ErrorMessage is { } message)
         {
             ErrorBar.Title = "Couldn't load Home";

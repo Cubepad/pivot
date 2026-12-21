@@ -26,6 +26,7 @@ public partial class HomeViewModel : ObservableObject
     private readonly Func<DateOnly> _today;
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
+    private readonly TimeProvider _time;
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
     private int _version;
@@ -59,12 +60,16 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial bool StandingsEmpty { get; set; } = true;
 
+    /// <summary>True once a load has been applied; before that the empty texts must not show.</summary>
+    [ObservableProperty]
+    public partial bool IsLoaded { get; set; }
+
     /// <summary>Why the last load failed, or null.</summary>
     [ObservableProperty]
     public partial string? ErrorMessage { get; set; }
 
     public HomeViewModel(Func<PivotDb> openDb, Action<Action>? dispatch, GameDetailsService details, Func<DateOnly> today,
-        TimeZoneInfo? zone = null, CultureInfo? culture = null)
+        TimeZoneInfo? zone = null, CultureInfo? culture = null, TimeProvider? time = null)
     {
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
@@ -72,6 +77,7 @@ public partial class HomeViewModel : ObservableObject
         _today = today;
         _zone = zone ?? TimeZoneInfo.Local;
         _culture = culture ?? CultureInfo.CurrentCulture;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>Re-reads everything, e.g. after a sync.</summary>
@@ -126,6 +132,8 @@ public partial class HomeViewModel : ObservableObject
                 ct.ThrowIfCancellationRequested();
                 var details = await _details.GetAsync(id, ct).ConfigureAwait(false);
                 if (details.Flow is { } flow) Post(version, () => Fill(id, flow));
+                // Nothing came back and NBA.com didn't say "none exists": most likely offline. Don't try the rest.
+                else if (!details.FlowUnavailable) break;
             }
         }
         catch (OperationCanceledException) { /* a newer load or Cancel() */ }
@@ -171,8 +179,14 @@ public partial class HomeViewModel : ObservableObject
             west = Top("West");
         }
 
+        var nowUtc = _time.GetUtcNow();
+        bool Unavailable(string id)
+        {
+            var st = db.GetDetailsState(id); // same rule as GameDetailsService: the mark expires
+            return st.FlowUnavailable && st.FlowFetchedAt is { } at && nowUtc - at < GameDetailsService.UnavailableFor;
+        }
         var targets = results
-            .Where(r => r.Played && r.Sparkline == null && !db.GetDetailsState(r.GameId).FlowUnavailable)
+            .Where(r => r.Played && r.Sparkline == null && !Unavailable(r.GameId))
             .Take(MaxFlowFetches).Select(r => r.GameId).ToList();
         return new Snapshot(resultsDate, results, today, saved, east, west, targets);
     }
@@ -189,6 +203,7 @@ public partial class HomeViewModel : ObservableObject
         SavedEmpty = s.Saved.Count == 0;
         StandingsEmpty = s.East.Count == 0 && s.West.Count == 0;
         ErrorMessage = null;
+        IsLoaded = true; // last, so a page showing empty texts sees the lists first
     }
 
     private void Fill(string gameId, GameFlow flow) =>
