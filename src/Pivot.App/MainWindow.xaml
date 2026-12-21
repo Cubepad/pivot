@@ -64,7 +64,7 @@
                     <AutoSuggestBox.ItemTemplate>
                         <DataTemplate x:DataType="data:Player">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <PersonPicture DisplayName="{x:Bind Name}" Width="24" Height="24"
+                                <PersonPicture AutomationProperties.AccessibilityView="Raw" DisplayName="{x:Bind Name}" Width="24" Height="24"
                                                controls:Headshots.PlayerId="{x:Bind PlayerId}" />
                                 <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
                                 <TextBlock Text="{x:Bind local:MainWindow.Years(FromYear, ToYear)}" VerticalAlignment="Center"
