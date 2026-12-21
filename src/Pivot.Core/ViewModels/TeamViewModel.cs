@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
@@ -11,6 +12,10 @@ public record TeamStatRow(string Key, string Label, string Value, string Rank);
 public record ScheduleItem(string GameId, DateOnly Date, string SeasonType, bool IsHome, int OppTeamId, string OppAbbr,
     string Result, string Score, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId);
 
+/// <summary>A game the team has yet to play (or has no score for): <see cref="StatusText"/> is the tip-off time or its status.</summary>
+public record UpcomingItem(string GameId, DateOnly Date, bool IsHome, int OppTeamId, string OppAbbr, string StatusText,
+    int HomeTeamId, int AwayTeamId);
+
 public record RosterRow(int PlayerId, string Name, int Games, string Min, string Pts, string Reb, string Ast,
     string FgPct, string Fg3Pct, string PlusMinus);
 
@@ -22,6 +27,8 @@ public partial class TeamViewModel : ObservableObject
 
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
+    private readonly TimeZoneInfo _zone;
+    private readonly CultureInfo _culture;
     private int _loadVersion;
     private int _requestedTeamId;
 
@@ -39,6 +46,7 @@ public partial class TeamViewModel : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<(double X, double Y)> Trend { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<TeamStatRow> Stats { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<ScheduleItem> Schedule { get; set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<UpcomingItem> Upcoming { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<SplitRow> Splits { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<RosterRow> Roster { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<TeamSeason> OtherTeams { get; set; } = [];
@@ -46,10 +54,12 @@ public partial class TeamViewModel : ObservableObject
     /// <summary>The most recent load's background work; lets tests wait for it. Never faults.</summary>
     public Task? LastLoad { get; private set; }
 
-    public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null)
+    public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null, TimeZoneInfo? zone = null, CultureInfo? culture = null)
     {
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
+        _zone = zone ?? TimeZoneInfo.Local;
+        _culture = culture ?? CultureInfo.CurrentCulture;
     }
 
     public void SelectSeason(string season) => Load(new TeamRef(_requestedTeamId, season));
@@ -66,7 +76,7 @@ public partial class TeamViewModel : ObservableObject
             try
             {
                 using var db = _openDb();
-                data = Build(db, team);
+                data = Build(db, team, _zone, _culture);
             }
             catch (Exception) { /* shown as a message below */ }
             try
@@ -84,7 +94,8 @@ public partial class TeamViewModel : ObservableObject
     private sealed record TeamData(bool NotFound, string? Message, string Season, IReadOnlyList<string> SeasonOptions,
         string Title, string Abbr, string RecordText, IReadOnlyList<FranchiseSpan> History, TeamRecord? Record,
         IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
-        IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams);
+        IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams,
+        IReadOnlyList<UpcomingItem> Upcoming);
 
     private void Apply(TeamRef team, TeamData? d)
     {
@@ -106,6 +117,7 @@ public partial class TeamViewModel : ObservableObject
             Trend = [];
             Stats = [];
             Schedule = [];
+            Upcoming = [];
             Splits = [];
             Roster = [];
             OtherTeams = [];
@@ -125,16 +137,17 @@ public partial class TeamViewModel : ObservableObject
         Trend = d.Trend;
         Stats = d.Stats;
         Schedule = d.Schedule;
+        Upcoming = d.Upcoming;
         Splits = d.Splits;
         Roster = d.Roster;
         OtherTeams = d.OtherTeams;
     }
 
-    private static TeamData Build(PivotDb db, TeamRef team)
+    private static TeamData Build(PivotDb db, TeamRef team, TimeZoneInfo zone, CultureInfo culture)
     {
         var seasons = db.GetTeamSeasons(team.TeamId);
         if (seasons.Count == 0)
-            return new TeamData(true, null, team.Season ?? "", [], "", "", "", [], null, [], [], [], [], [], []);
+            return new TeamData(true, null, team.Season ?? "", [], "", "", "", [], null, [], [], [], [], [], [], []);
 
         var season = team.Season ?? seasons[0];
         var history = db.GetFranchiseHistory(team.TeamId);
@@ -146,7 +159,7 @@ public partial class TeamViewModel : ObservableObject
 
         if (!hasGames)
             return new TeamData(false, $"No games for this team in {season}", season, seasons, title, abbr, "0-0", history,
-                null, [], [], [], [], [], []);
+                null, [], [], [], [], [], [], []);
 
         var games = db.GetTeamGames(team.TeamId, season);
         var seasonGames = db.GetSeasonTeamGames(season, Regular);
@@ -163,11 +176,12 @@ public partial class TeamViewModel : ObservableObject
         var flows = db.GetFlowJsons(games.Select(g => g.GameId).ToList());
         var schedule = games.Select(g => Item(g, team.TeamId, flows)).ToList();
 
+        var upcoming = db.GetUpcomingTeamGames(team.TeamId, season).Select(g => UpcomingOf(g, team.TeamId, zone, culture)).ToList();
         var roster = db.GetRoster(team.TeamId, season).Select(RosterOf).ToList();
         var others = db.GetTeamsInSeason(season).Where(t => t.TeamId != team.TeamId).ToList();
 
         return new TeamData(false, null, season, seasons, title, abbr, recordText, history, record,
-            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others);
+            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming);
     }
 
     internal static IReadOnlyList<TeamStatRow> StatRows(IReadOnlyList<StatValue> values)
@@ -193,6 +207,13 @@ public partial class TeamViewModel : ObservableObject
             final ? $"{g.Pts}-{g.OppPts}" : "",
             spark,
             g.IsHome ? teamId : g.OppTeamId, g.IsHome ? g.OppTeamId : teamId);
+    }
+
+    private static UpcomingItem UpcomingOf(GameSummary g, int teamId, TimeZoneInfo zone, CultureInfo culture)
+    {
+        var home = g.HomeTeamId == teamId;
+        return new UpcomingItem(g.GameId, g.Date, home, home ? g.AwayTeamId : g.HomeTeamId, home ? g.AwayAbbr : g.HomeAbbr,
+            GameStatusText.Unplayed(g, zone, culture), g.HomeTeamId, g.AwayTeamId);
     }
 
     private static RosterRow RosterOf(RosterLine r)

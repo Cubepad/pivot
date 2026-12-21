@@ -109,4 +109,18 @@ public class StatFormatTests
         Assert.Equal([0.0, 0.0], StatFormat.BarFractions([0.0, null]));
         Assert.Empty(StatFormat.BarFractions([]));
     }
+
+    [Fact]
+    public void Signed_bar_fractions_span_minus_one_to_one()
+    {
+        Assert.True(StatFormat.IsSigned("rTS%"));
+        Assert.True(StatFormat.IsSigned("PLUS_MINUS"));
+        Assert.False(StatFormat.IsSigned("PTS"));
+
+        Assert.Equal([0.5, -1.0, 0.0, 0.0], StatFormat.BarFractions("rTS%", [0.042, -0.084, null, 0.0]));
+        Assert.Equal([1.0, -0.5], StatFormat.BarFractions("PLUS_MINUS", [10.0, -5.0]));
+        Assert.Equal([0.0, 0.0], StatFormat.BarFractions("PLUS_MINUS", [0.0, null]));
+        // Unsigned keys keep the old rule: negatives get no bar.
+        Assert.Equal([0.5, 0.0], StatFormat.BarFractions("PTS", [3.0, -6.0]));
+    }
 }

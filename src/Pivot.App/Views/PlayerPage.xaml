@@ -61,7 +61,7 @@
             </StackPanel>
         </controls:PageColumn>
 
-        <ScrollViewer Margin="-32,0" Padding="32,0">
+        <ScrollViewer x:Name="PageScroll" Margin="-32,0" Padding="32,0">
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
                     <InfoBar x:Name="ErrorBar" Severity="Error" IsClosable="True" IsOpen="False" />

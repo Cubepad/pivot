@@ -184,11 +184,15 @@ public sealed class SyncService
         }, ct);
         streak.TransportFailures = 0;
         var games = Mappers.FromSchedule(json, season);
+        var teams = Mappers.ScheduleTeams(json, season);
 
         var now = _time.GetUtcNow();
         db.InTransaction(d =>
         {
             d.UpsertSchedule(games);
+            // Only after a fetch that listed games: an empty or odd response must never wipe the season's rows.
+            if (games.Count > 0) d.DeleteStaleSchedule(season, games.Select(g => g.GameId).ToHashSet());
+            d.InsertMissingTeamSeasons(teams);
             d.SetSyncState(new SeasonSyncState(season, ScheduleType, now, null));
             return 0;
         });

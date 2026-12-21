@@ -106,6 +106,16 @@ public sealed class PivotDb : IDisposable
             c.Set("$name", r.Name); c.Set("$abbr", r.Abbreviation);
         });
 
+    /// <summary>Adds a team's season only when that (team, season) row is missing; an existing row is never changed.</summary>
+    public void InsertMissingTeamSeasons(IEnumerable<TeamSeason> rows) => Batch(
+        "INSERT INTO team_seasons (team_id, season, city, name, abbreviation) VALUES ($id, $season, $city, $name, $abbr) " +
+        "ON CONFLICT(team_id, season) DO NOTHING",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.TeamId); c.Set("$season", r.Season); c.Set("$city", r.City);
+            c.Set("$name", r.Name); c.Set("$abbr", r.Abbreviation);
+        });
+
     public void UpsertPlayers(IEnumerable<Player> rows) => Batch(
         "INSERT INTO players (player_id, name, from_year, to_year) VALUES ($id, $name, $from, $to) " +
         "ON CONFLICT(player_id) DO UPDATE SET name=excluded.name, from_year=excluded.from_year, to_year=excluded.to_year",
@@ -143,6 +153,35 @@ public sealed class PivotDb : IDisposable
             c.Set("$start", r.StartUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             c.Set("$status", r.Status);
         });
+
+    /// <summary>
+    /// Removes the season's games that came only from the league schedule, have no score and are no longer in
+    /// <paramref name="fetchedIds"/> (a game that was dropped or re-numbered), with their cached flow, details and starters.
+    /// A game with a score, or one never seen in the schedule (no status), stays. Returns how many games were removed.
+    /// </summary>
+    public int DeleteStaleSchedule(string season, IReadOnlyCollection<string> fetchedIds)
+    {
+        var keep = fetchedIds as ISet<string> ?? fetchedIds.ToHashSet();
+        var stale = new List<string>();
+        using (var cmd = Cmd("SELECT game_id FROM games WHERE season = $season AND home_pts IS NULL AND away_pts IS NULL AND status IS NOT NULL"))
+        {
+            cmd.Set("$season", season);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+                if (!keep.Contains(r.GetString(0))) stale.Add(r.GetString(0));
+        }
+        foreach (var chunk in stale.Chunk(400))
+        {
+            var ids = string.Join(", ", chunk.Select((_, i) => "$g" + i));
+            foreach (var table in new[] { "pbp_cache", "game_details", "game_starters", "games" })
+            {
+                using var del = Cmd($"DELETE FROM {table} WHERE game_id IN ({ids})");
+                for (var i = 0; i < chunk.Length; i++) del.Set("$g" + i, chunk[i]);
+                del.ExecuteNonQuery();
+            }
+        }
+        return stale.Count;
+    }
 
     public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
         $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
@@ -580,6 +619,23 @@ public sealed class PivotDb : IDisposable
         cmd.Set("$season", season);
         cmd.Set("$team", teamId);
         return ReadTeamGames(cmd);
+    }
+
+    /// <summary>
+    /// The team's games in the season that have no score yet (scheduled, live, postponed, or seen only in a game log),
+    /// oldest first by day then tip-off.
+    /// </summary>
+    public IReadOnlyList<GameSummary> GetUpcomingTeamGames(int teamId, string season)
+    {
+        using var cmd = Cmd(GameSelect + "WHERE g.season = $season AND (g.home_team_id = $team OR g.away_team_id = $team) " +
+            "AND NOT (g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL) " +
+            "ORDER BY g.date, g.start_time_utc IS NULL, g.start_time_utc, g.game_id");
+        cmd.Set("$season", season);
+        cmd.Set("$team", teamId);
+        var list = new List<GameSummary>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
     }
 
     public IReadOnlyList<TeamGameRow> GetSeasonTeamGames(string season, string seasonType)

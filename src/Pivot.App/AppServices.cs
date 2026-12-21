@@ -7,6 +7,7 @@ using Pivot.Core.Games;
 using Pivot.Core.Images;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
+using Pivot.Core.Stats;
 using Pivot.Core.Sync;
 using Pivot.Core.ViewModels;
 
@@ -39,6 +40,9 @@ internal static class AppServices
         // One instance only: pacing and de-duplication of downloads work within an instance.
         services.AddSingleton(new ImageCache(new SocketsHttpHandler(), Path.Combine(dir, "images")));
 
+        // One instance: the league averages are computed once and dropped after each sync (see App's SyncCompleted handler).
+        services.AddSingleton<LeagueAveragesCache>();
+
         services.AddSingleton(sp => new SyncService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -69,7 +73,8 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<LeagueAveragesCache>()));
 
         services.AddTransient(sp => new SavedViewModel(sp.GetRequiredService<Func<PivotDb>>()));
 
@@ -77,7 +82,8 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<LeagueAveragesCache>()));
 
         services.AddSingleton(sp => new GameDetailsService(
             sp.GetRequiredService<INbaStatsClient>(),

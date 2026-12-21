@@ -203,4 +203,98 @@ public class ScheduleTests
         Assert.Equal(new[] { GameStatus.Postponed, GameStatus.Scheduled }, games.Select(g => g.Status));
         Assert.NotNull(games[0].StartUtc);
     }
+
+    // ---- Upcoming games, stale rows and team names ----
+
+    [Fact]
+    public void Upcoming_team_games_are_unplayed_oldest_first()
+    {
+        using var db = Db();
+        db.UpsertTeamSeasons(new[] { new TeamSeason(2, Season, "", "Two Team", "TWO"), new TeamSeason(1, Season, "", "One Team", "ONE") });
+        db.UpsertGames(new[] { new Game("P1", Season, "Regular Season", new DateOnly(2026, 12, 1), 1, 2, 100, 90) });
+        db.UpsertSchedule(new[]
+        {
+            Sched("U3", new DateOnly(2026, 12, 28), 1, Tip),
+            Sched("U1", Dec20, 2, Tip),
+            Sched("U2", Dec20, 1, Tip.AddHours(2), home: 2, away: 1),
+            Sched("OTHER", Dec20, 1, Tip, home: 5, away: 6),
+            Sched("OLD", Dec20, 1, Tip) with { Season = "2025-26" },
+            Sched("P1", new DateOnly(2026, 12, 1), 3, Tip),
+        });
+
+        var upcoming = db.GetUpcomingTeamGames(1, Season);
+
+        Assert.Equal(new[] { "U1", "U2", "U3" }, upcoming.Select(g => g.GameId));
+        Assert.All(upcoming, g => Assert.Null(g.HomePts));
+        Assert.Equal("TWO", upcoming[1].HomeAbbr);
+        Assert.Equal(2, upcoming[0].Status);
+        Assert.Equal(Tip.AddHours(2), upcoming[1].StartUtc);
+        Assert.Empty(db.GetUpcomingTeamGames(1, "1999-00"));
+    }
+
+    [Fact]
+    public void Stale_unscored_schedule_rows_are_removed_on_refetch()
+    {
+        using var db = Db();
+        db.UpsertGames(new[] { new Game("PLAYED", Season, "Regular Season", Dec20, 1, 2, 100, 90) });
+        db.UpsertSchedule(new[] { Sched("KEEP", Dec20), Sched("STALE", Dec20), Sched("PLAYED", Dec20, 3) });
+        db.UpsertGames(new[] { new Game("LOGONLY", Season, "Regular Season", Dec20, 1, 2, null, null) }); // no status: not from the schedule
+        db.UpsertSchedule(new[] { Sched("OTHERSEASON", Dec20) with { Season = "2025-26" } });
+        db.SaveFlowJson("STALE", "{}", Tip);
+        db.MarkFlowUnavailable("KEEP", Tip);
+        db.SaveStarters("STALE", [], Tip);
+
+        var removed = db.DeleteStaleSchedule(Season, new[] { "KEEP" });
+
+        Assert.Equal(1, removed);
+        Assert.Null(db.GetGame("STALE"));
+        Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM pbp_cache WHERE game_id = 'STALE'"));
+        Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM game_details WHERE game_id = 'STALE'"));
+        Assert.NotNull(db.GetGame("KEEP"));
+        Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM game_details WHERE game_id = 'KEEP'"));
+        Assert.NotNull(db.GetGame("PLAYED")); // scored
+        Assert.NotNull(db.GetGame("LOGONLY")); // no schedule status
+        Assert.NotNull(db.GetGame("OTHERSEASON")); // another season
+    }
+
+    [Fact]
+    public void Scheduled_team_names_come_from_the_schedule_games()
+    {
+        string Side(string name, int id, string city, string tri) =>
+            $"{{\"teamId\":{id},\"teamName\":\"{name}\",\"teamCity\":\"{city}\",\"teamTricode\":\"{tri}\"}}";
+        var games = Day(
+            "{\"gameId\":\"0022600001\",\"gameStatus\":1,\"gameDateEst\":\"2026-12-20T00:00:00Z\",\"homeTeam\":" +
+                Side("Heat", 1610612748, "Miami", "MIA") + ",\"awayTeam\":" + Side("Clippers", 1610612746, "LA", "LAC") + "}",
+            "{\"gameId\":\"0022600002\",\"gameStatus\":1,\"gameDateEst\":\"2026-12-21T00:00:00Z\",\"homeTeam\":" +
+                Side("Heat", 1610612748, "Miami", "MIA") + ",\"awayTeam\":{\"teamId\":7}}",
+            "{\"gameId\":\"0012600003\",\"gameStatus\":1,\"gameDateEst\":\"2026-12-21T00:00:00Z\",\"homeTeam\":" +
+                Side("Hawks", 1610612737, "Atlanta", "ATL") + ",\"awayTeam\":" + Side("Heat", 1610612748, "Miami", "MIA") + "}");
+
+        var teams = Mappers.ScheduleTeams(games, Season);
+
+        Assert.Equal(new[]
+        {
+            new TeamSeason(1610612748, Season, "", "Miami Heat", "MIA"),
+            new TeamSeason(1610612746, Season, "", "LA Clippers", "LAC"),
+        }, teams);
+    }
+
+    [Fact]
+    public void Scheduled_team_names_fill_only_missing_rows()
+    {
+        using var db = Db();
+        db.UpsertTeamSeasons(new[] { new TeamSeason(1, Season, "", "Log Name", "LOG") });
+
+        db.InsertMissingTeamSeasons(new[]
+        {
+            new TeamSeason(1, Season, "", "Schedule Name", "SCH"),
+            new TeamSeason(2, Season, "", "Two Team", "TWO"),
+            new TeamSeason(1, "2025-26", "", "Older", "OLD"),
+        });
+
+        Assert.Equal("Log Name", db.GetTeamSeason(1, Season)!.Name);
+        Assert.Equal("LOG", db.GetTeamSeason(1, Season)!.Abbreviation);
+        Assert.Equal("TWO", db.GetTeamSeason(2, Season)!.Abbreviation);
+        Assert.Equal("OLD", db.GetTeamSeason(1, "2025-26")!.Abbreviation);
+    }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Pivot.Core.Data;
+using Pivot.Core.Teams;
 
 namespace Pivot.Core.Nba;
 
@@ -104,6 +105,42 @@ public static class Mappers
                 || games.ValueKind != JsonValueKind.Array) continue;
             foreach (var g in games.EnumerateArray())
                 if (ScheduleGame(g, season) is { } game) result.Add(game);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The teams named by the games <see cref="FromSchedule"/> keeps, one per team for <paramref name="season"/>, in first-seen order.
+    /// Stored the way the game logs store them: no city and the full name ("Miami Heat"). A team without a readable
+    /// city, name and tricode is left out.
+    /// </summary>
+    public static IReadOnlyList<TeamSeason> ScheduleTeams(JsonElement root, string season)
+    {
+        var result = new List<TeamSeason>();
+        var seen = new HashSet<int>();
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("leagueSchedule", out var schedule) || schedule.ValueKind != JsonValueKind.Object
+            || !schedule.TryGetProperty("gameDates", out var dates) || dates.ValueKind != JsonValueKind.Array)
+            return [];
+
+        foreach (var day in dates.EnumerateArray())
+        {
+            if (day.ValueKind != JsonValueKind.Object || !day.TryGetProperty("games", out var games)
+                || games.ValueKind != JsonValueKind.Array) continue;
+            foreach (var g in games.EnumerateArray())
+            {
+                if (ScheduleGame(g, season) == null) continue;
+                foreach (var side in new[] { "homeTeam", "awayTeam" })
+                {
+                    if (TeamId(g, side) is not { } id || id <= 0 || !seen.Add(id)) continue;
+                    var team = g.GetProperty(side);
+                    var city = Str(team, "teamCity")?.Trim();
+                    var name = Str(team, "teamName")?.Trim();
+                    var tricode = Str(team, "teamTricode")?.Trim();
+                    if (string.IsNullOrEmpty(city) || string.IsNullOrEmpty(name) || string.IsNullOrEmpty(tricode)) continue;
+                    result.Add(new TeamSeason(id, season, "", TeamNames.Display(city, name), tricode));
+                }
+            }
         }
         return result;
     }

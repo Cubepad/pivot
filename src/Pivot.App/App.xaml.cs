@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Images;
+using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
@@ -84,13 +85,29 @@ public partial class App : Application
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
         shell.SyncCompleted += (_, _) =>
         {
+            // New games change the league averages: drop them before anything re-reads, then recompute off the UI thread.
+            Services.GetRequiredService<LeagueAveragesCache>().Invalidate();
+            WarmLeagueAverages();
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
             PrefetchLogos();
         };
 
+        if (migrateError == null) WarmLeagueAverages();
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
+    }
+
+    /// <summary>Computes the league averages on the thread pool, so Player and Compare find them ready; errors are ignored (they retry).</summary>
+    private void WarmLeagueAverages()
+    {
+        var cache = Services.GetRequiredService<LeagueAveragesCache>();
+        var openDb = Services.GetRequiredService<Func<PivotDb>>();
+        _ = Task.Run(() =>
+        {
+            try { cache.Get(openDb); }
+            catch (Exception ex) { Log(ex, "Warming the league averages failed"); }
+        });
     }
 
     private int _prefetching; // 1 while a logo prefetch pass runs

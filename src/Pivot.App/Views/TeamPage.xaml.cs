@@ -29,6 +29,14 @@ public sealed record ScheduleRowItem(string GameId, string Date, string Matchup,
     public override string ToString() => AutomationName;
 }
 
+/// <summary>A game still to play in the team's schedule. Clicking it opens <see cref="GameId"/>.</summary>
+public sealed record UpcomingRowItem(string GameId, string Date, string Matchup, string StatusText, int OppTeamId, string OppAbbr,
+    string Season, string AutomationName)
+{
+    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
+    public override string ToString() => AutomationName;
+}
+
 /// <summary>A line of the splits table: a group heading or a split. Exactly one of the two visibilities is Visible.</summary>
 public sealed record SplitLineItem(string Heading, Visibility HeadingVisibility, Visibility RowVisibility,
     string Label, string WinLoss, string WinPct, string Pts, string OppPts, string Net, string AutomationName)
@@ -74,6 +82,7 @@ public sealed partial class TeamPage : Page, IPageState
     private Parts _dirty;
     private bool _renderQueued;
     private int _washTeamId; // the team the wash is painted for; 0 when none
+    private readonly ScrollRestore _scroll;
 
     public TeamViewModel ViewModel { get; }
 
@@ -86,6 +95,7 @@ public sealed partial class TeamPage : Page, IPageState
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _scroll = new ScrollRestore(() => ContentScroll);
         _note = new CompareNote(CompareBar);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -97,6 +107,7 @@ public sealed partial class TeamPage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            if (!ViewModel.Loading) _scroll.TryApply();
         };
         Unloaded += (_, _) =>
         {
@@ -119,14 +130,15 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked) and the tab.
     /// </summary>
-    private sealed record State(string? Season, string? Tab);
+    private sealed record State(string? Season, string? Tab, double Scroll);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        _scroll.Request(s.Scroll); // applied once the data has rendered (see Flush); clamped when the content is shorter now
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -178,7 +190,7 @@ public sealed partial class TeamPage : Page, IPageState
             nameof(TeamViewModel.OtherTeams) => Parts.Compare,
             nameof(TeamViewModel.Record) or nameof(TeamViewModel.Trend) or nameof(TeamViewModel.Stats)
                 or nameof(TeamViewModel.History) or nameof(TeamViewModel.Abbr) => Parts.Overview,
-            nameof(TeamViewModel.Schedule) => Parts.Schedule,
+            nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule,
             nameof(TeamViewModel.Splits) => Parts.Splits,
             nameof(TeamViewModel.Roster) => Parts.Roster,
             _ => Parts.None,
@@ -197,6 +209,7 @@ public sealed partial class TeamPage : Page, IPageState
         _dirty = Parts.None;
         Render(dirty);
         CheckRestoredSeason();
+        if (!ViewModel.Loading) _scroll.TryApply();
     }
 
     private void RenderAll()
@@ -351,6 +364,15 @@ public sealed partial class TeamPage : Page, IPageState
         ScheduleList.ItemsSource = items;
         ScheduleList.Visibility = Visible(items.Count > 0);
         NoScheduleText.Visibility = Visible(items.Count == 0);
+
+        var upcoming = ViewModel.Upcoming.Select(u =>
+        {
+            var date = u.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
+            return new UpcomingRowItem(u.GameId, date, $"{(u.IsHome ? "vs" : "@")} {u.OppAbbr}", u.StatusText, u.OppTeamId, u.OppAbbr,
+                ViewModel.Season, $"{date}, {(u.IsHome ? "vs" : "at")} {u.OppAbbr}, {u.StatusText}");
+        }).ToList();
+        UpcomingList.ItemsSource = upcoming;
+        UpcomingSection.Visibility = Visible(upcoming.Count > 0);
     }
 
     private ScheduleRowItem ScheduleItemOf(ScheduleItem g)
@@ -453,6 +475,11 @@ public sealed partial class TeamPage : Page, IPageState
     private void ScheduleList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is ScheduleRowItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
+    }
+
+    private void UpcomingList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is UpcomingRowItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
     }
 
     /// <summary>The horizontal scroller measures its content with infinite width, which would make each row size its

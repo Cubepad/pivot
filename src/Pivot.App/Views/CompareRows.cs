@@ -13,8 +13,14 @@ namespace Pivot.App.Views;
 public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush, string Season, IReadOnlyList<string> Seasons,
     Visibility SeasonVisibility);
 
-/// <summary>One player's bar in a stat row. Exactly one of the two value texts is visible.</summary>
-public sealed record BarItem(string ValueText, string AutomationName, GridLength Fill, GridLength Rest, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
+/// <summary>
+/// One player's bar in a stat row. Exactly one of the two value texts is visible. The track has four columns:
+/// <see cref="LeftRest"/>, <see cref="LeftFill"/>, <see cref="RightFill"/> and <see cref="RightRest"/>, and the bar sits in
+/// <see cref="FillColumn"/> (1 or 2). An ordinary bar fills from the left edge, using only the right two columns. A signed bar
+/// (rTS%, plus-minus) grows from a zero line at the centre, left when negative and right when positive, with the line shown.
+/// </summary>
+public sealed record BarItem(string ValueText, string AutomationName, GridLength LeftRest, GridLength LeftFill, GridLength RightFill,
+    GridLength RightRest, int FillColumn, Visibility ZeroLineVisibility, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
 
 public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars);
 
@@ -75,15 +81,23 @@ public static class CompareRows
     private static StatRowItem Row(StatRow row, StatView view, IReadOnlyList<string> names, IReadOnlyList<Brush> brushes)
     {
         var label = row.Key == "GP" ? "Games" : StatFormat.Label(row.Key);
-        var fractions = StatFormat.BarFractions(row.Values);
+        var fractions = StatFormat.BarFractions(row.Key, row.Values);
+        var signed = StatFormat.IsSigned(row.Key);
         var bars = row.Values.Select((v, i) =>
         {
             var leader = row.LeaderIndexes.Contains(i);
             var text = row.Key == "GP" ? StatFormat.Format(row.Key, v, StatView.Totals) : StatFormat.Format(row.Key, v, view);
             var who = i < names.Count ? names[i] : $"Player {i + 1}";
+            var f = fractions[i];
+            static GridLength Star(double v) => new(Math.Max(0, v), GridUnitType.Star);
+            // Signed: each half of the track is one unit wide. Otherwise the bar uses the right two columns only.
+            var (leftRest, leftFill, rightFill, rightRest) = !signed ? (0.0, 0.0, f, 1 - f)
+                : f < 0 ? (1 + f, -f, 0.0, 1.0)
+                : (1.0, 0.0, f, 1 - f);
             return new BarItem(text, $"{who}: {text}",
-                new GridLength(fractions[i], GridUnitType.Star),
-                new GridLength(1 - fractions[i], GridUnitType.Star),
+                Star(leftRest), Star(leftFill), Star(rightFill), Star(rightRest),
+                signed && f < 0 ? 1 : 2,
+                signed ? Visibility.Visible : Visibility.Collapsed,
                 brushes[i],
                 leader ? Visibility.Collapsed : Visibility.Visible,
                 leader ? Visibility.Visible : Visibility.Collapsed);

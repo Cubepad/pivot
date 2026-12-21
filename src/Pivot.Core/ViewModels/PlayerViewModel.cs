@@ -24,6 +24,7 @@ public partial class PlayerViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private IReadOnlyList<PlayerGameRow> _games = [];
     private Dictionary<(int, string), TeamSeason?> _teams = new();
+    private readonly LeagueAveragesCache _leagues;
     private LeagueAverages _league = LeagueAverages.Empty;
     private int _loadVersion;
     private bool _suppress;
@@ -92,9 +93,11 @@ public partial class PlayerViewModel : ObservableObject
 
     public string CurrentSeasonId => Seasons.Current(_today());
 
-    public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null)
+    public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
+        LeagueAveragesCache? leagues = null)
     {
         _openDb = openDb;
+        _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
         _today = today;
         _dispatch = dispatch ?? (a => a());
@@ -115,7 +118,7 @@ public partial class PlayerViewModel : ObservableObject
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
-            _league = player == null ? LeagueAverages.Empty : db.GetLeagueAverages();
+            _league = player == null ? LeagueAverages.Empty : _leagues.Get(_openDb);
             foreach (var g in _games)
             {
                 Lookup(db, teams, g.Line.TeamId, g.Season);

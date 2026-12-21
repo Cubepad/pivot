@@ -293,6 +293,31 @@
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
                                     </ListView>
+                                    <!-- Games with no score yet, after the results. -->
+                                    <StackPanel x:Name="UpcomingSection" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="Upcoming" Style="{StaticResource SectionTitleStyle}" />
+                                        <ListView x:Name="UpcomingList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="UpcomingList_ItemClick"
+                                                  ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Upcoming games">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="views:UpcomingRowItem">
+                                                    <Grid ColumnSpacing="12">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="96" />
+                                                            <ColumnDefinition Width="98" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                            <controls:TeamLogo TeamId="{x:Bind OppTeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind OppAbbr}" Size="20" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{x:Bind Matchup}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusText}" VerticalAlignment="Center"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

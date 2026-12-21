@@ -25,6 +25,7 @@ public sealed partial class GamesPage : Page, IPageState
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
     private bool _syncingDate;
+    private readonly ScrollRestore _scroll;
 
     public GamesViewModel ViewModel { get; }
 
@@ -36,6 +37,7 @@ public sealed partial class GamesPage : Page, IPageState
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
+        _scroll = new ScrollRestore(() => ScrollRestore.Inside(GamesList));
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The shell outlives this page: listen for finished syncs only while loaded.
@@ -43,6 +45,7 @@ public sealed partial class GamesPage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            _scroll.TryApply();
         };
         Unloaded += (_, _) => _shell.SyncCompleted -= OnSyncCompleted;
 
@@ -65,14 +68,16 @@ public sealed partial class GamesPage : Page, IPageState
     }
 
     /// <summary>The day shown.</summary>
-    private sealed record State(DateOnly Date);
+    private sealed record State(DateOnly Date, double Scroll);
 
-    public object? SaveState() => new State(ViewModel.Date);
+    public object? SaveState() => new State(ViewModel.Date, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo has listed the default day. Any day can be shown, with or without games.</summary>
     public void RestoreState(object state)
     {
-        if (state is not State s || s.Date == ViewModel.Date) return;
+        if (state is not State s) return;
+        _scroll.Request(s.Scroll); // applied on Loaded, or by the render below once the list has a layout
+        if (s.Date == ViewModel.Date) return;
         try { ViewModel.GoTo(s.Date); } // re-renders the date and games through PropertyChanged
         catch (Exception ex) { ShowError("Couldn't show that day", ex); }
     }
@@ -114,6 +119,7 @@ public sealed partial class GamesPage : Page, IPageState
         GamesList.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
+        _scroll.TryApply();
     }
 
     public static GameRowItem Item(GameListItem g)

@@ -358,9 +358,10 @@ public sealed class CompareViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Relative_true_shooting_uses_league_averages_reread_on_refresh()
+    public void Relative_true_shooting_uses_league_averages_reread_once_the_cache_is_invalidated()
     {
-        var vm = Vm();
+        var leagues = new Pivot.Core.Stats.LeagueAveragesCache();
+        var vm = new CompareViewModel(Open, new PlayerBioService(_client, Open), () => new DateOnly(2025, 3, 1), null, leagues);
         vm.AddPlayer(A);
         var playerTs = 62 / (2 * (32 + 0.44 * 6));
         double? Rts() => vm.SeasonData!.Rows.Single(r => r.Key == "rTS%").Values[0];
@@ -372,8 +373,11 @@ public sealed class CompareViewModelTests : IDisposable
             db.UpsertGames(new[] { new Game("G3", "2024-25", "Regular Season", new DateOnly(2025, 2, 1), T1, T2, 140, 140) });
             db.UpsertTeamGameLines(new[] { Team("G3", T1, true) with { Pts = 140 }, Team("G3", T2, false) with { Pts = 140 } });
         }
-        vm.View = StatView.Totals; // from memory: the league figure is cached with the games
+        vm.View = StatView.Totals; // from memory: the league figure is cached
         Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10);
+        vm.Refresh();
+        Assert.Equal(playerTs - 400 / (2 * (320 + 0.44 * 80)), Rts()!.Value, 10); // the shared cache is still valid
+        leagues.Invalidate(); // what the app does when a sync completes
         vm.Refresh();
         Assert.Equal(playerTs - 680 / (2 * (480 + 0.44 * 120)), Rts()!.Value, 10);
     }

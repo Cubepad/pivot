@@ -291,4 +291,30 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal("Couldn't load this team", vm.Message);
         Assert.False(vm.Loading);
     }
+
+    [Fact]
+    public async Task Upcoming_lists_unplayed_games_with_tip_off_or_status_and_keeps_records_played_only()
+    {
+        using (var db = Open())
+        {
+            db.UpsertSchedule(new[]
+            {
+                new ScheduledGame("U1", "2005-06", Reg, new DateOnly(2006, 2, 1), Sea, Lal, new DateTimeOffset(2006, 2, 2, 0, 30, 0, TimeSpan.Zero), 1),
+                new ScheduledGame("U2", "2005-06", Reg, new DateOnly(2006, 2, 3), Lal, Sea, null, GameStatus.Postponed),
+            });
+        }
+        var vm = new TeamViewModel(Open, Defer, TimeZoneInfo.Utc, System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        await vm.LastLoad!;
+        Flush();
+
+        Assert.Equal(new[] { "G3", "U1", "U2" }, vm.Upcoming.Select(u => u.GameId));
+        var u1 = vm.Upcoming[1];
+        Assert.Equal((true, Lal, "LAL", "12:30 AM"), (u1.IsHome, u1.OppTeamId, u1.OppAbbr, u1.StatusText));
+        Assert.Equal("Not final", vm.Upcoming[0].StatusText);
+        Assert.Equal("Postponed", vm.Upcoming[2].StatusText);
+        Assert.False(vm.Upcoming[2].IsHome);
+        Assert.DoesNotContain(vm.Schedule, g => g.GameId is "U1" or "U2");
+        Assert.Equal(2, vm.Record!.Wins); // records stay played-only
+    }
 }

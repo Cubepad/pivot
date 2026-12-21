@@ -434,6 +434,56 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_refetched_schedule_drops_unscored_games_it_no_longer_lists()
+    {
+        await Run();
+        using (var db = new PivotDb(_cs))
+        {
+            Assert.Equal(14, db.GetGamesOn(new DateOnly(2026, 12, 20)).Count + db.GetGamesOn(new DateOnly(2026, 12, 19)).Count);
+            db.SaveFlowJson("0022600405", "{}", DateTimeOffset.UtcNow);
+        }
+
+        // The league now lists a single game.
+        _client.MapJsonText("scheduleleaguev2",
+            "{\"leagueSchedule\":{\"gameDates\":[{\"games\":[{\"gameId\":\"0022600400\",\"gameStatus\":1," +
+            "\"gameDateEst\":\"2026-12-20T00:00:00Z\",\"homeTeam\":{\"teamId\":1610612751},\"awayTeam\":{\"teamId\":1610612764}}]}]}}");
+        await Run();
+
+        using var after = new PivotDb(_cs);
+        Assert.Equal(new[] { "0022600400" }, after.GetGamesOn(new DateOnly(2026, 12, 20)).Select(g => g.GameId));
+        Assert.Equal(0L, after.Scalar("SELECT COUNT(*) FROM pbp_cache WHERE game_id = '0022600405'"));
+        Assert.NotNull(after.GetGame("0022500001")); // a played game of the logs is never removed
+    }
+
+    [Fact]
+    public async Task An_empty_schedule_fetch_removes_nothing()
+    {
+        await Run();
+        _client.MapJsonText("scheduleleaguev2", "{\"leagueSchedule\":{\"gameDates\":[]}}");
+        await Run();
+
+        using var db = new PivotDb(_cs);
+        Assert.Equal(10, db.GetGamesOn(new DateOnly(2026, 12, 20)).Count);
+    }
+
+    [Fact]
+    public async Task Schedule_fills_missing_team_names_but_keeps_those_the_logs_wrote()
+    {
+        await Run();
+
+        using var db = new PivotDb(_cs);
+        var bkn = db.GetTeamSeason(1610612751, "2026-27");
+        Assert.NotNull(bkn);
+        Assert.Equal("BKN", bkn!.Abbreviation);
+        // The logs' name (written later in the run, or earlier) is never replaced by the schedule's.
+        db.UpsertTeamSeasons(new[] { new TeamSeason(1610612751, "2026-27", "", "Log Nets", "BKN") });
+        db.Dispose();
+        await Run();
+        using var again = new PivotDb(_cs);
+        Assert.Equal("Log Nets", again.GetTeamSeason(1610612751, "2026-27")!.Name);
+    }
+
+    [Fact]
     public async Task Schedule_failure_is_reported_and_the_run_goes_on()
     {
         _client.ThrowWhen = c => c.Endpoint == "scheduleleaguev2" ? new NbaApiException("Server error", 503) : null;
