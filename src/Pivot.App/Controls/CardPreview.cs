@@ -26,6 +26,7 @@ internal sealed class CardPreview
     private readonly UIElement _sparkline;
     private readonly Func<GameListItem?> _game;
     private readonly Action<string> _flowWanted;
+    private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
     private readonly ScaleTransform _scale = new() { ScaleX = 1, ScaleY = 1 };
     private DispatcherQueueTimer? _timer;
     private Storyboard? _board;
@@ -64,7 +65,7 @@ internal sealed class CardPreview
     private void OnPointerLeft(object sender, PointerRoutedEventArgs e)
     {
         _pointerOver = false;
-        Disarm();
+        if (!IsWanted) Disarm(); // keyboard focus may still hold the preview
     }
 
     private void OnGotFocus(object sender, RoutedEventArgs e)
@@ -77,7 +78,7 @@ internal sealed class CardPreview
     private void OnLostFocus(object sender, RoutedEventArgs e)
     {
         _keyboardFocus = false;
-        Disarm();
+        if (!IsWanted) Disarm(); // the pointer may still hold the preview
     }
 
     /// <summary>A click opens the game: drop the preview.</summary>
@@ -183,6 +184,8 @@ internal sealed class CardPreview
         if (_board is { } running)
         {
             // Carry on from where the running animation is, not from where it started.
+            // Pause first: these are independent animations, and pausing brings their current values to the UI thread.
+            running.Pause();
             var (s, o, p) = (_scale.ScaleX, _status.Opacity, _sparkline.Opacity);
             _board = null;
             running.Stop();
@@ -191,7 +194,7 @@ internal sealed class CardPreview
             _sparkline.Opacity = p;
         }
         var growing = scale > 1;
-        if (!animate || !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        if (!animate || !Settings.AnimationsEnabled)
         {
             SetEnd(scale, statusOpacity, sparklineOpacity, growing);
             return;
