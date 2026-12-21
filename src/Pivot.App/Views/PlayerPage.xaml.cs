@@ -262,6 +262,7 @@ public sealed partial class PlayerPage : Page, IPageState
         if (LogPanel == null || !ShowTab()) return; // still loading the XAML, or that tab is showing already
         _scroll.Cancel();
         PageScroll.ChangeView(null, 0, null, true); // each tab starts at its top
+        if (IsLoaded) Controls.Motion.Enter(new FrameworkElement[] { OverviewPanel, CareerPanel, LogPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     /// <summary>Shows the selected tab's panel; false when it was showing already.</summary>

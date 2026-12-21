@@ -144,11 +144,8 @@
                     <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                 </StackPanel.Resources>
-                <!-- The ring's slot and the text's width are fixed, so the status never resizes this column
-                     and the centred search box never shifts when a sync starts or ends. -->
-                <ProgressRing Width="16" Height="16" VerticalAlignment="Center"
-                              IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
-                              AutomationProperties.Name="Syncing" />
+                <!-- The text's width is fixed, so the status never resizes this column and the centred search box never
+                     shifts when a sync starts or ends. The Refresh icon itself spins during a sync. -->
                 <TextBlock Text="{x:Bind StatusLine(ViewModel.IsSyncing, ViewModel.LastUpdatedText), Mode=OneWay}"
                            ToolTipService.ToolTip="{x:Bind StatusDetail(ViewModel.IsSyncing, ViewModel.SyncStatusText, ViewModel.LastUpdatedText), Mode=OneWay}"
                            Style="{StaticResource CaptionTextBlockStyle}"
@@ -159,7 +156,11 @@
                         ToolTipService.ToolTip="Refresh now" AutomationProperties.Name="Refresh now"
                         IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
                         Click="RefreshButton_Click">
-                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                    <Button.Resources>
+                        <!-- Disabled while it spins, so not dimmed as much as other disabled buttons. -->
+                        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{ThemeResource TextFillColorSecondary}" />
+                    </Button.Resources>
+                    <FontIcon x:Name="RefreshIcon" Glyph="&#xE72C;" FontSize="14" />
                 </Button>
             </StackPanel>
         </Grid>
@@ -174,6 +175,10 @@
                         OpenPaneLength="76"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False">
+            <NavigationView.Resources>
+                <!-- The content's corner beside the rail and under the arrows (8 by default). -->
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">20,0,0,0</CornerRadius>
+            </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Tag="Home" AutomationProperties.Name="Home">
                     <controls:RailIcon Kind="Home" Label="Home" />

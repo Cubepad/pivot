@@ -29,6 +29,7 @@ public partial class TeamViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
+    private readonly GameDetailsService? _details;
     private int _loadVersion;
     private int _requestedTeamId;
 
@@ -48,6 +49,8 @@ public partial class TeamViewModel : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<TeamStatRow> Stats { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<ScheduleItem> Schedule { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<UpcomingItem> Upcoming { get; set; } = [];
+    /// <summary>Every game of the season, played or not, oldest first.</summary>
+    [ObservableProperty] public partial IReadOnlyList<CalendarGame> Calendar { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<SplitRow> Splits { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<RosterRow> Roster { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<TeamSeason> OtherTeams { get; set; } = [];
@@ -55,8 +58,11 @@ public partial class TeamViewModel : ObservableObject
     /// <summary>The most recent load's background work; lets tests wait for it. Never faults.</summary>
     public Task? LastLoad { get; private set; }
 
-    public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null, TimeZoneInfo? zone = null, CultureInfo? culture = null)
+    /// <param name="details">Fetches flows on demand for <see cref="RequestFlow"/>; without it that always returns false.</param>
+    public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null, TimeZoneInfo? zone = null, CultureInfo? culture = null,
+        GameDetailsService? details = null)
     {
+        _details = details;
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
         _zone = zone ?? TimeZoneInfo.Local;
@@ -96,7 +102,7 @@ public partial class TeamViewModel : ObservableObject
         string Title, string Abbr, string RecordText, IReadOnlyList<FranchiseSpan> History, TeamRecord? Record,
         IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
         IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams,
-        IReadOnlyList<UpcomingItem> Upcoming, bool IsFavourite = false);
+        IReadOnlyList<UpcomingItem> Upcoming, IReadOnlyList<CalendarGame> Calendar, bool IsFavourite = false);
 
     private void Apply(TeamRef team, TeamData? d)
     {
@@ -120,6 +126,7 @@ public partial class TeamViewModel : ObservableObject
             Stats = [];
             Schedule = [];
             Upcoming = [];
+            Calendar = [];
             Splits = [];
             Roster = [];
             OtherTeams = [];
@@ -141,6 +148,7 @@ public partial class TeamViewModel : ObservableObject
         Stats = d.Stats;
         Schedule = d.Schedule;
         Upcoming = d.Upcoming;
+        Calendar = d.Calendar;
         Splits = d.Splits;
         Roster = d.Roster;
         OtherTeams = d.OtherTeams;
@@ -154,6 +162,26 @@ public partial class TeamViewModel : ObservableObject
         IsFavourite = FavouriteTeams.Set(db, TeamId, !IsFavourite).Contains(TeamId);
     }
 
+    /// <summary>
+    /// Fetches the flow of a played game that has none yet (for the calendar's hover preview) and fills it in on
+    /// <see cref="Calendar"/>. True when the game now has one; a result for a team or season left meanwhile is dropped.
+    /// </summary>
+    public async Task<bool> RequestFlow(string gameId)
+    {
+        var item = Calendar.FirstOrDefault(g => g.Game.GameId == gameId)?.Game;
+        if (_details == null || item == null || !GameRows.CanPreview(item)) return false;
+        if (item.Sparkline != null) return true;
+        var version = _loadVersion;
+        var details = await _details.GetAsync(gameId, CancellationToken.None);
+        if (version != _loadVersion) return false;
+        _dispatch(() =>
+        {
+            if (version != _loadVersion) return;
+            Calendar = Calendar.Select(g => g.Game.GameId == gameId ? g with { Game = GameRows.WithDetails(g.Game, details) } : g).ToList();
+        });
+        return details.Flow != null;
+    }
+
     private static TeamData Build(PivotDb db, TeamRef team, TimeZoneInfo zone, CultureInfo culture) =>
         BuildPage(db, team, zone, culture) with { IsFavourite = FavouriteTeams.Load(db).Contains(team.TeamId) };
 
@@ -161,7 +189,7 @@ public partial class TeamViewModel : ObservableObject
     {
         var seasons = db.GetTeamSeasons(team.TeamId);
         if (seasons.Count == 0)
-            return new TeamData(true, null, team.Season ?? "", [], "", "", "", [], null, [], [], [], [], [], [], []);
+            return new TeamData(true, null, team.Season ?? "", [], "", "", "", [], null, [], [], [], [], [], [], [], []);
 
         var season = team.Season ?? seasons[0];
         var history = db.GetFranchiseHistory(team.TeamId);
@@ -173,7 +201,7 @@ public partial class TeamViewModel : ObservableObject
 
         if (!hasGames)
             return new TeamData(false, $"No games for this team in {season}", season, seasons, title, abbr, "0-0", history,
-                null, [], [], [], [], [], [], []);
+                null, [], [], [], [], [], [], [], []);
 
         var games = db.GetTeamGames(team.TeamId, season);
         var seasonGames = db.GetSeasonTeamGames(season, Regular);
@@ -191,11 +219,14 @@ public partial class TeamViewModel : ObservableObject
         var schedule = games.Select(g => Item(g, team.TeamId, flows)).ToList();
 
         var upcoming = db.GetUpcomingTeamGames(team.TeamId, season).Select(g => UpcomingOf(g, team.TeamId, zone, culture)).ToList();
+        var now = DateTimeOffset.UtcNow;
+        var calendar = db.GetTeamSeasonGames(team.TeamId, season)
+            .Select(g => new CalendarGame(team.TeamId, GameRows.Build(db, g, zone, culture, now))).ToList();
         var roster = db.GetRoster(team.TeamId, season).Select(RosterOf).ToList();
         var others = db.GetTeamsInSeason(season).Where(t => t.TeamId != team.TeamId).ToList();
 
         return new TeamData(false, null, season, seasons, title, abbr, recordText, history, record,
-            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming);
+            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming, calendar);
     }
 
     internal static IReadOnlyList<TeamStatRow> StatRows(IReadOnlyList<StatValue> values)

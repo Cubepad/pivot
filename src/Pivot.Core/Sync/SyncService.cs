@@ -9,7 +9,7 @@ public sealed class SyncService
     private static readonly string[] LogTypes = [SeasonTypes.Regular, SeasonTypes.Playoffs];
     // sync_state season type for a season's standings, fetched after its Regular Season logs.
     private const string StandingsType = "Standings";
-    // sync_state season type for a season's league schedule: the current season's games, or a past Cup season's labels.
+    // sync_state season type for a season's league schedule: the current season's games, or a past season's labels and arenas.
     private const string ScheduleType = "Schedule";
     // leaguegamelog's season type for the NBA Cup. It lists the regular season Cup games too, not just the final.
     private const string CupLogType = "IST";
@@ -104,15 +104,15 @@ public sealed class SyncService
                     }
                 }
 
-                if (!Seasons.HasCup(season)) continue;
                 // After the season's logs, so the games to label are stored. Uncounted units, like standings.
                 foreach (var (type, sync) in new (string, Func<Task>)[]
                 {
-                    (ScheduleType, () => SyncLabelsAsync(db, streak, season, ct)),
+                    (ScheduleType, () => SyncScheduleDetailsAsync(db, streak, season, ct)),
                     (SeasonTypes.Cup, () => SyncCupFinalAsync(db, streak, season, ct)),
                 })
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (type == SeasonTypes.Cup && !Seasons.HasCup(season)) continue;
                     var due = season != current ? !IsFinal(db.GetSyncState(season, type), current)
                         : type == SeasonTypes.Cup && db.HasUnscoredCupFinal(season, today);
                     if (!due) continue;
@@ -234,8 +234,8 @@ public sealed class SyncService
         return json;
     }
 
-    // A past season's schedule, for its game labels only: its games and scores come from the logs.
-    private async Task SyncLabelsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    // A past season's schedule, for its game labels and arenas only: its games and scores come from the logs.
+    private async Task SyncScheduleDetailsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
     {
         var json = await FetchScheduleAsync(streak, season, ct);
         var games = Mappers.FromSchedule(json, season);
@@ -243,7 +243,7 @@ public sealed class SyncService
         var now = _time.GetUtcNow();
         db.InTransaction(d =>
         {
-            d.SetGameLabels(games);
+            d.SetScheduleDetails(games);
             d.SetSyncState(new SeasonSyncState(season, ScheduleType, now, null));
             return 0;
         });

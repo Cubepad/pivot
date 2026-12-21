@@ -163,7 +163,7 @@
                             <controls:Card.Surface>
                                 <controls:TeamSurfaceLayer x:Name="HeaderSurface" Radius="7" />
                             </controls:Card.Surface>
-                            <StackPanel Spacing="8">
+                            <StackPanel Spacing="4">
                                 <TextBlock x:Name="LabelTextBlock" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"
                                            TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
                                 <!-- The two team blocks mirror each other around the score, so the score is exactly in the middle. -->
@@ -197,10 +197,15 @@
                                         </HyperlinkButton>
                                     </StackPanel>
                                 </Grid>
-                                <!-- Full width under the logos and score, so a long date or arena line wraps instead of widening the centre. -->
+                                <!-- Full width under the logos and score, so a long date line wraps instead of widening the centre. -->
                                 <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
                                            HorizontalAlignment="Center" TextAlignment="Center" />
+                                <StackPanel x:Name="ArenaPanel" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Visibility="Collapsed">
+                                    <FontIcon Glyph="&#xE707;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock x:Name="ArenaTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
                             </StackPanel>
                         </controls:Card>
 

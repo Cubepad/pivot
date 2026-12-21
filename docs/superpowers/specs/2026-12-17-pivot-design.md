@@ -100,7 +100,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 **Team page**
 - Tabs: Overview | Schedule & results | Splits | Roster.
 - **Overview:** record, conference rank, streak, and a "season so far" chart of win percentage over time. Team stats (offence, defence, pace) show both the value and the team's rank out of 30.
-- **Schedule & results:** every game with its score and a tiny game-flow sparkline (drawn once that game's play-by-play has been fetched), linking to the game page.
+- **Schedule & results:** a month calendar with arrows between months. Each game sits on its day with the opponent, W or L and the score (or the tip-off time), opens the same hover preview as a game card, and links to the game page. The month's record and the record on each weekday are shown above it.
 - **Splits:** home and away, against teams above and below .500, in close games (decided by 5 or fewer points), on back-to-backs, and by month.
 - **Roster:** players with their season stats and a Compare action on each.
 - **Team vs team compare**, including their games against each other this season.
@@ -148,6 +148,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 8 | UI redesign: game cards with hover flow preview, Games and Home grids, favourite teams, Game page header and box score colours | Done |
 | 8b | Game page tabs, large hover preview, wide layouts, game labels ([design](2026-12-21-pivot-game-wide-layout-design.md)) | Done |
 | 9 | UI redesign: Team, Standings (Last 10 chips), Player tabs, Compare | Done |
+| 10 | Polish: team schedule calendar, arenas (from the league schedules, 1996-97 on), preview that shrinks back into its card, Refresh icon that spins during a sync, small animations | Done |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
 

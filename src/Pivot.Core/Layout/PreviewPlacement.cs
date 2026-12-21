@@ -10,8 +10,8 @@ public readonly record struct LayoutRect(double X, double Y, double Width, doubl
 public static class PreviewPlacement
 {
     public static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(500);
-    public static readonly TimeSpan OpenDuration = TimeSpan.FromMilliseconds(250);
-    public static readonly TimeSpan CloseDuration = TimeSpan.FromMilliseconds(150);
+    public static readonly TimeSpan OpenDuration = TimeSpan.FromMilliseconds(480);
+    public static readonly TimeSpan CloseDuration = TimeSpan.FromMilliseconds(380);
 
     public const double WidthFactor = 2;
     public const double MinWidth = 560;

@@ -128,13 +128,33 @@ public class ScheduleTests
     }
 
     [Fact]
-    public void SetGameLabels_labels_stored_games_and_never_adds_any()
+    public void Arenas_are_read_stored_and_worded()
+    {
+        const string status = "\"gameStatus\"";
+        ScheduledGame Read(string id, string arena, string city) => Assert.Single(Mappers.FromSchedule(
+            Day(G(id).Replace(status, $"\"arenaName\":\"{arena}\",\"arenaCity\":\"{city}\",{status}")), Season));
+        var berlin = Read("0022600001", "Uber Arena", "Berlin");
+        Assert.Equal(("Uber Arena", "Berlin"), (berlin.Arena, berlin.ArenaCity));
+        var unknown = Read("0022600002", "tbd", "");
+        Assert.Equal((null, null), (unknown.Arena, unknown.ArenaCity));
+
+        using var db = Db();
+        db.UpsertSchedule([berlin]);
+        var g = db.GetGame("0022600001")!;
+        Assert.Equal("Uber Arena, Berlin", Pivot.Core.Games.ArenaText.For(g.Arena, g.ArenaCity));
+        Assert.Equal("Mexico City Arena", Pivot.Core.Games.ArenaText.For("Mexico City Arena", "Mexico City"));
+        Assert.Equal("", Pivot.Core.Games.ArenaText.For(null, "Boston"));
+    }
+
+    [Fact]
+    public void SetScheduleDetails_labels_stored_games_and_never_adds_any()
     {
         using var db = Db();
         db.UpsertGames([new Game("G1", Season, "Regular Season", Dec20, 1, 2, 100, 90)]);
-        db.SetGameLabels([Sched("G1", Dec20) with { Label = "Emirates NBA Cup", SubLabel = "West Semifinal" }, Sched("G2", Dec20) with { Label = "X" }]);
+        db.SetScheduleDetails([Sched("G1", Dec20) with { Label = "Emirates NBA Cup", SubLabel = "West Semifinal", Arena = "TD Garden", ArenaCity = "Boston" }, Sched("G2", Dec20) with { Label = "X" }]);
         var g = db.GetGame("G1")!;
         Assert.Equal(("Emirates NBA Cup", "West Semifinal", 100), (g.Label, g.SubLabel, g.HomePts));
+        Assert.Equal(("TD Garden", "Boston"), (g.Arena, g.ArenaCity));
         Assert.Null(db.GetGame("G2"));
     }
 

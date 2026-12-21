@@ -23,7 +23,7 @@ public sealed partial class GamePreviewPanel : UserControl
         AwayName.Text = g.AwayAbbr;
         HomeName.Text = g.HomeAbbr;
         ScoreText.Text = $"{g.AwayPts} \u2013 {g.HomePts}";
-        StatusText.Text = g.Status;
+        StatusText.Text = g.Arena.Length > 0 ? $"{g.Status} \u00b7 {g.Arena}" : g.Status;
 
         (Chart.HomeTeamId, Chart.AwayTeamId, Chart.Season) = (g.HomeTeamId, g.AwayTeamId, g.Season);
         (Chart.HomeAbbr, Chart.AwayAbbr) = (g.HomeAbbr, g.AwayAbbr);

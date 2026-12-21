@@ -24,7 +24,8 @@ public static class GameRows
         var label = GameLabels.For(db, g);
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,
-            g.AwayName, g.HomeName, unavailable, 0, g.Date, label?.Title ?? "", label?.Detail ?? "");
+            g.AwayName, g.HomeName, unavailable, 0, g.Date, label?.Title ?? "", label?.Detail ?? "",
+            ArenaText.For(g.Arena, g.ArenaCity));
     }
 
     /// <summary>True when hovering the game can show its flow: it was played and NBA.com is not known to lack one.</summary>

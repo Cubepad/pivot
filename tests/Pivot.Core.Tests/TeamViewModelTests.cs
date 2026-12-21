@@ -1,6 +1,7 @@
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Teams;
+using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.Core.Tests;
@@ -91,6 +92,31 @@ public sealed class TeamViewModelTests : IDisposable
         await vm.LastLoad!;
         Flush();
         return vm;
+    }
+
+    [Fact]
+    public async Task Calendar_holds_every_game_oldest_first_from_the_teams_side()
+    {
+        var vm = await Loaded(new TeamRef(Sea, "2005-06"));
+        Assert.Equal(["G1", "G2", "G3", "G4"], vm.Calendar.Select(g => g.Game.GameId));
+        Assert.Equal(["vs LAL", "at LAL", "at LAL", "vs LAL"], vm.Calendar.Select(g => g.Matchup));
+        Assert.Equal(["100-98", "95-90", "", "95-101"], vm.Calendar.Select(g => g.Score));
+        Assert.Equal([true, true, null, false], vm.Calendar.Select(g => g.Won));
+        Assert.NotNull(vm.Calendar[0].Game.Sparkline);
+        Assert.False(await vm.RequestFlow("G2")); // no details service
+    }
+
+    [Fact]
+    public async Task RequestFlow_fills_the_calendars_game_and_ignores_unplayed_ones()
+    {
+        var client = new FakeStatsClient().MapJson("playbyplayv3", "playbyplayv3.json").MapJson("boxscoretraditionalv3", "boxscoretraditionalv3.json");
+        var vm = new TeamViewModel(Open, a => a(), details: new GameDetailsService(client, Open));
+        vm.Load(new TeamRef(Sea, "2005-06"));
+        await vm.LastLoad!;
+        Assert.False(await vm.RequestFlow("G3"));
+        Assert.Equal(0, client.JsonCallCount("playbyplayv3"));
+        Assert.True(await vm.RequestFlow("G2"));
+        Assert.NotNull(vm.Calendar[1].Game.Sparkline);
     }
 
     [Fact]

@@ -51,6 +51,10 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial string LabelText { get; set; } = "";
 
+    /// <summary>Where it is played ("TD Garden, Boston"); empty when unknown.</summary>
+    [ObservableProperty]
+    public partial string Arena { get; set; } = "";
+
     /// <summary>Away first, then home.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
@@ -113,6 +117,7 @@ public partial class GameViewModel : ObservableObject
         }
 
         LabelText = label?.Text ?? "";
+        Arena = ArenaText.For(game?.Arena, game?.ArenaCity);
         Game = game;
         TopPlayers = game == null || !IsFinal(game) ? []
             : [GameLeaders.Top(box, game.AwayTeamId, TopCount), GameLeaders.Top(box, game.HomeTeamId, TopCount)];
@@ -193,7 +198,7 @@ public partial class GameViewModel : ObservableObject
     private static bool IsFinal(GameSummary g) => GameStatusText.Played(g);
 
     private static string Header(GameSummary g) =>
-        IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}" : $"{g.AwayAbbr} @ {g.HomeAbbr}";
+        IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}" : $"{g.AwayAbbr} \u2013 {g.HomeAbbr}";
 
     private string Sub(GameSummary g, GameFlow? flow)
     {

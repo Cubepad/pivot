@@ -198,8 +198,12 @@ public static class Mappers
             && DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t))
             start = t;
 
+        var arena = Text(g, "arenaName");
+        if (string.Equals(arena, "TBD", StringComparison.OrdinalIgnoreCase)) arena = null;
+
         return new ScheduledGame(id, season, seasonType, date, home.Value, away.Value, start, status,
-            Text(g, "gameLabel"), Text(g, "gameSubLabel"));
+            Text(g, "gameLabel"), Text(g, "gameSubLabel"),
+            arena, arena == null ? null : Text(g, "arenaCity"));
     }
 
     private static string? Text(JsonElement o, string name) => Str(o, name)?.Trim() is { Length: > 0 } s ? s : null;

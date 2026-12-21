@@ -110,7 +110,7 @@ public class GameLabelTests
         using var db = Db("1996-97");
         db.UpsertGames([new Game("X", "1996-97", "Regular Season", new DateOnly(1996, 12, 25), 1, 2, 90, 80),
             new Game("N", "1996-97", "Regular Season", new DateOnly(1996, 12, 26), 1, 2, 90, 80)]);
-        db.SetGameLabels([new ScheduledGame("N", "1996-97", "Regular Season", default, 1, 2, null, 3, "NBA Paris Game", null)]);
+        db.SetScheduleDetails([new ScheduledGame("N", "1996-97", "Regular Season", default, 1, 2, null, 3, "NBA Paris Game", null)]);
         Assert.Equal(new GameLabel("Christmas Day", ""), For(db, "X"));
         Assert.Null(For(db, "N"));
     }

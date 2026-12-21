@@ -61,6 +61,13 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
 
+        // The Refresh icon spins while a sync runs, then comes to rest upright.
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsSyncing)) UpdateRefreshIcon();
+        };
+        RefreshIcon.Loaded += (_, _) => { if (ViewModel.IsSyncing) UpdateRefreshIcon(); };
+
         // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
         _lastUpdatedTimer.Interval = TimeSpan.FromMinutes(1);
@@ -164,6 +171,12 @@ public sealed partial class MainWindow : Window
         isSyncing ? (syncStatus is { } s && s.StartsWith("Syncing", StringComparison.Ordinal) ? s : "Syncing…")
         : string.IsNullOrEmpty(syncStatus) || syncStatus == lastUpdated ? lastUpdated
         : $"{syncStatus} · {lastUpdated}";
+
+    private void UpdateRefreshIcon()
+    {
+        if (ViewModel.IsSyncing) Motion.Spin(RefreshIcon);
+        else Motion.Settle(RefreshIcon);
+    }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => _ = ViewModel.StartSyncAsync();
 

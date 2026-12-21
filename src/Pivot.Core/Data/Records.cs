@@ -26,14 +26,16 @@ public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonTyp
 /// <param name="Label">The league schedule's label ("Emirates NBA Cup"); null when it has none or none was stored.</param>
 /// <param name="SubLabel">The label's second part ("East Group A").</param>
 public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts,
-    DateTimeOffset? StartUtc = null, int? Status = null, string? Label = null, string? SubLabel = null);
+    DateTimeOffset? StartUtc = null, int? Status = null, string? Label = null, string? SubLabel = null,
+    string? Arena = null, string? ArenaCity = null);
 
 /// <summary>A game from the league schedule (scheduleleaguev2): played or not, without points.</summary>
 /// <param name="Date">The game's day in Eastern time, as in the game logs.</param>
 /// <param name="StartUtc">Tip-off; null when unknown or TBD.</param>
 /// <param name="Status">1 scheduled, 2 live, 3 final, 4 postponed (see <see cref="GameStatus"/>).</param>
 public record ScheduledGame(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId,
-    DateTimeOffset? StartUtc, int Status, string? Label = null, string? SubLabel = null);
+    DateTimeOffset? StartUtc, int Status, string? Label = null, string? SubLabel = null,
+    string? Arena = null, string? ArenaCity = null);
 
 /// <summary>scheduleleaguev2's gameStatus values, plus Pivot's own <see cref="Postponed"/>.</summary>
 public static class GameStatus

@@ -48,6 +48,7 @@ public sealed partial class GamePage : Page, IPageState
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
     private const double OverviewWithoutChart = 535;
     private const double LabelHeight = 40;
+    private const double ArenaHeight = 30;
 
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
@@ -118,6 +119,7 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.NotFound):
             case nameof(GameViewModel.SubText):
             case nameof(GameViewModel.LabelText):
+            case nameof(GameViewModel.Arena):
                 RenderHeader();
                 break;
             case nameof(GameViewModel.Summary):
@@ -183,7 +185,7 @@ public sealed partial class GamePage : Page, IPageState
         AutomationProperties.SetName(AwayNameLink, $"{game.AwayName}, team page");
         AutomationProperties.SetName(HomeNameLink, $"{game.HomeName}, team page");
         HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
-        SeparatorText.Text = final ? "–" : "@";
+        SeparatorText.Text = "–";
         // As on the game card: the winner's score and name are primary and SemiBold, the loser's secondary and Normal.
         GameSide? winner = !final || game.HomePts == game.AwayPts ? null : game.HomePts > game.AwayPts ? GameSide.Home : GameSide.Away;
         AwayScoreText.Style = (Style)Resources[winner == GameSide.Home ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
@@ -191,6 +193,8 @@ public sealed partial class GamePage : Page, IPageState
         AwayNameText.Style = (Style)Resources[winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle"];
         HomeNameText.Style = (Style)Resources[winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle"];
         SubTextBlock.Text = ViewModel.SubText;
+        ArenaTextBlock.Text = ViewModel.Arena;
+        ArenaPanel.Visibility = Visible(ViewModel.Arena.Length > 0);
         LabelTextBlock.Text = ViewModel.LabelText;
         LabelTextBlock.Visibility = Visible(ViewModel.LabelText.Length > 0);
         FitChart();
@@ -352,7 +356,11 @@ public sealed partial class GamePage : Page, IPageState
 
     // ---- Tabs and sizes ----
 
-    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => RenderTabs();
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        RenderTabs();
+        if (IsLoaded) Motion.Enter(BoxPanel.Visibility == Visibility.Visible ? BoxPanel : OverviewPanel);
+    }
 
     private void MoreButton_Click(object sender, RoutedEventArgs e)
     {
@@ -377,7 +385,8 @@ public sealed partial class GamePage : Page, IPageState
 
     private void FitChart()
     {
-        var rest = OverviewWithoutChart + (LabelTextBlock.Visibility == Visibility.Visible ? LabelHeight : 0);
+        var rest = OverviewWithoutChart + (LabelTextBlock.Visibility == Visibility.Visible ? LabelHeight : 0)
+            + (ArenaPanel.Visibility == Visibility.Visible ? ArenaHeight : 0);
         if (ContentScroll.ActualHeight > 0) FlowArea.Height = Math.Clamp(ContentScroll.ActualHeight - rest, 280, 560);
     }
 

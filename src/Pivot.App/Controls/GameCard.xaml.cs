@@ -91,7 +91,7 @@ public sealed partial class GameCard : UserControl
         AwayName.Text = string.IsNullOrEmpty(g.AwayName) ? g.AwayAbbr : g.AwayName;
         HomeName.Text = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
 
-        // An unplayed game shows no scores, only the "@".
+        // An unplayed game shows no scores, only the dash.
         var played = g.Played && g.AwayPts != null && g.HomePts != null;
         AwayScore.Text = played ? g.AwayPts!.Value.ToString(CultureInfo.InvariantCulture) : "";
         HomeScore.Text = played ? g.HomePts!.Value.ToString(CultureInfo.InvariantCulture) : "";

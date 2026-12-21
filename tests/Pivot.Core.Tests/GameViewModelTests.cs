@@ -253,7 +253,7 @@ public sealed class GameViewModelTests : IDisposable
         var vm = Vm();
         vm.Load("G2");
         await vm.LastLoad!;
-        Assert.Equal("LAL @ BOS", vm.HeaderText);
+        Assert.Equal("LAL \u2013 BOS", vm.HeaderText);
         Assert.EndsWith("\u00b7 Not final", vm.SubText);
         Assert.StartsWith("Wed 5 Feb 2025 \u00b7 Regular Season", vm.SubText);
     }
@@ -287,7 +287,7 @@ public sealed class GameViewModelTests : IDisposable
 
         Assert.Empty(_client.Calls); // no box score or play-by-play request
         Assert.False(vm.NotFound);
-        Assert.Equal("LAL @ BOS", vm.HeaderText);
+        Assert.Equal("LAL \u2013 BOS", vm.HeaderText);
         Assert.Equal($"Thu 20 Feb 2025 \u00b7 Regular Season \u00b7 {expected}", vm.SubText);
         Assert.False(vm.FlowLoading);
         Assert.Null(vm.Flow);

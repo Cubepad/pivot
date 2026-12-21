@@ -587,12 +587,12 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Cup_data_is_fetched_from_2023_24_on_and_once_per_past_season()
+    public async Task Cup_logs_start_in_2023_24_and_every_past_schedule_is_fetched_once()
     {
         await Run();
         string[] past = ["2025-26", "2024-25", "2023-24"];
         Assert.Equal(past, _client.Calls.Where(c => c.SeasonType == "IST" && c.Season != "2026-27").Select(c => c.Season!).Distinct());
-        Assert.Equal(past, _client.Calls.Where(c => c.Endpoint == "scheduleleaguev2" && c.Season != "2026-27").Select(c => c.Season!));
+        Assert.Equal(Seasons.All(_today).Skip(1), _client.Calls.Where(c => c.Endpoint == "scheduleleaguev2" && c.Season != "2026-27").Select(c => c.Season!));
 
         _client.Calls.Clear();
         await Run();
@@ -636,7 +636,7 @@ public sealed class SyncServiceTests : IDisposable
         await Run();
         using (var db = new PivotDb(_cs))
         {
-            db.SetGameLabels([new ScheduledGame("0022500001", "2024-25", "Regular Season", new DateOnly(2025, 10, 21), 1, 2, null, 3, "Emirates NBA Cup", "East Group A")]);
+            db.SetScheduleDetails([new ScheduledGame("0022500001", "2024-25", "Regular Season", new DateOnly(2025, 10, 21), 1, 2, null, 3, "Emirates NBA Cup", "East Group A")]);
             db.SetSyncState(new SeasonSyncState("2024-25", "Schedule", null, null));
         }
         _client.ThrowWhen = c => c.Endpoint == "scheduleleaguev2" && c.Season == "2024-25" ? new NbaApiException("Server error", 503) : null;

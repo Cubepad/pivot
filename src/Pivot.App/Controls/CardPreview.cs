@@ -20,14 +20,14 @@ namespace Pivot.App.Controls;
 /// <summary>
 /// A game card's hover and focus preview. After <see cref="PreviewPlacement.Delay"/> of mouse or pen hover, or keyboard
 /// focus, a <see cref="GamePreviewPanel"/> grows out of a played game's card, above everything else and without moving
-/// it. A game without a stored flow asks for one and fills it in when it arrives. The panel covers the card, so it
-/// stays open while the pointer is over either. Touch never previews, and only one preview is open at a time.
+/// it, and shrinks back into it afterwards. A game without a stored flow asks for one and fills it in when it arrives.
+/// The panel covers the card, so it stays open while the pointer is over either. Touch never previews, and only one
+/// preview is open at a time.
 /// </summary>
 internal sealed class CardPreview
 {
     // Moving from the card onto the panel leaves one before entering the other: wait this long before closing.
     private static readonly TimeSpan LeaveGrace = TimeSpan.FromMilliseconds(80);
-    private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
     private static CardPreview? s_open;
 
     private readonly FrameworkElement _card;
@@ -200,6 +200,7 @@ internal sealed class CardPreview
         {
             _panel = new GamePreviewPanel();
             _host = new StepScale { Children = { _panel } };
+            ElementCompositionPreview.SetIsTranslationEnabled(_host, true);
             _popup = new Popup { Child = _host };
             _host.PointerEntered += (_, _) => _overPanel = true;
             _host.PointerExited += (_, _) =>
@@ -216,6 +217,7 @@ internal sealed class CardPreview
             _host.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => Close(animate: true)), true);
         }
         _popup.XamlRoot = root;
+        _host!.IsHitTestVisible = true;
         _panel!.RequestedTheme = _card.ActualTheme;
         _root = root;
         root.Changed += OnRootChanged;
@@ -280,6 +282,7 @@ internal sealed class CardPreview
         _card.EffectiveViewportChanged -= OnCardMoved;
         _focusTarget.ClearValue(AutomationProperties.HelpTextProperty);
         if (_popup is not { IsOpen: true }) return;
+        _host!.IsHitTestVisible = false; // while it shrinks the pointer belongs to what is underneath
         if (animate) Animate(opening: false);
         else Hide();
     }
@@ -287,14 +290,23 @@ internal sealed class CardPreview
     private void Hide()
     {
         _popup!.IsOpen = false;
-        ElementCompositionPreview.GetElementVisual(_host!).Clip = null;
+        var visual = ElementCompositionPreview.GetElementVisual(_host!);
+        visual.StopAnimation("Scale");
+        visual.StopAnimation("Translation");
+        visual.Clip = null;
+        visual.Scale = Vector3.One;
+        visual.Properties.InsertVector3("Translation", Vector3.Zero);
     }
 
-    /// <summary>Uncovers the panel from the card's rectangle outwards (or back), fading it at the card's end.</summary>
+    /// <summary>
+    /// Grows the panel out of the card, or shrinks it back into it. At the card's end the whole panel is drawn as wide
+    /// as the card and cut to the card's height, so what shows is its top (the logos and the score) over the card's own;
+    /// it only fades there, close to the card, never while it is large.
+    /// </summary>
     private void Animate(bool opening)
     {
         var visual = ElementCompositionPreview.GetElementVisual(_host!);
-        if (!Settings.AnimationsEnabled)
+        if (!Motion.Enabled)
         {
             visual.Clip = null;
             visual.Opacity = 1;
@@ -302,41 +314,70 @@ internal sealed class CardPreview
             return;
         }
 
+        const float Shadow = 40; // room for the open panel's shadow, which the clip would otherwise cut
         var version = _version;
         var compositor = visual.Compositor;
-        var card = (Left: (float)(_from.X - _to.X), Top: (float)(_from.Y - _to.Y), Right: (float)(_from.Right - _to.X), Bottom: (float)(_from.Bottom - _to.Y));
-        var full = (Left: 0f, Top: 0f, Right: (float)_to.Width, Bottom: (float)_to.Height);
+        var (width, height) = ((float)_to.Width, (float)_to.Height);
+        var small = width > 0 ? (float)(_from.Width / _to.Width) : 1;
+        var smallScale = new Vector3(small, small, 1);
+        var smallOffset = new Vector3((float)(_from.X - _to.X), (float)(_from.Y - _to.Y), 0);
+        var smallBottom = Math.Min(height, small > 0 ? (float)_from.Height / small : height);
+
         var clip = visual.Clip as RectangleClip;
         if (clip is null)
         {
-            var at = opening ? card : full;
             var radius = new Vector2(8);
-            visual.Clip = clip = compositor.CreateRectangleClip(at.Left, at.Top, at.Right, at.Bottom, radius, radius, radius, radius);
+            clip = opening
+                ? compositor.CreateRectangleClip(0, 0, width, smallBottom, radius, radius, radius, radius)
+                : compositor.CreateRectangleClip(-Shadow, -Shadow, width + Shadow, height + Shadow, radius, radius, radius, radius);
+            visual.Clip = clip;
+            if (opening)
+            {
+                visual.Scale = smallScale;
+                visual.Properties.InsertVector3("Translation", smallOffset);
+            }
         }
-        var to = opening ? full : card;
         var duration = opening ? PreviewPlacement.OpenDuration : PreviewPlacement.CloseDuration;
-        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1f));
+        // Opening settles gently; closing starts and ends softly, so the way back is as visible as the way in.
+        var ease = opening
+            ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.25f, 0.35f), new Vector2(0.15f, 1))
+            : compositor.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0), new Vector2(0.2f, 1));
 
         var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-        Start(clip, "Left", to.Left);
-        Start(clip, "Top", to.Top);
-        Start(clip, "Right", to.Right);
-        Start(clip, "Bottom", to.Bottom);
-        Start(visual, "Opacity", opening ? 1 : 0);
+        Edge("Left", opening ? -Shadow : 0);
+        Edge("Top", opening ? -Shadow : 0);
+        Edge("Right", opening ? width + Shadow : width);
+        Edge("Bottom", opening ? height + Shadow : smallBottom);
+        Move("Scale", opening ? Vector3.One : smallScale);
+        Move("Translation", opening ? Vector3.Zero : smallOffset);
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        if (opening) fade.InsertKeyFrame(0.35f, 1);
+        else fade.InsertExpressionKeyFrame(0.6f, "this.StartingValue");
+        fade.InsertKeyFrame(1, opening ? 1 : 0);
+        fade.Duration = duration;
+        visual.StartAnimation("Opacity", fade);
         batch.End();
         batch.Completed += (_, _) =>
         {
             if (version != _version) return; // opened or closed again since
-            if (opening) visual.Clip = null; // it would cut off the shadow
+            if (opening) visual.Clip = null;
             else Hide();
         };
 
-        void Start(CompositionObject target, string property, float value)
+        void Edge(string property, float value)
         {
             var animation = compositor.CreateScalarKeyFrameAnimation();
             animation.InsertKeyFrame(1, value, ease);
             animation.Duration = duration;
-            target.StartAnimation(property, animation);
+            clip.StartAnimation(property, animation);
+        }
+
+        void Move(string property, Vector3 value)
+        {
+            var animation = compositor.CreateVector3KeyFrameAnimation();
+            animation.InsertKeyFrame(1, value, ease);
+            animation.Duration = duration;
+            visual.StartAnimation(property, animation);
         }
     }
 }

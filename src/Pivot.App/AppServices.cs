@@ -97,7 +97,8 @@ internal static class AppServices
 
         services.AddTransient(sp => new TeamViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            details: sp.GetRequiredService<GameDetailsService>()));
 
         services.AddTransient(sp => new TeamsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

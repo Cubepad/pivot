@@ -1,3 +1,4 @@
+using System.Numerics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -20,6 +21,7 @@ public sealed partial class Card : ContentControl
     public static readonly DependencyProperty SurfaceProperty = DependencyProperty.Register(
         nameof(Surface), typeof(UIElement), typeof(Card), new PropertyMetadata(null, (d, _) => ((Card)d).ApplySurface()));
 
+    private Vector3Transition Give => field ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(120) };
     private bool _pointerOver, _pointerPressed, _spacePressed;
     private Border? _surfaceHost;
 
@@ -74,6 +76,11 @@ public sealed partial class Card : ContentControl
             : _pointerOver ? "PointerOver"
             : "Normal";
         VisualStateManager.GoToState(this, state, animate);
+
+        // A pressed card gives a little.
+        CenterPoint = new Vector3((float)ActualWidth / 2, (float)ActualHeight / 2, 0);
+        ScaleTransition = animate && Motion.Enabled ? Give : null;
+        Scale = state == "Pressed" ? new Vector3(0.98f, 0.98f, 1) : Vector3.One;
     }
 
     // ---- Pointer ----

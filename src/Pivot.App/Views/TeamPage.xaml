@@ -138,29 +138,23 @@
                             <Border x:Name="AccentBar" Width="6" CornerRadius="3" VerticalAlignment="Stretch" MinHeight="48" />
                             <controls:TeamLogo x:Name="HeaderLogo" Grid.Column="1" Size="48" VerticalAlignment="Center" Visibility="Collapsed" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"
-                                               VerticalAlignment="Center" />
-                                    <Button x:Name="StarButton" Grid.Column="1" Width="40" Height="40" Padding="0" VerticalAlignment="Top"
-                                            Background="Transparent" BorderThickness="0" Click="StarButton_Click" Visibility="Collapsed">
-                                        <Grid>
-                                            <FontIcon x:Name="StarOutline" Glyph="&#xE734;" FontSize="20" />
-                                            <FontIcon x:Name="StarFilled" Glyph="&#xE735;" FontSize="20"
-                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
-                                        </Grid>
-                                    </Button>
-                                </Grid>
+                                <TextBlock x:Name="TitleText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
                                 <TextBlock x:Name="RecordLineText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
                             </StackPanel>
                             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <ComboBox x:Name="SeasonBox" MinWidth="120" AutomationProperties.Name="Season"
+                                <!-- As tall as the pickers beside it, so all three share one line. -->
+                                <Button x:Name="StarButton" Width="40" Height="32" Padding="0" VerticalAlignment="Center"
+                                        Background="Transparent" BorderThickness="0" Click="StarButton_Click" Visibility="Collapsed">
+                                    <Grid x:Name="StarIcon">
+                                        <FontIcon x:Name="StarOutline" Glyph="&#xE734;" FontSize="20" />
+                                        <FontIcon x:Name="StarFilled" Glyph="&#xE735;" FontSize="20"
+                                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
+                                    </Grid>
+                                </Button>
+                                <ComboBox x:Name="SeasonBox" MinWidth="120" VerticalAlignment="Center" AutomationProperties.Name="Season"
                                           SelectionChanged="SeasonBox_SelectionChanged" />
-                                <ComboBox x:Name="CompareBox" MinWidth="200" PlaceholderText="Compare with…"
+                                <ComboBox x:Name="CompareBox" MinWidth="200" VerticalAlignment="Center" PlaceholderText="Compare with…"
                                           AutomationProperties.Name="Compare with another team"
                                           SelectionChanged="CompareBox_SelectionChanged" />
                             </StackPanel>
@@ -183,7 +177,7 @@
             </controls:PageColumn>
 
             <Grid x:Name="ContentArea" Grid.Row="1">
-                <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0">
+                <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0" SizeChanged="ContentScroll_SizeChanged">
                     <controls:PageColumn>
                         <Grid Padding="0,0,0,32">
 
@@ -321,37 +315,10 @@
 
                             <!-- Schedule & results -->
                             <Border x:Name="SchedulePanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
-                                <StackPanel Spacing="8">
+                                <Grid>
                                     <TextBlock x:Name="NoScheduleText" Text="No games" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
-                                    <ListView x:Name="ScheduleList" ItemTemplate="{StaticResource ScheduleRowTemplate}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="ScheduleList_ItemClick"
-                                              ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Schedule and results">
-                                        <ListView.Header>
-                                            <Grid Padding="12,0,12,4" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                                  BorderThickness="0,0,0,1">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="1.2*" />
-                                                    <ColumnDefinition Width="1.2*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="2*" />
-                                                    <ColumnDefinition Width="80" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="1" Text="Opponent" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="2" Text="Result" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="3" Text="Score" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="5" Text="Flow" Style="{StaticResource ColumnHeaderStyle}" />
-                                            </Grid>
-                                        </ListView.Header>
-                                    </ListView>
-                                    <!-- Games with no score yet, after the results. -->
-                                    <StackPanel x:Name="UpcomingSection" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
-                                        <TextBlock Text="Upcoming" Style="{StaticResource SectionTitleStyle}" />
-                                        <ListView x:Name="UpcomingList" ItemTemplate="{StaticResource UpcomingRowTemplate}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="UpcomingList_ItemClick"
-                                                  ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Upcoming games">
-                                        </ListView>
-                                    </StackPanel>
-                                </StackPanel>
+                                    <controls:TeamCalendar x:Name="Calendar" GameClick="Calendar_GameClick" />
+                                </Grid>
                             </Border>
 
                             <!-- Splits -->

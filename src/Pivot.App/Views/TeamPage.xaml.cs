@@ -70,8 +70,8 @@ public sealed partial class TeamPage : Page, IPageState
     [Flags]
     private enum Parts
     {
-        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128,
-        All = 255,
+        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128, Calendar = 256,
+        All = 511,
     }
 
     private readonly ShellViewModel _shell;
@@ -86,6 +86,7 @@ public sealed partial class TeamPage : Page, IPageState
     private Parts _dirty;
     private bool _renderQueued;
     private int _surfaceTeamId; // the team the surface is painted for; 0 when none
+    private DateOnly? _restoredMonth; // the calendar month Back/Forward asked for, used by the first render with games
     private readonly ScrollRestore _scroll;
 
     public TeamViewModel ViewModel { get; }
@@ -102,6 +103,7 @@ public sealed partial class TeamPage : Page, IPageState
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
+        Calendar.RequestFlow = ViewModel.RequestFlow;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The page's own event, so it dies with the page. The theme has changed by the time it fires.
@@ -144,16 +146,17 @@ public sealed partial class TeamPage : Page, IPageState
 
     /// <summary>
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
-    /// none was picked) and the tab.
+    /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        _restoredMonth = s.Month;
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -208,6 +211,7 @@ public sealed partial class TeamPage : Page, IPageState
             nameof(TeamViewModel.Record) or nameof(TeamViewModel.Trend) or nameof(TeamViewModel.Stats)
                 or nameof(TeamViewModel.History) or nameof(TeamViewModel.Abbr) => Parts.Overview,
             nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule,
+            nameof(TeamViewModel.Calendar) => Parts.Calendar,
             nameof(TeamViewModel.Splits) => Parts.Splits,
             nameof(TeamViewModel.Roster) => Parts.Roster,
             _ => Parts.None,
@@ -243,6 +247,7 @@ public sealed partial class TeamPage : Page, IPageState
         if (parts.HasFlag(Parts.Compare)) RenderCompare();
         if (parts.HasFlag(Parts.Overview)) RenderOverview();
         if (parts.HasFlag(Parts.Schedule)) RenderSchedule();
+        if (parts.HasFlag(Parts.Calendar)) RenderCalendar();
         if (parts.HasFlag(Parts.Splits)) RenderSplits();
         if (parts.HasFlag(Parts.Roster)) RenderRoster();
     }
@@ -319,7 +324,11 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void StarButton_Click(object sender, RoutedEventArgs e)
     {
-        try { ViewModel.ToggleFavourite(); }
+        try
+        {
+            ViewModel.ToggleFavourite();
+            Motion.Pop(StarIcon);
+        }
         catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
     }
 
@@ -403,14 +412,10 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderSchedule()
     {
-        var items = ViewModel.Schedule.Select(ScheduleItemOf).ToList();
-        ScheduleList.ItemsSource = items;
         var latest = ViewModel.Schedule.OrderByDescending(g => g.Date).ThenByDescending(g => g.GameId, StringComparer.Ordinal)
             .Take(OverviewGames).Select(ScheduleItemOf).ToList();
         LatestList.ItemsSource = latest;
         LatestCard.Visibility = Visible(latest.Count > 0);
-        ScheduleList.Visibility = Visible(items.Count > 0);
-        NoScheduleText.Visibility = Visible(items.Count == 0);
 
         var upcoming = ViewModel.Upcoming.Select(u =>
         {
@@ -418,11 +423,23 @@ public sealed partial class TeamPage : Page, IPageState
             return new UpcomingRowItem(u.GameId, date, $"{(u.IsHome ? "vs" : "@")} {u.OppAbbr}", u.StatusText, u.OppTeamId, u.OppAbbr,
                 ViewModel.Season, $"{date}, {(u.IsHome ? "vs" : "at")} {u.OppAbbr}, {u.StatusText}");
         }).ToList();
-        UpcomingList.ItemsSource = upcoming;
         NextList.ItemsSource = upcoming.Take(OverviewGames).ToList();
         NextCard.Visibility = Visible(upcoming.Count > 0);
-        UpcomingSection.Visibility = Visible(upcoming.Count > 0);
     }
+
+    private void RenderCalendar()
+    {
+        var games = ViewModel.Calendar;
+        Calendar.Visibility = Visible(games.Count > 0);
+        NoScheduleText.Visibility = Visible(games.Count == 0);
+        Calendar.Show(games, DateOnly.FromDateTime(DateTime.Now), games.Count > 0 ? _restoredMonth : null);
+        if (games.Count > 0) _restoredMonth = null;
+    }
+
+    /// <summary>The calendar's weeks share the height left, so a month fits one screen (24 and 32: the card's and the page's padding).</summary>
+    private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) => Calendar.SetRoom(e.NewSize.Height - 24 - 32 - 2);
+
+    private void Calendar_GameClick(object? sender, string gameId) => _navigator.Go("Game", gameId);
 
     private ScheduleRowItem ScheduleItemOf(ScheduleItem g)
     {
@@ -496,6 +513,7 @@ public sealed partial class TeamPage : Page, IPageState
         SchedulePanel.Visibility = Visible(selected == ScheduleTab);
         SplitsPanel.Visibility = Visible(selected == SplitsTab);
         RosterPanel.Visibility = Visible(selected == RosterTab);
+        if (IsLoaded) Motion.Enter(new FrameworkElement[] { OverviewPanel, SchedulePanel, SplitsPanel, RosterPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
