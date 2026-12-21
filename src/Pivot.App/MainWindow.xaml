@@ -61,6 +61,16 @@
                                Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
             </DataTemplate>
+            <DataTemplate x:Key="SearchRecentTemplate" x:DataType="local:SearchRecentRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE81C;" FontSize="16" Width="20"
+                              VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="{x:Bind Detail}" VerticalAlignment="Center"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </DataTemplate>
         </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -98,68 +108,147 @@
                     </Button>
                 </StackPanel>
             </TitleBar.LeftHeader>
-        </TitleBar>
 
-        <NavigationView x:Name="Nav"
-                        Grid.Row="1"
-                        PaneDisplayMode="Left"
-                        IsBackButtonVisible="Collapsed"
-                        IsSettingsVisible="True">
-            <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players, teams and games" QueryIcon="Find"
-                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
-                                TextChanged="SearchBox_TextChanged"
-                                SuggestionChosen="SearchBox_SuggestionChosen"
-                                QuerySubmitted="SearchBox_QuerySubmitted">
-                    <AutoSuggestBox.ItemTemplateSelector>
-                        <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
-                                                         Empty="{StaticResource SearchEmptyTemplate}"
-                                                         Team="{StaticResource SearchTeamTemplate}"
-                                                         Game="{StaticResource SearchGameTemplate}"
-                                                         Day="{StaticResource SearchDayTemplate}"
-                                                         Player="{StaticResource SearchPlayerTemplate}" />
-                    </AutoSuggestBox.ItemTemplateSelector>
-                </AutoSuggestBox>
-            </NavigationView.AutoSuggestBox>
+            <!-- The title bar centres its content at the content's own size and keeps the space beside it draggable;
+                 FillWidthPanel makes that size "all the room there is, 600 at most", so the box shrinks with the window. -->
+            <TitleBar.Content>
+                <controls:FillWidthPanel MaxWidth="600" VerticalAlignment="Center">
+                    <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players, teams and games" QueryIcon="Find"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                    UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
+                                    GotFocus="SearchBox_GotFocus"
+                                    TextChanged="SearchBox_TextChanged"
+                                    SuggestionChosen="SearchBox_SuggestionChosen"
+                                    QuerySubmitted="SearchBox_QuerySubmitted">
+                        <AutoSuggestBox.ItemTemplateSelector>
+                            <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
+                                                             Empty="{StaticResource SearchEmptyTemplate}"
+                                                             Team="{StaticResource SearchTeamTemplate}"
+                                                             Game="{StaticResource SearchGameTemplate}"
+                                                             Day="{StaticResource SearchDayTemplate}"
+                                                             Player="{StaticResource SearchPlayerTemplate}"
+                                                             Recent="{StaticResource SearchRecentTemplate}" />
+                        </AutoSuggestBox.ItemTemplateSelector>
+                    </AutoSuggestBox>
+                </controls:FillWidthPanel>
+            </TitleBar.Content>
 
-            <NavigationView.MenuItems>
-                <NavigationViewItem Content="Home" Tag="Home" Icon="Home" />
-                <NavigationViewItem Content="Compare" Tag="Compare" Icon="Switch" />
-                <NavigationViewItem Content="Teams" Tag="Teams" Icon="People" />
-                <NavigationViewItem Content="Standings" Tag="Standings" Icon="List" />
-                <NavigationViewItem Content="Games" Tag="Games" Icon="Calendar" />
-                <NavigationViewItem Content="Saved" Tag="Saved" Icon="Save" />
-            </NavigationView.MenuItems>
-
-            <NavigationView.PaneFooter>
-                <Grid Margin="16,8,8,8" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="8"
-                                    Visibility="{x:Bind ShowStatus(ViewModel.IsSyncing, ViewModel.SyncStatusText), Mode=OneWay}">
-                            <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
-                                          Visibility="{x:Bind ViewModel.IsSyncing, Mode=OneWay}" />
-                            <TextBlock Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" MaxWidth="160" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="{x:Bind ViewModel.LastUpdatedText, Mode=OneWay}"
-                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextWrapping="Wrap" MaxWidth="184" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Width="36" Height="32" Padding="0" VerticalAlignment="Center"
+            <TitleBar.RightHeader>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <StackPanel.Resources>
+                        <!-- Same flat title bar button as Back and Forward. -->
+                        <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                    </StackPanel.Resources>
+                    <ProgressRing Width="16" Height="16" VerticalAlignment="Center"
+                                  IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
+                                  Visibility="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
+                                  AutomationProperties.Name="Syncing" />
+                    <TextBlock Text="{x:Bind StatusLine(ViewModel.IsSyncing, ViewModel.LastUpdatedText), Mode=OneWay}"
+                               ToolTipService.ToolTip="{x:Bind StatusDetail(ViewModel.IsSyncing, ViewModel.SyncStatusText, ViewModel.LastUpdatedText), Mode=OneWay}"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="200"
+                               VerticalAlignment="Center" />
+                    <Button Width="40" Height="32" Padding="0" VerticalAlignment="Center"
                             ToolTipService.ToolTip="Refresh now" AutomationProperties.Name="Refresh now"
                             IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
                             Click="RefreshButton_Click">
                         <FontIcon Glyph="&#xE72C;" FontSize="14" />
                     </Button>
-                </Grid>
-            </NavigationView.PaneFooter>
+                </StackPanel>
+            </TitleBar.RightHeader>
+        </TitleBar>
+
+        <!-- A fixed Store-style rail: PaneDisplayMode="Left" keeps NavigationView in its Expanded mode at every width
+             (only Auto adapts to the window), so with the toggle hidden it never collapses or turns into a hamburger. -->
+        <NavigationView x:Name="Nav"
+                        Grid.Row="1"
+                        PaneDisplayMode="Left"
+                        IsPaneToggleButtonVisible="False"
+                        IsPaneOpen="True"
+                        OpenPaneLength="76"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="False">
+            <NavigationView.Resources>
+                <!--
+                    An item's icon sits above its label, both inside Content (no Icon, so the icon column shrinks to 8);
+                    20 + 4 + a 16 px caption line + 8 above and below makes it 56 tall, 60 with the item's own margin.
+                    The left-pane item template puts Content between fixed insets, 12 px on the left (the 8 px icon
+                    column plus a 4 px margin) and 22 px on the right (14 + 8), leaving about 36 px in a 76 px pane.
+                    These margins hand that back, so labels like "Standings" fit and centre on the whole item.
+                -->
+                <Style x:Key="RailItemContent" TargetType="StackPanel">
+                    <Setter Property="Margin" Value="-12,0,-22,0" />
+                    <Setter Property="Padding" Value="0,8" />
+                    <Setter Property="Spacing" Value="4" />
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
+                <Style x:Key="RailIcon" TargetType="FontIcon">
+                    <Setter Property="FontSize" Value="20" />
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                </Style>
+                <Style x:Key="RailLabel" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="12" />
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                    <Setter Property="TextWrapping" Value="NoWrap" />
+                </Style>
+            </NavigationView.Resources>
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem Tag="Home" AutomationProperties.Name="Home">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE10F;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Home" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Games" AutomationProperties.Name="Games">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE163;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Games" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Standings" AutomationProperties.Name="Standings">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE14C;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Standings" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Teams" AutomationProperties.Name="Teams">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE125;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Teams" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Compare" AutomationProperties.Name="Compare">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE13C;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Compare" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Saved" AutomationProperties.Name="Saved">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE105;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Saved" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <!-- Settings is a footer item rather than the built-in one, so it can take the same icon-over-label layout. -->
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Tag="Settings" AutomationProperties.Name="Settings">
+                    <StackPanel Style="{StaticResource RailItemContent}">
+                        <FontIcon Glyph="&#xE115;" Style="{StaticResource RailIcon}" />
+                        <TextBlock Text="Settings" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
             <Grid>
                 <Grid.RowDefinitions>

@@ -23,6 +23,9 @@ public abstract record SearchRow
     /// <summary>Opens what the row stands for.</summary>
     public virtual void Open(Navigator navigator) { }
 
+    /// <summary>What to keep in the recent searches once this row is opened; null for rows that can't be opened.</summary>
+    public virtual RecentSearch? ToRecent() => null;
+
     public static List<SearchRow> From(IReadOnlyList<SearchGroup> groups)
     {
         if (groups.Count == 0) return new List<SearchRow> { new SearchEmptyRow() };
@@ -66,6 +69,9 @@ public sealed record SearchTeamRow(TeamResult Team) : SearchRow
     public string Detail => Team.Abbreviation;
     public override string Label => $"{Team.Name}, team";
     public override void Open(Navigator navigator) => navigator.Go("Team", new TeamRef(Team.TeamId, Team.Season));
+
+    public override RecentSearch ToRecent() =>
+        new(RecentKind.Team, Team.TeamId.ToString(CultureInfo.InvariantCulture), Team.Season, Text, Detail);
 }
 
 public sealed record SearchGameRow(GameResult Game) : SearchRow
@@ -82,6 +88,8 @@ public sealed record SearchGameRow(GameResult Game) : SearchRow
     public string Detail => $"{Game.Date.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)} · {Game.Status}";
     public override string Label => $"{Text}, {Detail}, game";
     public override void Open(Navigator navigator) => navigator.Go("Game", Game.GameId);
+
+    public override RecentSearch ToRecent() => new(RecentKind.Game, Game.GameId, "", Text, Detail);
 }
 
 public sealed record SearchDayRow(DayResult Day) : SearchRow
@@ -90,6 +98,12 @@ public sealed record SearchDayRow(DayResult Day) : SearchRow
     public string Detail => Day.GameCount == 1 ? "1 game" : $"{Day.GameCount} games";
     public override string Label => $"{Text}, {Detail}, day";
     public override void Open(Navigator navigator) => navigator.Go("Games", Day.Date);
+
+    public override RecentSearch ToRecent() =>
+        new(RecentKind.Day, Day.Date.ToString(RecentDayFormat, CultureInfo.InvariantCulture), "", Text, Detail);
+
+    /// <summary>How a day is written as a recent search's Id.</summary>
+    public const string RecentDayFormat = "yyyy-MM-dd";
 }
 
 public sealed record SearchPlayerRow(Player Player) : SearchRow
@@ -99,6 +113,43 @@ public sealed record SearchPlayerRow(Player Player) : SearchRow
     public string Detail => $"{Player.FromYear}–{Player.ToYear + 1}";
     public override string Label => $"{Player.Name}, player";
     public override void Open(Navigator navigator) => navigator.Go("Player", Player.PlayerId);
+
+    public override RecentSearch ToRecent() =>
+        new(RecentKind.Player, Player.PlayerId.ToString(CultureInfo.InvariantCulture), "", Text, Detail);
+}
+
+/// <summary>
+/// A result chosen before, shown while the box is empty. It opens by its saved id, so an item that no longer exists
+/// (a database reset, say) lands on that page's own "not found" state. An id that doesn't parse opens nothing.
+/// </summary>
+public sealed record SearchRecentRow(RecentSearch Recent) : SearchRow
+{
+    public string Text => Recent.Text ?? "";
+    public string Detail => Recent.Detail ?? "";
+    public override string Label => Detail.Length == 0 ? $"{Text}, recent" : $"{Text}, {Detail}, recent";
+
+    public override RecentSearch ToRecent() => Recent; // opening it again moves it to the front
+
+    public override void Open(Navigator navigator)
+    {
+        var id = Recent.Id ?? "";
+        switch (Recent.Kind)
+        {
+            case RecentKind.Team when int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var teamId):
+                navigator.Go("Team", new TeamRef(teamId, Recent.Season ?? ""));
+                break;
+            case RecentKind.Game when id.Length > 0:
+                navigator.Go("Game", id);
+                break;
+            case RecentKind.Day when DateOnly.TryParseExact(id, SearchDayRow.RecentDayFormat, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var day):
+                navigator.Go("Games", day);
+                break;
+            case RecentKind.Player when int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var playerId):
+                navigator.Go("Player", playerId);
+                break;
+        }
+    }
 }
 
 /// <summary>Picks a row's template by its type.</summary>
@@ -110,6 +161,7 @@ public sealed class SearchRowTemplateSelector : DataTemplateSelector
     public DataTemplate? Game { get; set; }
     public DataTemplate? Day { get; set; }
     public DataTemplate? Player { get; set; }
+    public DataTemplate? Recent { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
@@ -119,6 +171,7 @@ public sealed class SearchRowTemplateSelector : DataTemplateSelector
         SearchGameRow => Game,
         SearchDayRow => Day,
         SearchPlayerRow => Player,
+        SearchRecentRow => Recent,
         _ => null,
     };
 

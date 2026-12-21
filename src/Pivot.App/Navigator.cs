@@ -36,7 +36,7 @@ public sealed class Navigator
     }
 
     /// <summary>
-    /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (the NavigationView's settings item); and, with no nav item, Player (takes an int player id),
+    /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
     /// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
     /// </summary>
     public void Go(string tag, object? parameter = null)
@@ -144,9 +144,10 @@ public sealed class Navigator
     private void Select(string tag)
     {
         if (_nav == null) return;
-        var item = tag == "Settings"
-            ? _nav.SettingsItem
-            : _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
+        // Settings is a footer item with its own tag; the built-in settings item is the fallback if it's shown instead.
+        var item = _nav.MenuItems.Concat(_nav.FooterMenuItems).OfType<NavigationViewItem>()
+                       .FirstOrDefault(i => (string?)i.Tag == tag)
+                   ?? (tag == "Settings" && _nav.IsSettingsVisible ? _nav.SettingsItem : null);
         if (ReferenceEquals(_nav.SelectedItem, item)) return;
         _selecting = true;
         try { _nav.SelectedItem = item; } // null for Player, Game, Team and TeamCompare, which have no nav item

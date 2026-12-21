@@ -2,6 +2,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Pivot.Core.Data;
 using Pivot.Core.Search;
 using Pivot.Core.ViewModels;
@@ -29,6 +30,9 @@ public sealed partial class MainWindow : Window
 
         // Mouse side buttons: handledEventsToo, so a page control that handles the press doesn't swallow them.
         RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(RootGrid_PointerPressed), true);
+        // A click into the empty box that already has focus (the list closed with Escape, say) reopens the recents;
+        // the inner TextBox handles the press, hence handledEventsToo.
+        SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SearchBox_PointerPressed), true);
 
         navigator.HistoryChanged += (_, _) => UpdateHistoryButtons();
         navigator.Attach(ContentFrame, Nav);
@@ -44,9 +48,14 @@ public sealed partial class MainWindow : Window
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
 
-    /// <summary>The ring-and-status line shows while syncing or once there is something to say.</summary>
-    public Visibility ShowStatus(bool isSyncing, string? status) =>
-        isSyncing || !string.IsNullOrEmpty(status) ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The one status line in the title bar: "Syncing…" during a run, otherwise when data was last updated.</summary>
+    public string StatusLine(bool isSyncing, string lastUpdated) => isSyncing ? "Syncing…" : lastUpdated;
+
+    /// <summary>The status line's tooltip: the full sync status ("Syncing 2025-26 · 3 of 10", "Up to date") and the last update.</summary>
+    public string StatusDetail(bool isSyncing, string? syncStatus, string lastUpdated) =>
+        string.IsNullOrEmpty(syncStatus) ? lastUpdated
+        : isSyncing ? syncStatus
+        : $"{syncStatus} · {lastUpdated}";
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => _ = ViewModel.StartSyncAsync();
 
@@ -98,14 +107,42 @@ public sealed partial class MainWindow : Window
 
     // ---- Search ----
 
-    private int _searchVersion;
-    private string? _shownFor; // the text the suggestion list was built for
+    private int _searchVersion; // bumped by every new list request; only the newest one may fill the list
+    private string? _shownFor; // the text the suggestion list was built for (null while it shows recents)
+    private Task _recentWrite = Task.CompletedTask; // RecentSearches.Add is read-modify-write: one at a time, in order
+
+    // Tabbing or clicking into the empty box shows the recent searches. Focus the app gives the box by itself (at start-up,
+    // or coming back to the window) is Programmatic and opens nothing.
+    private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is Control { FocusState: FocusState.Programmatic }) return;
+        if (SearchBox.Text.Length == 0) ShowRecents();
+    }
+
+    private void SearchBox_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (SearchBox.Text.Length == 0 && !SearchBox.IsSuggestionListOpen && IsSearchFocused()) ShowRecents();
+    }
+
+    /// <summary>Whether keyboard focus is in the search box (on its inner text box).</summary>
+    private bool IsSearchFocused()
+    {
+        if (SearchBox.XamlRoot is not { } root) return false;
+        for (var e = FocusManager.GetFocusedElement(root) as DependencyObject; e != null; e = VisualTreeHelper.GetParent(e))
+            if (ReferenceEquals(e, SearchBox)) return true;
+        return false;
+    }
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        var version = ++_searchVersion; // any older search still running is now stale
         var text = sender.Text;
+        if (text.Length == 0)
+        {
+            ShowRecents(); // cleared back to empty while typing: the recents come back
+            return;
+        }
+        var version = ++_searchVersion; // any older search or recents load still running is now stale
         if (text.Trim().Length < 2)
         {
             sender.ItemsSource = null;
@@ -124,13 +161,43 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    /// <summary>
+    /// Loads the recent searches off the UI thread, after any save still in flight, and shows them under a "Recent"
+    /// header. Typing after this bumps the version, so a late load never replaces live results. No recents, no list.
+    /// </summary>
+    private void ShowRecents()
+    {
+        var version = ++_searchVersion;
+        var queue = DispatcherQueue;
+        _ = _recentWrite.ContinueWith(_ => LoadRecents(), TaskScheduler.Default).ContinueWith(t =>
+        {
+            queue.TryEnqueue(() =>
+            {
+                // Stale, typed over, or focus has left the box while the load ran: show nothing.
+                if (version != _searchVersion || SearchBox.Text.Length != 0 || !IsSearchFocused()) return;
+                var recents = t.IsCompletedSuccessfully ? t.Result : Array.Empty<RecentSearch>();
+                _shownFor = null;
+                if (recents.Count == 0)
+                {
+                    SearchBox.ItemsSource = null;
+                    SearchBox.IsSuggestionListOpen = false;
+                    return;
+                }
+                var rows = new List<SearchRow> { new SearchHeaderRow("Recent") };
+                rows.AddRange(recents.Select(r => new SearchRecentRow(r)));
+                SearchBox.ItemsSource = rows;
+                SearchBox.IsSuggestionListOpen = true;
+            });
+        }, TaskScheduler.Default);
+    }
+
     // No TextMemberPath (reflection binding, unsafe when trimmed), and UpdateTextOnSelect is off: the typed text stays.
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
     }
 
     // Clicking a suggestion, or Enter on a highlighted one, arrives with ChosenSuggestion set; a header or "No results"
-    // does nothing. Enter on plain text opens the first row that can be chosen.
+    // does nothing. Enter on plain text opens the first row that can be chosen. Whatever opens joins the recents.
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         SearchRow? row;
@@ -143,10 +210,42 @@ public sealed partial class MainWindow : Window
             row = shown ?? RunSearch(args.QueryText).FirstOrDefault(r => r.Selectable);
         }
         if (row == null) return;
-        _searchVersion++; // a search still running must not reopen the list
+        _searchVersion++; // a search or recents load still running must not reopen the list
         sender.Text = "";
         sender.ItemsSource = null;
+        _shownFor = null;
+        if (row.ToRecent() is { } recent) SaveRecent(recent);
         row.Open(_navigator);
+    }
+
+    /// <summary>Queues the save behind the previous one, on the pool with its own connection.</summary>
+    private void SaveRecent(RecentSearch recent)
+    {
+        _recentWrite = _recentWrite.ContinueWith(_ =>
+        {
+            try
+            {
+                using var db = _openDb();
+                RecentSearches.Add(db, recent);
+            }
+            catch (Exception)
+            {
+                // Not remembering a search is harmless; a database problem shows up in the sync status.
+            }
+        }, TaskScheduler.Default);
+    }
+
+    private IReadOnlyList<RecentSearch> LoadRecents()
+    {
+        try
+        {
+            using var db = _openDb();
+            return RecentSearches.Load(db);
+        }
+        catch (Exception)
+        {
+            return Array.Empty<RecentSearch>();
+        }
     }
 
     /// <summary>Runs on a background thread (or on Enter, for a text no list has shown yet), with its own connection.</summary>
