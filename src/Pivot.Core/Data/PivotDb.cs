@@ -376,6 +376,32 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>Every team-season row (id, season, city, name, abbreviation), oldest first within a team. Read once for search.</summary>
+    public IReadOnlyList<TeamSeason> GetTeamNames()
+    {
+        using var cmd = Cmd("SELECT team_id, season, city, name, abbreviation FROM team_seasons ORDER BY team_id, season");
+        using var r = cmd.ExecuteReader();
+        var list = new List<TeamSeason>();
+        while (r.Read()) list.Add(new TeamSeason(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4)));
+        return list;
+    }
+
+    /// <summary>Games between two teams in either arrangement, newest first.</summary>
+    public IReadOnlyList<GameSummary> GetGamesBetween(int teamA, int teamB, int limit)
+    {
+        if (limit <= 0) return Array.Empty<GameSummary>();
+        using var cmd = Cmd(GameSelect +
+            "WHERE (g.home_team_id = $a AND g.away_team_id = $b) OR (g.home_team_id = $b AND g.away_team_id = $a) " +
+            "ORDER BY g.date DESC, g.game_id DESC LIMIT $limit");
+        cmd.Set("$a", teamA);
+        cmd.Set("$b", teamB);
+        cmd.Set("$limit", limit);
+        using var r = cmd.ExecuteReader();
+        var list = new List<GameSummary>();
+        while (r.Read()) list.Add(ReadGame(r));
+        return list;
+    }
+
     public DateOnly? LatestGameDateOnOrBefore(DateOnly date)
     {
         using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date");

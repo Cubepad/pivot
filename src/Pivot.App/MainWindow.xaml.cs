@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Pivot.Core.Data;
+using Pivot.Core.Search;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
@@ -95,50 +96,65 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";
+    // ---- Search ----
 
-    // ---- Player search ----
+    private int _searchVersion;
 
     private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        sender.Description = null; // typing clears the last "No player found"
-        sender.ItemsSource = Search(sender.Text);
-    }
-
-    // No TextMemberPath (reflection binding, unsafe when trimmed): show the highlighted player's name ourselves.
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        if (args.SelectedItem is Player player) sender.Text = player.Name;
-    }
-
-    // Clicking a suggestion, or Enter on a highlighted one, arrives here with ChosenSuggestion set.
-    // SuggestionChosen only sets the text: it also fires while arrowing through the list.
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        var player = args.ChosenSuggestion as Player ?? Search(args.QueryText).FirstOrDefault();
-        if (player == null)
+        var version = ++_searchVersion; // any older search still running is now stale
+        var text = sender.Text;
+        if (text.Trim().Length < 2)
         {
-            sender.Description = string.IsNullOrWhiteSpace(args.QueryText) ? null : "No player found";
+            sender.ItemsSource = null;
             return;
         }
-        sender.Description = null;
-        sender.Text = "";
-        sender.ItemsSource = null;
-        _navigator.Go("Player", player.PlayerId);
+        _ = Task.Run(() => RunSearch(text)).ContinueWith(t =>
+        {
+            // Back on the UI thread; only the newest text's result is shown.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (version == _searchVersion) sender.ItemsSource = t.IsCompletedSuccessfully ? t.Result : null;
+            });
+        });
     }
 
-    private IReadOnlyList<Player> Search(string text)
+    // No TextMemberPath (reflection binding, unsafe when trimmed), and UpdateTextOnSelect is off: the typed text stays.
+    private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (string.IsNullOrWhiteSpace(text)) return [];
+    }
+
+    // Clicking a suggestion, or Enter on a highlighted one, arrives with ChosenSuggestion set; a header or "No results"
+    // does nothing. Enter on plain text opens the first row that can be chosen.
+    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        SearchRow? row;
+        if (args.ChosenSuggestion is SearchRow chosen) row = chosen.Selectable ? chosen : null;
+        else if (args.QueryText.Trim().Length < 2) row = null;
+        else
+        {
+            var shown = (sender.ItemsSource as IEnumerable<SearchRow>)?.FirstOrDefault(r => r.Selectable);
+            row = shown ?? RunSearch(args.QueryText).FirstOrDefault(r => r.Selectable);
+        }
+        if (row == null) return;
+        _searchVersion++; // a search still running must not reopen the list
+        sender.Text = "";
+        sender.ItemsSource = null;
+        row.Open(_navigator);
+    }
+
+    /// <summary>Runs on a background thread (or on Enter, for a text no list has shown yet), with its own connection.</summary>
+    private List<SearchRow> RunSearch(string text)
+    {
         try
         {
             using var db = _openDb();
-            return db.SearchPlayers(text, 8);
+            return SearchRow.From(SearchService.Search(db, text, DateOnly.FromDateTime(DateTime.Now)));
         }
         catch (Exception)
         {
-            return []; // a database problem shows up in the sync status; the box just finds nothing
+            return new List<SearchRow>(); // a database problem shows up in the sync status; the box just finds nothing
         }
     }
 }

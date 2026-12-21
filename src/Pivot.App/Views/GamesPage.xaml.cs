@@ -54,7 +54,11 @@ public sealed partial class GamesPage : Page, IPageState
         base.OnNavigatedTo(e);
         // The first database read happens here, not in the constructor (inside Frame.Navigate), so a failure is shown
         // in the page instead of crashing navigation.
-        try { ViewModel.Load(); }
+        try
+        {
+            ViewModel.Load();
+            if (e.Parameter is DateOnly day) ViewModel.GoTo(day); // from search: that day, which has games
+        }
         catch (Exception ex) { ShowError("Couldn't load the games", ex); }
         RenderDate();
         RenderGames();
