@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:Pivot.Core.Data"
+    xmlns:controls="using:Pivot.App.Controls"
     xmlns:local="using:Pivot.App"
     Title="Pivot">
     <Window.SystemBackdrop>
@@ -63,8 +64,10 @@
                     <AutoSuggestBox.ItemTemplate>
                         <DataTemplate x:DataType="data:Player">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="{x:Bind Name}" />
-                                <TextBlock Text="{x:Bind local:MainWindow.Years(FromYear, ToYear)}"
+                                <PersonPicture DisplayName="{x:Bind Name}" Width="24" Height="24"
+                                               controls:Headshots.PlayerId="{x:Bind PlayerId}" />
+                                <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Bind local:MainWindow.Years(FromYear, ToYear)}" VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" />
                             </StackPanel>

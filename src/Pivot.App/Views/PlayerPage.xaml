@@ -76,7 +76,8 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <PersonPicture DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72" />
+                                <PersonPicture DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Width="72" Height="72"
+                                               controls:Headshots.PlayerId="{x:Bind ViewModel.PlayerId, Mode=OneWay}" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                     <TextBlock Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}"
                                                TextWrapping="Wrap" />

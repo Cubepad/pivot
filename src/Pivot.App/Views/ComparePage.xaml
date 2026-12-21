@@ -116,7 +116,8 @@
                                         CornerRadius="24" Padding="4,4,4,4">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Border BorderBrush="{x:Bind Brush}" BorderThickness="2" CornerRadius="20" Padding="2">
-                                            <PersonPicture DisplayName="{x:Bind Name}" Width="32" Height="32" />
+                                            <PersonPicture DisplayName="{x:Bind Name}" Width="32" Height="32"
+                                                          controls:Headshots.PlayerId="{x:Bind PlayerId}" />
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
                                             <HyperlinkButton Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
@@ -161,8 +162,10 @@
                             <AutoSuggestBox.ItemTemplate>
                                 <DataTemplate x:DataType="data:Player">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <TextBlock Text="{x:Bind Name}" />
-                                        <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}"
+                                        <PersonPicture DisplayName="{x:Bind Name}" Width="24" Height="24"
+                                                       controls:Headshots.PlayerId="{x:Bind PlayerId}" />
+                                        <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}" VerticalAlignment="Center"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>

@@ -29,7 +29,9 @@ public partial class PlayerViewModel : ObservableObject
     private bool _suppress;
     private bool _playsThisSeason;
 
-    public int PlayerId { get; private set; }
+    /// <summary>The loaded player's id; observable so the header headshot follows it.</summary>
+    [ObservableProperty]
+    public partial int PlayerId { get; private set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
