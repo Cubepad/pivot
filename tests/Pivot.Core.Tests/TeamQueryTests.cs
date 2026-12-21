@@ -238,4 +238,21 @@ public class TeamQueryTests
         Assert.Equal(roster, withSchedule.GetRoster(Sea, "2007-08"));
         Assert.Equal(averages.Ts("2007-08", Reg), withSchedule.GetLeagueAverages().Ts("2007-08", Reg));
     }
+
+    [Fact]
+    public void Last_results_are_regular_season_only_and_oldest_first()
+    {
+        using var db = Seed();
+        db.UpsertGames(new[]
+        {
+            new Game("C1", "2007-08", SeasonTypes.Cup, new DateOnly(2008, 1, 20), Sea, Lal, 70, 99),
+            new Game("X1", "2006-07", Reg, new DateOnly(2007, 1, 20), Sea, Lal, 70, 99),
+        });
+        // G1 won, G3 lost, G5 won. G2 has no score, G4 is a playoff game, C1 the Cup final, X1 another season.
+        var results = db.GetLastResults("2007-08", 10);
+        Assert.Equal(new[] { true, false, true }, results[Sea]);
+        Assert.Equal(new[] { false, true }, results[Lal]);
+        Assert.Equal(new[] { false, true }, db.GetLastResults("2007-08", 2)[Sea]); // the newest two, still oldest first
+        Assert.Empty(db.GetLastResults("1999-00", 10));
+    }
 }

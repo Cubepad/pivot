@@ -245,4 +245,21 @@ public sealed class StandingsViewModelTests : IDisposable
     [InlineData(8, "League", "2010-11", StandingsZone.None)]
     public void Zone_depends_on_rank_view_and_play_in_era(int rank, string view, string season, StandingsZone expected) =>
         Assert.Equal(expected, StandingsFormat.Zone(rank, view, season));
+
+    [Fact]
+    public void Rows_carry_their_last_results_and_a_team_without_games_has_none()
+    {
+        SeedSeason("2025-26");
+        using (var db = Open())
+            db.UpsertGames(new[]
+            {
+                new Game("G1", "2025-26", "Regular Season", new DateOnly(2026, 1, 5), 1, 3, 100, 98),
+                new Game("G2", "2025-26", "Regular Season", new DateOnly(2026, 1, 7), 3, 1, 100, 98),
+            });
+        var vm = NewVm();
+        vm.SelectedSeason = "2025-26";
+        Assert.Equal(new[] { true, false }, vm.Rows[0].Results);
+        Assert.Empty(vm.Rows[1].Results!);
+        Assert.Equal("1, Boston Celtics, 50-32, last 10 5-5", vm.Rows[0].ToString());
+    }
 }

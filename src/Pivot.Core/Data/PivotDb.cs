@@ -707,6 +707,32 @@ public sealed class PivotDb : IDisposable
         return r.Read() ? ReadGame(r) : null;
     }
 
+    /// <summary>
+    /// Each team's newest <paramref name="count"/> regular-season results in the season (true = won), oldest first.
+    /// A team with no finished games isn't in the dictionary.
+    /// </summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<bool>> GetLastResults(string season, int count)
+    {
+        using var cmd = Cmd(
+            "WITH played AS (SELECT * FROM games WHERE season = $season AND season_type = 'Regular Season' " +
+            "AND home_pts IS NOT NULL AND away_pts IS NOT NULL), " +
+            "sides AS (SELECT home_team_id AS team, date, game_id, home_pts > away_pts AS won FROM played " +
+            "UNION ALL SELECT away_team_id, date, game_id, away_pts > home_pts FROM played), " +
+            "ranked AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY team ORDER BY date DESC, game_id DESC) AS n FROM sides) " +
+            "SELECT team, won FROM ranked WHERE n <= $count ORDER BY team, n DESC");
+        cmd.Set("$season", season);
+        cmd.Set("$count", count);
+        var results = new Dictionary<int, IReadOnlyList<bool>>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            var team = r.GetInt32(0);
+            if (!results.TryGetValue(team, out var list)) results[team] = list = new List<bool>();
+            ((List<bool>)list).Add(r.GetInt32(1) != 0);
+        }
+        return results;
+    }
+
     public IReadOnlyList<TeamGameRow> GetSeasonTeamGames(string season, string seasonType)
     {
         using var cmd = Cmd(TeamGameSql("AND g.season_type = $type", ""));

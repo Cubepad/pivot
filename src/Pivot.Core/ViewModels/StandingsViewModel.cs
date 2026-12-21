@@ -7,10 +7,12 @@ namespace Pivot.Core.ViewModels;
 public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak,
-    StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "")
+    StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "",
+    IReadOnlyList<bool>? Results = null)
 {
     /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
-    public override string ToString() => $"{Rank}, {Team}, {Wins}-{Losses}";
+    public override string ToString() =>
+        $"{Rank}, {Team}, {Wins}-{Losses}" + (Results is null ? "" : $", last 10 {Last10}");
 }
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
@@ -116,17 +118,20 @@ public partial class StandingsViewModel : ObservableObject
     private List<StandingRowVm> Build()
     {
         IReadOnlyList<StandingRow> standings;
+        IReadOnlyDictionary<int, IReadOnlyList<bool>> results;
         var names = new Dictionary<int, TeamSeason?>();
         using (var db = _openDb())
         {
             standings = db.GetStandings(SelectedSeason);
+            results = db.GetLastResults(SelectedSeason, 10);
             foreach (var s in standings)
                 names[s.TeamId] = db.GetTeamSeason(s.TeamId, SelectedSeason);
         }
 
         StandingRowVm Make(StandingRow s, int rank, double gb)
         {
-            return StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason);
+            return StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason)
+                with { Results = results.GetValueOrDefault(s.TeamId) ?? [] };
         }
 
         if (View != "League")
