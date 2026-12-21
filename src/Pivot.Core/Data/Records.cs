@@ -16,11 +16,32 @@ public record SeasonSyncState(string Season, string SeasonType, DateTimeOffset? 
 
 public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, string Height, string Weight, string College, string Country, int? DraftYear, int? DraftRound, int? DraftNumber, DateTimeOffset FetchedAt);
 
-public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, string Mode, DateTimeOffset CreatedAt);
+/// <param name="Seasons">Each player's season, aligned with <paramref name="PlayerIds"/>; null means "use the player's default".</param>
+public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, IReadOnlyList<string?> Seasons, string Mode, DateTimeOffset CreatedAt);
 
 public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin);
 
-public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts);
+/// <param name="StartUtc">Scheduled tip-off, from the league schedule; null when unknown.</param>
+/// <param name="Status">League schedule status (see <see cref="GameStatus"/>); null for games only seen in a game log.</param>
+public record GameSummary(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, string HomeAbbr, string HomeName, int? HomePts, int AwayTeamId, string AwayAbbr, string AwayName, int? AwayPts,
+    DateTimeOffset? StartUtc = null, int? Status = null);
+
+/// <summary>A game from the league schedule (scheduleleaguev2): played or not, without points.</summary>
+/// <param name="Date">The game's day in Eastern time, as in the game logs.</param>
+/// <param name="StartUtc">Tip-off; null when unknown or TBD.</param>
+/// <param name="Status">1 scheduled, 2 live, 3 final, 4 postponed (see <see cref="GameStatus"/>).</param>
+public record ScheduledGame(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId,
+    DateTimeOffset? StartUtc, int Status);
+
+/// <summary>scheduleleaguev2's gameStatus values, plus Pivot's own <see cref="Postponed"/>.</summary>
+public static class GameStatus
+{
+    public const int Scheduled = 1;
+    public const int Live = 2;
+    public const int Final = 3;
+    /// <summary>Not an NBA.com gameStatus: Pivot stores 4 when the schedule's postponedStatus is "Y".</summary>
+    public const int Postponed = 4;
+}
 
 public record BoxLine(PlayerGameLine Line, string Name);
 

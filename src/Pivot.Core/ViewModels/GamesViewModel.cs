@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
@@ -5,11 +6,13 @@ using Pivot.Core.Games;
 namespace Pivot.Core.ViewModels;
 
 /// <summary>
-/// One game in the day's list. The sparkline comes from the cached flow only; Status is "Final", "Final/OT" or "Not final".
+/// One game in the day's list. The sparkline comes from the cached flow only. Status is "Final" or "Final/OT" for a
+/// played game; for one without a score it is "Live", "Final" (score not synced yet), the local tip-off time,
+/// "Scheduled" or "Not final" (see <see cref="GameStatusText.Unplayed"/>). Played is false until both scores are synced.
 /// The team ids and season pick the sparkline's team colours.
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
-    IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season);
+    IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true);
 
 /// <summary>Browse games by date. Reads SQLite only, from <see cref="Load"/> on; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
@@ -18,7 +21,12 @@ public partial class GamesViewModel : ObservableObject
 
     private readonly Func<PivotDb> _openDb;
     private readonly Func<DateOnly> _today;
+    private readonly TimeZoneInfo _zone;
+    private readonly CultureInfo _culture;
     private bool _suppress;
+    // True until the user moves to a day themselves: Refresh then follows the default day (e.g. to today once the
+    // first schedule sync brings today's games).
+    private bool _onDefaultDay = true;
 
     [ObservableProperty]
     public partial DateOnly Date { get; set; }
@@ -35,10 +43,14 @@ public partial class GamesViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Message { get; set; }
 
-    public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today)
+    /// <param name="zone">For tip-off times; the machine's zone by default.</param>
+    /// <param name="culture">For tip-off times; the current culture by default.</param>
+    public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today, TimeZoneInfo? zone = null, CultureInfo? culture = null)
     {
         _openDb = openDb;
         _today = today;
+        _zone = zone ?? TimeZoneInfo.Local;
+        _culture = culture ?? CultureInfo.CurrentCulture;
         // No database here: the page builds this inside Frame.Navigate, where a throw would crash navigation.
         _suppress = true;
         try { Date = today(); }
@@ -54,12 +66,19 @@ public partial class GamesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Re-reads the current day, e.g. after a sync, keeping the day the user is on. Only when nothing had been synced
-    /// yet (no games anywhere) and the day is still empty does it move to the default day (the latest game day on or
-    /// before today), so a first sync takes the empty page to real games.
+    /// Re-reads the current day, e.g. after a sync. While the user hasn't moved off the default day, it recomputes the
+    /// default day (the latest game day on or before today), so a sync that brings today's schedule moves the page to
+    /// today. A day the user went to is kept, except that when nothing had been synced yet (no games anywhere) and the
+    /// day is still empty it moves to the default day, so a first sync takes the empty page to real games.
     /// </summary>
     public void Refresh()
     {
+        if (_onDefaultDay)
+        {
+            SetDefaultDate();
+            Reload();
+            return;
+        }
         var wasUnsynced = Games.Count == 0 && !HasPrevious && !HasNext;
         Reload();
         if (!wasUnsynced || Games.Count > 0) return;
@@ -75,9 +94,15 @@ public partial class GamesViewModel : ObservableObject
         _suppress = true;
         try { Date = latest ?? now; }
         finally { _suppress = false; }
+        _onDefaultDay = true;
     }
 
-    public void GoTo(DateOnly date) => Date = date;
+    /// <summary>Shows a day the user chose; later refreshes keep it.</summary>
+    public void GoTo(DateOnly date)
+    {
+        _onDefaultDay = false;
+        Date = date;
+    }
 
     public void Previous()
     {
@@ -102,7 +127,7 @@ public partial class GamesViewModel : ObservableObject
     {
         var date = Date;
         using var db = _openDb();
-        var items = db.GetGamesOn(date).Select(g => Item(db, g)).ToList();
+        var items = db.GetGamesOn(date).Select(g => Item(db, g, _zone, _culture)).ToList();
         var hasPrevious = db.AdjacentGameDate(date, -1) != null;
         var hasNext = db.AdjacentGameDate(date, 1) != null;
         Games = items;
@@ -111,12 +136,12 @@ public partial class GamesViewModel : ObservableObject
         Message = items.Count > 0 ? null : hasPrevious || hasNext ? "No games on this day" : "No games synced yet";
     }
 
-    private static GameListItem Item(PivotDb db, GameSummary g)
+    private static GameListItem Item(PivotDb db, GameSummary g, TimeZoneInfo zone, CultureInfo culture)
     {
-        var flow = GameFlowJson.Deserialize(db.GetFlowJson(g.GameId));
-        var final = g.HomePts != null && g.AwayPts != null;
-        var status = !final ? "Not final" : flow is { Periods: > 4 } ? "Final/OT" : "Final";
+        var played = GameStatusText.Played(g);
+        var flow = played ? GameFlowJson.Deserialize(db.GetFlowJson(g.GameId)) : null;
+        var status = !played ? GameStatusText.Unplayed(g, zone, culture) : flow is { Periods: > 4 } ? "Final/OT" : "Final";
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
-            flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season);
+            flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played);
     }
 }

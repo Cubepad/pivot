@@ -256,4 +256,54 @@ public sealed class GameViewModelTests : IDisposable
         Assert.EndsWith("\u00b7 Not final", vm.SubText);
         Assert.StartsWith("Wed 5 Feb 2025 \u00b7 Regular Season", vm.SubText);
     }
+
+    // ---- Games from the league schedule, not played (or not synced) yet ----
+
+    private static readonly TimeZoneInfo Eastern =
+        TimeZoneInfo.CreateCustomTimeZone("Test Eastern", TimeSpan.FromHours(-5), "Test Eastern", "Test Eastern");
+
+    private GameViewModel ScheduleVm() =>
+        new(Open, new GameDetailsService(_client, Open), null, Eastern, System.Globalization.CultureInfo.InvariantCulture);
+
+    private void Schedule(string id, int status, DateTimeOffset? start)
+    {
+        using var db = Open();
+        db.UpsertSchedule(new[] { new ScheduledGame(id, "2024-25", "Regular Season", new DateOnly(2025, 2, 20), Bos, Lal, start, status) });
+    }
+
+    [Theory]
+    [InlineData(1, true, "19:30")]
+    [InlineData(1, false, "Scheduled")]
+    [InlineData(2, true, "Live")]
+    [InlineData(3, true, "Final")]
+    public async Task Unplayed_game_shows_the_matchup_and_never_fetches_details(int status, bool hasTime, string expected)
+    {
+        Schedule("S1", status, hasTime ? new DateTimeOffset(2025, 2, 21, 0, 30, 0, TimeSpan.Zero) : null);
+        var vm = ScheduleVm();
+
+        vm.Load("S1");
+        await vm.LastLoad!;
+
+        Assert.Empty(_client.Calls); // no box score or play-by-play request
+        Assert.False(vm.NotFound);
+        Assert.Equal("LAL @ BOS", vm.HeaderText);
+        Assert.Equal($"Thu 20 Feb 2025 \u00b7 Regular Season \u00b7 {expected}", vm.SubText);
+        Assert.False(vm.FlowLoading);
+        Assert.Null(vm.Flow);
+        Assert.Equal(GameViewModel.NoBoxScoreMessage, vm.FlowMessage);
+        Assert.Empty(vm.Teams);
+        using var db = Open();
+        Assert.Equal(new GameDetailsState(false, false, false), db.GetDetailsState("S1")); // nothing cached or poisoned
+    }
+
+    [Fact]
+    public async Task Game_without_a_score_from_the_log_never_fetches_details()
+    {
+        var vm = Vm();
+        vm.Load("G2");
+        await vm.LastLoad!;
+        Assert.Empty(_client.Calls);
+        Assert.EndsWith("\u00b7 Not final", vm.SubText);
+        Assert.Equal(GameViewModel.NoBoxScoreMessage, vm.FlowMessage);
+    }
 }

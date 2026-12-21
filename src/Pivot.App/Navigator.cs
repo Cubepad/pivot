@@ -1,18 +1,30 @@
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using Pivot.App.Views;
+using Pivot.Core.Navigation;
 
 namespace Pivot.App;
 
 /// <summary>
 /// The one way to move between pages. Navigates the Frame and keeps the NavigationView selection in step,
-/// without the selection change navigating a second time.
+/// without the selection change navigating a second time. Keeps the back/forward history; the Frame's own
+/// back stack is cleared after every navigation, so this history is the only one.
 /// </summary>
 public sealed class Navigator
 {
+    private readonly NavHistory _history = new();
     private Frame? _frame;
     private NavigationView? _nav;
     private bool _selecting;
+    private bool _navigating;
     private object? _lastParameter;
+
+    public bool CanGoBack => _history.CanGoBack;
+
+    public bool CanGoForward => _history.CanGoForward;
+
+    /// <summary>Raised on the UI thread after every navigation: CanGoBack and CanGoForward may have changed.</summary>
+    public event EventHandler? HistoryChanged;
 
     /// <summary>Called once by MainWindow after InitializeComponent.</summary>
     public void Attach(Frame frame, NavigationView nav)
@@ -24,51 +36,119 @@ public sealed class Navigator
     }
 
     /// <summary>
-/// Tags: Home, Compare, Teams, Standings, Games, Saved; and, with no nav item, Player (takes an int player id),
-/// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
-/// </summary>
+    /// Tags: Home, Compare, Teams, Standings, Games, Saved, Settings (the NavigationView's settings item); and, with no nav item, Player (takes an int player id),
+    /// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
+    /// </summary>
     public void Go(string tag, object? parameter = null)
     {
         Navigate(tag, parameter);
         Select(tag);
     }
 
+    public void GoBack() => Travel(back: true);
+
+    public void GoForward() => Travel(back: false);
+
     private void OnSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_selecting) return;
-        if (args.SelectedItem is NavigationViewItem { Tag: string tag }) Navigate(tag, null);
+        if (args.IsSettingsSelected) Navigate("Settings", null);
+        else if (args.SelectedItem is NavigationViewItem { Tag: string tag }) Navigate(tag, null);
     }
 
+    /// <summary>A new navigation: adds a history entry, dropping anything forward of the current one.</summary>
     private void Navigate(string tag, object? parameter)
     {
-        if (_frame == null) throw new InvalidOperationException("Navigator is not attached.");
-        var (page, arg) = tag switch
-        {
-            "Compare" => (typeof(ComparePage), parameter),
-            "Saved" => (typeof(SavedPage), parameter),
-            "Standings" => (typeof(StandingsPage), parameter),
-            "Games" => (typeof(GamesPage), parameter),
-            "Player" => (typeof(PlayerPage), parameter), // the int player id
-            "Game" => (typeof(GamePage), parameter), // the string game id
-            "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard below works
-            "Teams" => (typeof(TeamsPage), parameter),
-            "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
-            _ => (typeof(PlaceholderPage), (object?)tag),
-        };
+        var frame = _frame ?? throw new InvalidOperationException("Navigator is not attached.");
+        var (page, arg) = Resolve(tag, parameter);
 
         // Second guard against double navigation: already showing exactly this page.
-        if (_frame.CurrentSourcePageType == page && Equals(_lastParameter, arg)) return;
-        _lastParameter = arg;
-        _frame.Navigate(page, arg);
+        if (frame.CurrentSourcePageType == page && Equals(_lastParameter, arg)) return;
+        SaveCurrentState();
+        if (!Show(frame, page, arg, null)) return;
+        _history.Push(tag, parameter);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Moves one entry back or forward and shows it with its saved state. Ignored while a navigation is still inside
+    /// Frame.Navigate, so a burst of presses moves one step per finished navigation and the index stays in step.
+    /// </summary>
+    private void Travel(bool back)
+    {
+        if (_frame is not { } frame || _navigating) return;
+        if (back ? !_history.CanGoBack : !_history.CanGoForward) return;
+
+        SaveCurrentState();
+        var entry = back ? _history.Back() : _history.Forward();
+        if (entry == null) return;
+
+        var (page, arg) = Resolve(entry.Tag, entry.Parameter);
+        var shown = false;
+        try { shown = Show(frame, page, arg, new SuppressNavigationTransitionInfo()); }
+        finally
+        {
+            // The page didn't change (cancelled or threw): put the index back on the page still showing.
+            if (!shown)
+            {
+                if (back) _history.Forward();
+                else _history.Back();
+                HistoryChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        if (!shown) return;
+
+        Select(entry.Tag);
+        if (entry.State != null && frame.Content is IPageState state) state.RestoreState(entry.State);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static (Type Page, object? Arg) Resolve(string tag, object? parameter) => tag switch
+    {
+        "Compare" => (typeof(ComparePage), parameter),
+        "Saved" => (typeof(SavedPage), parameter),
+        "Standings" => (typeof(StandingsPage), parameter),
+        "Games" => (typeof(GamesPage), parameter),
+        "Player" => (typeof(PlayerPage), parameter), // the int player id
+        "Game" => (typeof(GamePage), parameter), // the string game id
+        "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard works
+        "Teams" => (typeof(TeamsPage), parameter),
+        "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
+        "Settings" => (typeof(SettingsPage), parameter),
+        _ => (typeof(PlaceholderPage), (object?)tag),
+    };
+
+    /// <summary>Keeps the leaving page's choices on its history entry, for Back or Forward to restore.</summary>
+    private void SaveCurrentState()
+    {
+        if (_frame?.Content is IPageState page) _history.SaveState(page.SaveState());
+    }
+
+    private bool Show(Frame frame, Type page, object? arg, NavigationTransitionInfo? transition)
+    {
+        _navigating = true;
+        try
+        {
+            var shown = transition == null ? frame.Navigate(page, arg) : frame.Navigate(page, arg, transition);
+            if (shown) _lastParameter = arg;
+            return shown;
+        }
+        finally
+        {
+            _navigating = false;
+            frame.BackStack.Clear();
+        }
     }
 
     private void Select(string tag)
     {
         if (_nav == null) return;
-        var item = _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
+        var item = tag == "Settings"
+            ? _nav.SettingsItem
+            : _nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string?)i.Tag == tag);
         if (ReferenceEquals(_nav.SelectedItem, item)) return;
         _selecting = true;
-        try { _nav.SelectedItem = item; } // null for Player and Game, which have no nav item
+        try { _nav.SelectedItem = item; } // null for Player, Game, Team and TeamCompare, which have no nav item
         finally { _selecting = false; }
     }
 }

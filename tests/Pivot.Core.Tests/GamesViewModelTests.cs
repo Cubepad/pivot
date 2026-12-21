@@ -197,4 +197,137 @@ public sealed class GamesViewModelTests : IDisposable
         Assert.Null(vm.Games[0].Sparkline);
         Assert.Equal("Final", vm.Games[0].Status);
     }
+
+    // ---- Scheduled games (league schedule) ----
+
+    private static readonly TimeZoneInfo Eastern =
+        TimeZoneInfo.CreateCustomTimeZone("Test Eastern", TimeSpan.FromHours(-5), "Test Eastern", "Test Eastern");
+    private static readonly DateOnly Today = new(2025, 2, 20);
+
+    private void SeedSchedule()
+    {
+        Seed();
+        using var db = Open();
+        db.UpsertSchedule(new[]
+        {
+            new ScheduledGame("T1", "2024-25", "Regular Season", Today, Bos, Lal, new DateTimeOffset(2025, 2, 20, 20, 0, 0, TimeSpan.Zero), 2),
+            new ScheduledGame("T2", "2024-25", "Regular Season", Today, Lal, Bos, new DateTimeOffset(2025, 2, 21, 0, 30, 0, TimeSpan.Zero), 1),
+            new ScheduledGame("T3", "2024-25", "Regular Season", Today, Bos, Lal, new DateTimeOffset(2025, 2, 20, 17, 0, 0, TimeSpan.Zero), 3),
+            new ScheduledGame("T4", "2024-25", "Regular Season", Today, Lal, Bos, null, 1),
+            new ScheduledGame("F1", "2024-25", "Regular Season", new DateOnly(2025, 3, 2), Bos, Lal, null, 1),
+            new ScheduledGame("B1", "2024-25", "Regular Season", new DateOnly(2025, 2, 8), Bos, Lal, null, 3), // already logged
+        });
+    }
+
+    private GamesViewModel ScheduleVm(DateOnly today, System.Globalization.CultureInfo? culture = null)
+    {
+        var vm = new GamesViewModel(Open, () => today, Eastern, culture ?? System.Globalization.CultureInfo.InvariantCulture);
+        vm.Load();
+        return vm;
+    }
+
+    [Fact]
+    public void Opens_on_today_when_today_has_scheduled_games()
+    {
+        SeedSchedule();
+        var vm = ScheduleVm(Today);
+        Assert.Equal(Today, vm.Date);
+        Assert.Equal(new[] { "T1", "T2", "T3", "T4" }, vm.Games.Select(g => g.GameId));
+        Assert.Null(vm.Message);
+        Assert.True(vm.HasNext); // the rest of the schedule
+    }
+
+    [Fact]
+    public void Unplayed_games_show_live_final_tip_off_time_or_scheduled()
+    {
+        SeedSchedule();
+        var byId = ScheduleVm(Today).Games.ToDictionary(g => g.GameId);
+        Assert.Equal("Live", byId["T1"].Status);
+        Assert.Equal("19:30", byId["T2"].Status); // 00:30 UTC on the 21st is 7:30 pm Eastern on the 20th
+        Assert.Equal("Final", byId["T3"].Status); // final on NBA.com, score not synced yet
+        Assert.Equal("Scheduled", byId["T4"].Status);
+        Assert.All(byId.Values, g => Assert.Null(g.HomePts));
+        Assert.All(byId.Values, g => Assert.False(g.Played));
+    }
+
+    [Fact]
+    public void Tip_off_time_uses_the_cultures_short_time_pattern()
+    {
+        SeedSchedule();
+        var us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        var t2 = ScheduleVm(Today, us).Games.Single(g => g.GameId == "T2");
+        Assert.Equal(new DateTime(2025, 2, 20, 19, 30, 0).ToString("t", us), t2.Status);
+    }
+
+    [Fact]
+    public void Logged_games_keep_their_final_wording_after_the_schedule()
+    {
+        SeedSchedule();
+        var vm = ScheduleVm(Today);
+        vm.GoTo(new DateOnly(2025, 2, 8));
+        var b1 = Assert.Single(vm.Games);
+        Assert.Equal(("Final", 90, 100, true), (b1.Status, b1.AwayPts, b1.HomePts, b1.Played));
+        vm.GoTo(new DateOnly(2025, 2, 4));
+        Assert.Equal("Not final", vm.Games.Single(g => g.GameId == "A2").Status); // only ever seen in a log, no score
+    }
+
+    [Fact]
+    public void Next_reaches_future_game_days_and_empty_days_say_so()
+    {
+        SeedSchedule();
+        var vm = ScheduleVm(Today);
+        vm.Next();
+        Assert.Equal(new DateOnly(2025, 3, 2), vm.Date);
+        Assert.Equal("F1", Assert.Single(vm.Games).GameId);
+        Assert.False(vm.HasNext);
+        vm.Previous();
+        Assert.Equal(Today, vm.Date);
+        vm.GoTo(new DateOnly(2025, 2, 25));
+        Assert.Equal("No games on this day", vm.Message);
+    }
+
+    [Fact]
+    public void Without_games_today_opens_on_the_latest_earlier_game_day()
+    {
+        SeedSchedule();
+        var vm = ScheduleVm(new DateOnly(2025, 2, 25));
+        Assert.Equal(Today, vm.Date);
+    }
+
+    [Fact]
+    public void Refresh_moves_to_today_once_the_first_schedule_sync_brings_todays_games()
+    {
+        Seed(); // logs only: the latest game day is 8 Feb
+        var vm = ScheduleVm(Today);
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+
+        SeedSchedule(); // the sync lands today's schedule
+        vm.Refresh();
+        Assert.Equal(Today, vm.Date);
+        Assert.Equal(4, vm.Games.Count);
+    }
+
+    [Fact]
+    public void Refresh_keeps_a_day_the_user_moved_to_even_when_today_gains_games()
+    {
+        Seed();
+        var vm = ScheduleVm(Today);
+        vm.Previous();
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+
+        SeedSchedule();
+        vm.Refresh();
+        Assert.Equal(new DateOnly(2025, 2, 4), vm.Date);
+    }
+
+    [Fact]
+    public void Postponed_game_says_postponed_instead_of_its_tip_off_time()
+    {
+        SeedSchedule();
+        using (var db = Open())
+            db.UpsertSchedule(new[] { new ScheduledGame("T2", "2024-25", "Regular Season", Today, Lal, Bos,
+                new DateTimeOffset(2025, 2, 21, 0, 30, 0, TimeSpan.Zero), GameStatus.Postponed) });
+        var t2 = ScheduleVm(Today).Games.Single(g => g.GameId == "T2");
+        Assert.Equal("Postponed", t2.Status);
+    }
 }

@@ -51,7 +51,7 @@ public sealed record CompareTeamItem(TeamSeason Team)
     public override string ToString() => TeamNames.Display(Team);
 }
 
-public sealed partial class TeamPage : Page
+public sealed partial class TeamPage : Page, IPageState
 {
     private const string Missing = "—";
 
@@ -68,6 +68,7 @@ public sealed partial class TeamPage : Page
     private readonly CompareNote _note;
     private TeamRef _team = new(0, null);
     private string? _requestedSeason; // the season last asked for; kept across sync refreshes
+    private string? _restoredSeason; // a season Back/Forward asked for, checked once its load has finished
     private bool _syncingSeasons;
     private bool _resettingCompare;
     private Parts _dirty;
@@ -111,6 +112,39 @@ public sealed partial class TeamPage : Page
         _requestedSeason = _team.Season;
         Load(_team);
         RenderAll();
+    }
+
+    /// <summary>
+    /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
+    /// none was picked) and the tab.
+    /// </summary>
+    private sealed record State(string? Season, string? Tab);
+
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name);
+
+    /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s) return;
+        if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
+        if (s.Season is { } season && season != _requestedSeason)
+        {
+            // Replaces the parameter's load (the view model ignores the older result); checked when it finishes.
+            _requestedSeason = season;
+            _restoredSeason = season;
+            Load(new TeamRef(_team.TeamId, season));
+        }
+    }
+
+    /// <summary>A restored season this team no longer has: go back to the season the page opened on.</summary>
+    private void CheckRestoredSeason()
+    {
+        if (_restoredSeason is not { } season || ViewModel.Loading) return;
+        _restoredSeason = null;
+        var options = ViewModel.SeasonOptions;
+        if (options.Count == 0 || options.Contains(season)) return;
+        _requestedSeason = _team.Season;
+        Load(_team);
     }
 
     private void Load(TeamRef team)
@@ -161,6 +195,7 @@ public sealed partial class TeamPage : Page
         var dirty = _dirty;
         _dirty = Parts.None;
         Render(dirty);
+        CheckRestoredSeason();
     }
 
     private void RenderAll()
@@ -360,6 +395,7 @@ public sealed partial class TeamPage : Page
         if (_syncingSeasons || SeasonBox.SelectedItem is not string season) return;
         if (season == ViewModel.Season && !ViewModel.Loading) return; // already showing it
         _requestedSeason = season;
+        _restoredSeason = null; // the user's own pick replaces a restored one
         try { ViewModel.SelectSeason(season); }
         catch (Exception ex) { ShowError("Couldn't load that season", ex); }
     }

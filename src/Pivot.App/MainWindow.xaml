@@ -10,23 +10,50 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Modifiers="Menu" Key="Left" Invoked="BackAccelerator_Invoked" />
+            <KeyboardAccelerator Modifiers="Menu" Key="Right" Invoked="ForwardAccelerator_Invoked" />
+        </Grid.KeyboardAccelerators>
 
         <TitleBar x:Name="AppTitleBar" Title="Pivot">
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="Assets/AppIcon.ico" />
             </TitleBar.IconSource>
+            <TitleBar.LeftHeader>
+                <StackPanel Orientation="Horizontal" Spacing="2" Margin="4,0,0,0" VerticalAlignment="Center">
+                    <StackPanel.Resources>
+                        <!-- Title bar buttons: no fill or border, also when disabled; these keys reach only these two. -->
+                        <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+                    </StackPanel.Resources>
+                    <Button x:Name="BackButton" Width="40" Height="32" Padding="0" IsEnabled="False"
+                            ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back"
+                            Click="BackButton_Click">
+                        <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                    </Button>
+                    <Button x:Name="ForwardButton" Width="40" Height="32" Padding="0" IsEnabled="False"
+                            ToolTipService.ToolTip="Forward (Alt+Right)" AutomationProperties.Name="Forward"
+                            Click="ForwardButton_Click">
+                        <FontIcon Glyph="&#xE72A;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </TitleBar.LeftHeader>
         </TitleBar>
 
         <NavigationView x:Name="Nav"
                         Grid.Row="1"
                         PaneDisplayMode="Left"
                         IsBackButtonVisible="Collapsed"
-                        IsSettingsVisible="False">
+                        IsSettingsVisible="True">
             <NavigationView.AutoSuggestBox>
                 <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players" QueryIcon="Find"
                                 UpdateTextOnSelect="False" AutomationProperties.Name="Search players"
@@ -56,13 +83,33 @@
             </NavigationView.MenuItems>
 
             <NavigationView.PaneFooter>
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="16,8">
-                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" MaxWidth="200" VerticalAlignment="Center" />
-                </StackPanel>
+                <Grid Margin="16,8,8,8" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                    Visibility="{x:Bind ShowStatus(ViewModel.IsSyncing, ViewModel.SyncStatusText), Mode=OneWay}">
+                            <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
+                                          Visibility="{x:Bind ViewModel.IsSyncing, Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" MaxWidth="160" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.LastUpdatedText, Mode=OneWay}"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="Wrap" MaxWidth="184" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Width="36" Height="32" Padding="0" VerticalAlignment="Center"
+                            ToolTipService.ToolTip="Refresh now" AutomationProperties.Name="Refresh now"
+                            IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
+                            Click="RefreshButton_Click">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                    </Button>
+                </Grid>
             </NavigationView.PaneFooter>
 
             <Grid>

@@ -89,10 +89,9 @@ public sealed class TeamCompareViewModelTests : IDisposable
     public async Task Compare_lists_head_to_head_games_and_series_text()
     {
         var vm = await Loaded(new TeamPair(Bos, Lal, "2024-25"));
-        Assert.Equal(new[] { "G1", "G2", "G3", "G4" }, vm.Games.Select(g => g.GameId));
+        Assert.Equal(new[] { "G1", "G2", "G3" }, vm.Games.Select(g => g.GameId)); // G4 has no score yet
         Assert.Equal(("BOS vs LAL", "110-100", "Regular Season"), (vm.Games[0].Matchup, vm.Games[0].Score, vm.Games[0].SeasonType));
         Assert.Equal(("BOS @ LAL", "99-105"), (vm.Games[1].Matchup, vm.Games[1].Score));
-        Assert.Equal("Not final", vm.Games[3].Score);
         Assert.Equal("Series 2-1 BOS", vm.HeadToHeadText);
 
         var b = await Loaded(new TeamPair(Lal, Bos, "2024-25"));

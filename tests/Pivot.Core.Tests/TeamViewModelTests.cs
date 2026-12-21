@@ -173,11 +173,11 @@ public sealed class TeamViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Schedule_marks_not_final_and_playoffs_and_uses_cached_sparklines()
+    public async Task Schedule_marks_playoffs_skips_unplayed_and_uses_cached_sparklines()
     {
         var vm = await Loaded(new TeamRef(Sea, "2005-06"));
         var byId = vm.Schedule.ToDictionary(s => s.GameId);
-        Assert.Equal(4, byId.Count);
+        Assert.Equal(3, byId.Count);
 
         var g1 = byId["G1"];
         Assert.Equal(("W", "100-98", true, Lal), (g1.Result, g1.Score, g1.IsHome, g1.OppTeamId));
@@ -189,7 +189,7 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal((Lal, Sea), (g2.HomeTeamId, g2.AwayTeamId));
         Assert.Null(g2.Sparkline);
 
-        Assert.Equal(("Not final", ""), (byId["G3"].Result, byId["G3"].Score));
+        Assert.False(byId.ContainsKey("G3")); // no score yet: upcoming games are not on the schedule tab
         Assert.Equal("L", byId["G4"].Result);
         Assert.Equal("Playoffs", byId["G4"].SeasonType);
         Assert.Equal("2-0 · 3rd in West · W2", vm.RecordText); // not-final and playoff games are not counted
@@ -264,14 +264,12 @@ public sealed class TeamViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task No_final_games_gives_dash_stats_rows()
+    public async Task Season_with_only_unplayed_games_reads_as_no_games()
     {
         using (var db = Open())
             db.UpsertGames(new[] { new Game("N1", "2009-10", Reg, new DateOnly(2009, 11, 1), Sea, Lal, null, null) });
         var vm = await Loaded(new TeamRef(Sea, "2009-10"));
-        Assert.Equal(13, vm.Stats.Count);
-        Assert.All(vm.Stats, r => Assert.Equal(("—", "—"), (r.Value, r.Rank)));
-        Assert.Equal("0-0 · —", vm.RecordText);
+        Assert.Equal("No games for this team in 2009-10", vm.Message);
     }
 
     [Fact]

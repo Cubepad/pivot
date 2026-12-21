@@ -115,6 +115,10 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal(0.4, traded.Fg3Pct);
         Assert.Equal(0.8, traded.FtPct!.Value, 10);
         Assert.Equal(30.0 / (2 * (16 + 0.44 * 5)), traded.TsPct!.Value, 10);
+        // Every game's two team lines total 190 points, 160 FGA and 40 FTA.
+        var leagueTs = 190 / (2 * (160 + 0.44 * 40));
+        Assert.Equal(traded.TsPct.Value - leagueTs, traded.RtsPct!.Value, 10);
+        Assert.All(vm.Career, r => Assert.NotNull(r.RtsPct));
 
         Assert.Equal("Brooklyn Nets", vm.Team); // the team of the most recent game
 
@@ -153,9 +157,11 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.NotNull(vm.CurrentSeason);
         Assert.Equal(1, vm.CurrentSeason!.Games);
         Assert.Equal(24, vm.CurrentSeason.Pts);
+        Assert.Equal(24 / (2 * (16 + 0.44 * 5)) - 190 / (2 * (160 + 0.44 * 40)), vm.CurrentRts!.Value, 10);
 
         vm.Load(Old);
         Assert.Null(vm.CurrentSeason);
+        Assert.Null(vm.CurrentRts);
         Assert.Equal("2000-01", vm.LogSeason);
         Assert.Single(vm.GameLog);
     }

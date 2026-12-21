@@ -9,7 +9,10 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A game in the day's list, formatted for display. Scores are blank until the game has one.</summary>
+/// <summary>
+/// A game in the day's list, formatted for display. Scores are blank until the game has one; Status then says "Live",
+/// "Final" or the tip-off time, and the accessible name ("BOS at LAL, 7:30 PM") carries it.
+/// </summary>
 public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScore, string HomeAbbr, string HomeScore,
     string Status, IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, string AutomationName)
 {
@@ -17,7 +20,7 @@ public sealed record GameRowItem(string GameId, string AwayAbbr, string AwayScor
     public override string ToString() => AutomationName;
 }
 
-public sealed partial class GamesPage : Page
+public sealed partial class GamesPage : Page, IPageState
 {
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
@@ -55,6 +58,19 @@ public sealed partial class GamesPage : Page
         catch (Exception ex) { ShowError("Couldn't load the games", ex); }
         RenderDate();
         RenderGames();
+    }
+
+    /// <summary>The day shown.</summary>
+    private sealed record State(DateOnly Date);
+
+    public object? SaveState() => new State(ViewModel.Date);
+
+    /// <summary>Called after OnNavigatedTo has listed the default day. Any day can be shown, with or without games.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s || s.Date == ViewModel.Date) return;
+        try { ViewModel.GoTo(s.Date); } // re-renders the date and games through PropertyChanged
+        catch (Exception ex) { ShowError("Couldn't show that day", ex); }
     }
 
     /// <summary>Raised on the UI thread (ShellViewModel dispatches it), so the view model can be touched directly.</summary>

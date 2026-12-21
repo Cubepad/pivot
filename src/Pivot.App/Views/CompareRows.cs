@@ -6,8 +6,12 @@ using Pivot.Core.Stats;
 
 namespace Pivot.App.Views;
 
-/// <summary>A player chip in the Compare header; <see cref="Brush"/> is the player's slot colour.</summary>
-public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush);
+/// <summary>
+/// A player chip in the Compare header; <see cref="Brush"/> is the player's slot colour. <see cref="Season"/> and
+/// <see cref="Seasons"/> fill the chip's season picker, shown as <see cref="SeasonVisibility"/> ("This season" mode only).
+/// </summary>
+public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush, string Season, IReadOnlyList<string> Seasons,
+    Visibility SeasonVisibility);
 
 /// <summary>One player's bar in a stat row. Exactly one of the two value texts is visible.</summary>
 public sealed record BarItem(string ValueText, string AutomationName, GridLength Fill, GridLength Rest, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
@@ -33,7 +37,7 @@ public static class CompareRows
     {
         ("Box score", ["GP", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "MIN", "PLUS_MINUS"]),
         ("Shooting", ["FG%", "FGM", "FGA", "3P%", "FG3M", "FG3A", "FT%", "FTM", "FTA"]),
-        ("Advanced", ["TS%", "EFG%", "USG%", "AST/TO"]),
+        ("Advanced", ["TS%", "rTS%", "EFG%", "USG%", "AST/TO"]),
     };
 
     /// <summary>

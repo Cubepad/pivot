@@ -16,12 +16,13 @@ public static class StatFormat
         ["TOV"] = "Turnovers", ["MIN"] = "Minutes", ["FGM"] = "FGM", ["FGA"] = "FGA", ["FG3M"] = "3PM",
         ["FG3A"] = "3PA", ["FTM"] = "FTM", ["FTA"] = "FTA", ["OREB"] = "Off. rebounds", ["DREB"] = "Def. rebounds",
         ["PF"] = "Fouls", ["PLUS_MINUS"] = "+/−", ["FG%"] = "FG%", ["3P%"] = "3P%", ["FT%"] = "FT%",
-        ["TS%"] = "TS%", ["EFG%"] = "eFG%", ["USG%"] = "USG%", ["AST/TO"] = "AST/TO",
+        ["TS%"] = "TS%", ["rTS%"] = "rTS%", ["EFG%"] = "eFG%", ["USG%"] = "USG%", ["AST/TO"] = "AST/TO",
     };
 
     /// <summary>
     /// Shooting percentages are fractions shown ×100 ("54.3%"); USG% is already ×100; AST/TO and per-game or
-    /// per-36 values have one decimal; totals are integers except minutes. Null is "—".
+    /// per-36 values have one decimal; totals are integers except minutes. rTS% is a signed fraction shown ×100 ("+4.2",
+    /// "−1.3" with U+2212). Null is "—".
     /// </summary>
     public static string Format(string key, double? value, StatView view)
     {
@@ -29,11 +30,20 @@ public static class StatFormat
         return key switch
         {
             "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
+            "rTS%" => Signed(v * 100),
             "USG%" => v.ToString("0.0", Invariant) + "%",
             "AST/TO" or "MIN" => v.ToString("0.0", Invariant),
             _ when view == StatView.Totals => v.ToString("0", Invariant),
             _ => v.ToString("0.0", Invariant),
         };
+    }
+
+    /// <summary>One decimal with a sign; anything that rounds to zero is "0.0".</summary>
+    private static string Signed(double v)
+    {
+        var rounded = Math.Round(v, 1, MidpointRounding.AwayFromZero);
+        if (rounded == 0) return "0.0";
+        return (rounded > 0 ? "+" : "\u2212") + Math.Abs(rounded).ToString("0.0", Invariant);
     }
 
     public static string Label(string key) => KnownLabels.TryGetValue(key, out var label) ? label : key;

@@ -16,6 +16,7 @@ public sealed partial class ComparePage : Page
     private readonly Func<PivotDb> _openDb;
     private readonly Navigator _navigator;
     private bool _rebuildQueued;
+    private bool _preparingChip; // set while a chip's season picker is filled from code: its selection events are not choices
 
     public CompareViewModel ViewModel { get; }
 
@@ -69,6 +70,8 @@ public sealed partial class ComparePage : Page
 
     public static string OpenLabel(string name) => $"Open {name}";
 
+    public static string SeasonLabel(string name) => $"{name} season";
+
     public bool Not(bool value) => !value;
 
     public Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -105,6 +108,10 @@ public sealed partial class ComparePage : Page
                 UpdateMessage();
                 break;
             case nameof(CompareViewModel.Mode):
+                UpdateChartColumn();
+                SyncSelectors();
+                RebuildChips(); // the chips' season pickers show only in "This season"
+                break;
             case nameof(CompareViewModel.View):
             case nameof(CompareViewModel.ChartStat):
             case nameof(CompareViewModel.CareerSeasonType):
@@ -121,7 +128,13 @@ public sealed partial class ComparePage : Page
         MessageBar.IsOpen = !string.IsNullOrEmpty(message);
     }
 
-    private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e) => RebuildChips();
+    private void OnPlayersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // A season picked on a chip already shows in its picker: rebuilding would drop the picker's focus mid-selection.
+        if (e is { Action: NotifyCollectionChangedAction.Replace, OldItems: [PlayerChip old], NewItems: [PlayerChip now] }
+            && old with { Season = now.Season } == now) return;
+        RebuildChips();
+    }
 
     private void QueueRebuild()
     {
@@ -152,13 +165,15 @@ public sealed partial class ComparePage : Page
     private void RebuildChips()
     {
         ChipsRepeater.ItemsSource = ChipItems();
+        ChipsRepeater.Visibility = Collapsed(ViewModel.Players.Count == 0);
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
         AddBox.IsEnabled = !full;
         AddBox.PlaceholderText = full ? "Four players at most" : "Add player";
     }
 
     private List<ChipItem> ChipItems() => ViewModel.Players
-        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme)))
+        .Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, PlayerColors.BrushFor(i, ActualTheme), p.Season, p.Seasons,
+            Visible(ViewModel.Mode == "Season")))
         .ToList();
 
     private void Rebuild()
@@ -174,10 +189,29 @@ public sealed partial class ComparePage : Page
             _ => [],
         };
         SectionsRepeater.ItemsSource = sections;
-        var showGames = ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+        var showGames = ShowGames;
         GamesList.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
+        GamesList.MinWidth = showGames ? GamesRowWidth(ViewModel.Players.Count) : 0;
         LegendRepeater.ItemsSource = showGames ? ChipItems() : null;
+        UpdateChartColumn();
     }
+
+    /// <summary>Matches <see cref="GamesVisible"/>: head-to-head mode with at least one shared game.</summary>
+    private bool ShowGames => ViewModel.Mode == "HeadToHead" && ViewModel.H2HData is { Games.Count: > 0 };
+
+    /// <summary>
+    /// The right column holds the mode's card: the season and career charts always show in their mode, the shared
+    /// games only when there are some. With nothing to show it collapses, so the stat rows get the full width.
+    /// </summary>
+    private void UpdateChartColumn() =>
+        ChartColumn.Visibility = Visible(ViewModel.Mode is "Season" or "Career" || ShowGames);
+
+    // A shared-game row: date and type (112 each), the teams (at least 160), one 56-wide points entry per player
+    // with 8 between, and 16 between the four columns.
+    private static double GamesRowWidth(int players) =>
+        112 + 112 + 160 + (players * 56 + Math.Max(players - 1, 0) * 8) + 3 * 16;
+
+    private void GamesScroll_SizeChanged(object sender, SizeChangedEventArgs e) => GamesList.Width = e.NewSize.Width;
 
     private List<H2HGameItem> GameItems(IReadOnlyList<H2HGame> games)
     {
@@ -245,6 +279,49 @@ public sealed partial class ComparePage : Page
     private void RemovePlayer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: int id }) ViewModel.RemovePlayer(id);
+    }
+
+    /// <summary>
+    /// Fills a chip's season picker each time ItemsRepeater prepares (or recycles) its element, with selection events ignored,
+    /// so only a person's pick reaches <see cref="CompareViewModel.SetPlayerSeason"/>.
+    /// </summary>
+    private void ChipsRepeater_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (sender.ItemsSourceView?.GetAt(args.Index) is not ChipItem item || FindComboBox(args.Element) is not { } box) return;
+        // The view model's chip, not the item: after a season-only change the chips aren't rebuilt (see OnPlayersChanged).
+        var season = ViewModel.Players.FirstOrDefault(p => p.PlayerId == item.PlayerId)?.Season ?? item.Season;
+        _preparingChip = true;
+        try
+        {
+            // The picker's own player, set here because ItemsRepeater gives x:Bind templates no DataContext.
+            // Set first, so any selection event raised while filling already names this element's player.
+            box.Tag = item;
+            box.ItemsSource = item.Seasons;
+            box.SelectedItem = item.Seasons.Contains(season) ? season : null;
+            box.PlaceholderText = season;
+        }
+        finally { _preparingChip = false; }
+    }
+
+    private static ComboBox? FindComboBox(DependencyObject root)
+    {
+        if (root is ComboBox box) return box;
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindComboBox(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
+    }
+
+    private void ChipSeason_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_preparingChip) return; // filling the picker, not a choice
+        // The player comes from the item stored when the element was last prepared: ItemsRepeater recycles chip elements
+        // between players, and gives x:Bind templates no DataContext.
+        if (sender is not ComboBox { Tag: ChipItem item, SelectedItem: string season }) return;
+        if (!item.Seasons.Contains(season)) return;
+        // Compare with the view model's chip, not the item: after a season-only change the chips aren't rebuilt (see
+        // OnPlayersChanged), so the item's Season can be the one picked before.
+        if (ViewModel.Players.FirstOrDefault(p => p.PlayerId == item.PlayerId) is not { } chip || chip.Season == season) return;
+        ViewModel.SetPlayerSeason(item.PlayerId, season);
     }
 
     private void AddBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

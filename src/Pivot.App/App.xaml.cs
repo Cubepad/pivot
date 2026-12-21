@@ -51,19 +51,29 @@ public partial class App : Application
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         Services = AppServices.Build(DispatcherQueue.GetForCurrentThread());
-        var shell = Services.GetRequiredService<ShellViewModel>();
 
-        var migrated = false;
+        // Migrate before the shell view model exists: its constructor reads the sync settings.
+        Exception? migrateError = null;
         try
         {
             using var db = Services.GetRequiredService<Func<PivotDb>>()();
             db.Migrate();
-            migrated = true;
         }
         catch (Exception ex)
         {
-            shell.LastSyncError = "Database: " + ex.Message;
+            migrateError = ex;
+        }
+
+        var shell = Services.GetRequiredService<ShellViewModel>();
+        if (migrateError != null)
+        {
+            shell.SyncAvailable = false; // Refresh stays off: a sync would run against an unmigrated schema
+            shell.LastSyncError = "Database: " + migrateError.Message;
             shell.SyncStatusText = "Sync unavailable";
+        }
+        else if (!shell.SyncOnStartup)
+        {
+            shell.SyncStatusText = ""; // nothing to report until Refresh runs a sync this session
         }
 
         _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>());
@@ -76,7 +86,7 @@ public partial class App : Application
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
         };
 
-        if (migrated)
+        if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
     }
 }

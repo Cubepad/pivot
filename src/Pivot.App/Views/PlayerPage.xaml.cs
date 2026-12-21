@@ -13,11 +13,14 @@ namespace Pivot.App.Views;
 
 /// <summary>A career table row, formatted for display.</summary>
 public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string FtPct, string TsPct, string AutomationName)
+    string FgPct, string Fg3Pct, string FtPct, string TsPct, string RtsPct, string AutomationName)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
 }
+
+/// <summary>One "this season" tile: a stat's name and its formatted per-game value.</summary>
+public sealed record SeasonTile(string Label, string Value);
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
@@ -27,7 +30,7 @@ public sealed record GameLogItem(string Date, string Matchup, string Result, str
     public override string ToString() => AutomationName;
 }
 
-public sealed partial class PlayerPage : Page
+public sealed partial class PlayerPage : Page, IPageState
 {
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
@@ -60,6 +63,25 @@ public sealed partial class PlayerPage : Page
             ErrorBar.IsOpen = true;
         }
         RenderAll();
+    }
+
+    /// <summary>The game log's season, the page's only choice; the player is the parameter.</summary>
+    private sealed record State(string LogSeason);
+
+    public object? SaveState() => ViewModel.LogSeason.Length > 0 ? new State(ViewModel.LogSeason) : null;
+
+    /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
+    public void RestoreState(object state)
+    {
+        if (state is not State s || s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
+        try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't show the game log";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+        }
+        RenderSeasonPicker();
     }
 
     // ---- x:Bind helpers ----
@@ -106,7 +128,7 @@ public sealed partial class PlayerPage : Page
         if (ViewModel.AgeText is { Length: > 0 } ageText) parts.Add(ageText);
         if (Draft(bio) is { } draft) parts.Add(draft);
         DetailsText.Text = string.Join(" · ", parts);
-        DetailsText.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DetailsCard.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>"6-9" → "6′9″"; anything else as given.</summary>
@@ -132,11 +154,15 @@ public sealed partial class PlayerPage : Page
             ? $"{season} regular season"
             : $"{season} regular season · {totals.Games} {(totals.Games == 1 ? "game" : "games")}";
         NoSeasonText.Visibility = Visible(totals == null);
-        TilesGrid.Visibility = Collapsed(totals == null);
-        PtsTile.Text = StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame);
-        RebTile.Text = StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame);
-        AstTile.Text = StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame);
-        TsTile.Text = StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame);
+        TilesRepeater.Visibility = Collapsed(totals == null);
+        TilesRepeater.ItemsSource = new List<SeasonTile>
+        {
+            new("Points", StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame)),
+            new("Rebounds", StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame)),
+            new("Assists", StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame)),
+            new("TS%", StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame)),
+            new("rTS%", StatFormat.Format("rTS%", ViewModel.CurrentRts, StatView.PerGame)),
+        };
     }
 
     private void RenderCareer()
@@ -145,15 +171,15 @@ public sealed partial class PlayerPage : Page
         {
             string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
             var item = new CareerItem(r.Season, r.Teams, r.Games.ToString(CultureInfo.InvariantCulture),
-                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), "");
+                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "");
             return item with
             {
                 AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
-                    $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}",
+                    $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}, relative TS {item.RtsPct}",
             };
         }).ToList();
         CareerList.ItemsSource = items;
-        CareerList.Visibility = Collapsed(items.Count == 0);
+        CareerScroll.Visibility = Collapsed(items.Count == 0);
         NoCareerText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
     }
 
@@ -208,6 +234,9 @@ public sealed partial class PlayerPage : Page
             ErrorBar.IsOpen = true;
         }
     }
+
+    /// <summary>The career list fills the viewport; its MinWidth makes the viewer scroll when the viewport is narrower.</summary>
+    private void CareerScroll_SizeChanged(object sender, SizeChangedEventArgs e) => CareerList.Width = e.NewSize.Width;
 
     private void LogList_ItemClick(object sender, ItemClickEventArgs e)
     {

@@ -18,6 +18,8 @@ public class ComparisonsTests
     private static ComparedPlayer P(int id, int fromYear, DateOnly? birth, params PlayerGameRow[] games)
         => new(id, $"P{id}", fromYear, games, birth);
 
+    private static IReadOnlyList<string> Same(int players, string season = "2024-25") => Enumerable.Repeat(season, players).ToList();
+
     private static StatRow Find(IReadOnlyList<StatRow> rows, string key) => rows.Single(r => r.Key == key);
 
     [Fact]
@@ -25,16 +27,31 @@ public class ComparisonsTests
     {
         var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20), Row(1, 20, "g2", "2024-12-01", 30));
         var b = P(2, 2015, null, Row(2, 10, "g1", "2024-11-01", 10));
-        var r = Comparisons.ThisSeason([a, b], "2024-25", StatView.PerGame, "PTS");
+        var r = Comparisons.ThisSeason([a, b], Same(2), StatView.PerGame, "PTS", LeagueAverages.Empty);
         Assert.Equal(25.0, Find(r.Rows, "PTS").Values[0]);
         Assert.Equal([2, 1], r.GamesPlayed);
+    }
+
+    [Fact]
+    public void This_season_uses_each_players_own_season()
+    {
+        var a = P(1, 1996, null,
+            Row(1, 10, "a1", "2005-11-01", 30, season: "2005-06"), Row(1, 10, "a2", "2005-12-01", 40, season: "2005-06"),
+            Row(1, 10, "a3", "2015-11-01", 10, season: "2015-16"));
+        var b = P(2, 2009, null,
+            Row(2, 20, "b1", "2005-11-01", 2, season: "2005-06"), Row(2, 20, "b2", "2015-11-01", 30, season: "2015-16"));
+        var r = Comparisons.ThisSeason([a, b], ["2005-06", "2015-16"], StatView.PerGame, "PTS", LeagueAverages.Empty);
+        Assert.Equal([35.0, 30.0], Find(r.Rows, "PTS").Values);
+        Assert.Equal([2, 1], r.GamesPlayed);
+        Assert.Equal([(1.0, 30.0), (2.0, 40.0)], r.LastTen[0].Points);
+        Assert.Equal([(1.0, 30.0)], r.LastTen[1].Points);
     }
 
     [Fact]
     public void Row_order_is_basic_then_percentages_then_advanced()
     {
         var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20));
-        var r = Comparisons.ThisSeason([a], "2024-25", StatView.Totals, "PTS");
+        var r = Comparisons.ThisSeason([a], Same(1), StatView.Totals, "PTS", LeagueAverages.Empty);
         var expected = StatKeys.Basic.Concat(["FG%", "3P%", "FT%"]).Concat(StatKeys.Advanced).ToList();
         Assert.Equal(expected, r.Rows.Select(x => x.Key).ToList());
     }
@@ -45,12 +62,12 @@ public class ComparisonsTests
         var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20, tov: 2, pf: 3));
         var b = P(2, 2015, null, Row(2, 10, "g1", "2024-11-01", 20, tov: 5, pf: 3));
         var c = P(3, 2015, null, Row(3, 10, "g1", "2024-11-01", 10, tov: 2, pf: 3));
-        var r = Comparisons.ThisSeason([a, b, c], "2024-25", StatView.PerGame, "PTS");
+        var r = Comparisons.ThisSeason([a, b, c], Same(3), StatView.PerGame, "PTS", LeagueAverages.Empty);
         Assert.Equal([0, 1], Find(r.Rows, "PTS").LeaderIndexes);
         Assert.Equal([0, 2], Find(r.Rows, "TOV").LeaderIndexes);
         Assert.Equal([0, 1, 2], Find(r.Rows, "PF").LeaderIndexes);
 
-        var alone = Comparisons.ThisSeason([a, P(9, 2015, null)], "2024-25", StatView.PerGame, "PTS");
+        var alone = Comparisons.ThisSeason([a, P(9, 2015, null)], Same(2), StatView.PerGame, "PTS", LeagueAverages.Empty);
         Assert.Empty(Find(alone.Rows, "PTS").LeaderIndexes);
         Assert.Null(Find(alone.Rows, "PTS").Values[1]);
     }
@@ -62,7 +79,7 @@ public class ComparisonsTests
             .Select(i => Row(1, 10, $"g{i:00}", $"2024-11-{i:00}", i, type: i % 2 == 0 ? "Playoffs" : Reg))
             .Reverse().Append(Row(1, 10, "gdnp", "2024-11-20", 99, min: 0)).ToArray();
         var short1 = P(2, 2015, null, Row(2, 10, "g01", "2024-11-01", 7), Row(2, 10, "h", "2023-11-01", 50, season: "2023-24"));
-        var r = Comparisons.ThisSeason([P(1, 2015, null, rows), short1], "2024-25", StatView.PerGame, "PTS");
+        var r = Comparisons.ThisSeason([P(1, 2015, null, rows), short1], Same(2), StatView.PerGame, "PTS", LeagueAverages.Empty);
         var pts = r.LastTen[0].Points;
         Assert.Equal(10, pts.Count);
         Assert.Equal((1.0, 3.0), pts[0]);
@@ -76,7 +93,7 @@ public class ComparisonsTests
         // Player 1 was on team 10 then traded to 20; player 2 is on team 10 throughout.
         var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20), Row(1, 20, "g2", "2024-12-01", 30));
         var b = P(2, 2015, null, Row(2, 10, "g1", "2024-11-01", 10), Row(2, 10, "g2", "2024-12-01", 14));
-        var r = Comparisons.HeadToHead([a, b], StatView.PerGame);
+        var r = Comparisons.HeadToHead([a, b], StatView.PerGame, LeagueAverages.Empty);
         var g = Assert.Single(r.Games);
         Assert.Equal("g2", g.GameId);
         Assert.Equal([20, 10], g.TeamIds);
@@ -90,7 +107,7 @@ public class ComparisonsTests
     {
         var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20));
         var b = P(2, 2015, null, Row(2, 10, "g1", "2024-11-01", 10));
-        var r = Comparisons.HeadToHead([a, b], StatView.PerGame);
+        var r = Comparisons.HeadToHead([a, b], StatView.PerGame, LeagueAverages.Empty);
         Assert.Empty(r.Games);
         Assert.All(r.Rows, row => Assert.All(row.Values, v => Assert.Null(v)));
     }
@@ -104,13 +121,13 @@ public class ComparisonsTests
             Row(2, 20, "g1", "2024-11-01", 1), Row(2, 10, "g2", "2024-11-02", 2), Row(2, 20, "g3", "2024-11-03", 3, type: "Playoffs"));
         var c = P(3, 2015, null,
             Row(3, 10, "g1", "2024-11-01", 1), Row(3, 10, "g2", "2024-11-02", 2));
-        var r = Comparisons.HeadToHead([c, b, a], StatView.Totals);
+        var r = Comparisons.HeadToHead([c, b, a], StatView.Totals, LeagueAverages.Empty);
         Assert.Equal(["g1"], r.Games.Select(g => g.GameId));
         Assert.Equal([10, 20, 10], r.Games[0].TeamIds);
 
-        var two = Comparisons.HeadToHead([a, b], StatView.Totals);
+        var two = Comparisons.HeadToHead([a, b], StatView.Totals, LeagueAverages.Empty);
         Assert.Equal(["g1", "g3"], two.Games.Select(g => g.GameId));
-        Assert.Empty(Comparisons.HeadToHead([a], StatView.Totals).Games);
+        Assert.Empty(Comparisons.HeadToHead([a], StatView.Totals, LeagueAverages.Empty).Games);
     }
 
     [Fact]
@@ -120,7 +137,7 @@ public class ComparisonsTests
             Row(1, 10, "g1", "2023-11-01", 10, season: "2023-24"), Row(1, 10, "g2", "2024-11-01", 20), Row(1, 10, "g3", "2024-11-02", 30),
             Row(1, 10, "po", "2025-04-20", 99, season: "2024-25", type: "Playoffs"));
         var b = P(2, 2015, new DateOnly(1990, 1, 1), Row(2, 10, "g1", "2024-11-01", 5));
-        var r = Comparisons.Career([a, b], StatView.PerGame, Reg, "PTS");
+        var r = Comparisons.Career([a, b], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal(CareerAxis.Age, r.Axis);
         Assert.Equal([(28.0, 10.0), (29.0, 25.0)], r.BySeason[0].Points);
         Assert.Equal([(35.0, 5.0)], r.BySeason[1].Points);
@@ -134,14 +151,14 @@ public class ComparisonsTests
             Row(1, 10, "g1", "2022-11-01", 10, season: "2022-23"), Row(1, 10, "g2", "2024-11-01", 20));
         var b = P(2, 2015, null, Row(2, 10, "g1", "2024-11-01", 5));
         var empty = P(3, 2015, null);
-        var r = Comparisons.Career([a, b, empty], StatView.PerGame, Reg, "PTS");
+        var r = Comparisons.Career([a, b, empty], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal(CareerAxis.SeasonOfCareer, r.Axis);
         Assert.Equal([(1.0, 10.0), (2.0, 20.0)], r.BySeason[0].Points);
         Assert.Equal([(1.0, 5.0)], r.BySeason[1].Points);
         Assert.Empty(r.BySeason[2].Points);
 
         // A player with no games and no birth date does not force the fallback.
-        var r2 = Comparisons.Career([a, empty], StatView.PerGame, Reg, "PTS");
+        var r2 = Comparisons.Career([a, empty], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal(CareerAxis.Age, r2.Axis);
     }
 
@@ -150,7 +167,7 @@ public class ComparisonsTests
     {
         var old = P(1, 1990, null, Row(1, 10, "g1", "2024-11-01", 10));
         var young = P(2, 1996, null, Row(2, 10, "g1", "2024-11-01", 10));
-        var r = Comparisons.Career([old, young], StatView.PerGame, Reg, "PTS");
+        var r = Comparisons.Career([old, young], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal([1], r.PartialCareerPlayerIds);
     }
 
@@ -160,7 +177,7 @@ public class ComparisonsTests
         var withFga = Row(1, 10, "g1", "2024-11-01", 5);
         var noFga = Row(1, 10, "g2", "2024-11-02", 5) with { Line = Row(1, 10, "g2", "2024-11-02", 5).Line with { Fga = 0 } };
         var withFga3 = Row(1, 10, "g3", "2024-11-03", 5);
-        var r = Comparisons.ThisSeason([P(1, 2015, null, withFga, noFga, withFga3)], "2024-25", StatView.PerGame, "FG%");
+        var r = Comparisons.ThisSeason([P(1, 2015, null, withFga, noFga, withFga3)], Same(1), StatView.PerGame, "FG%", LeagueAverages.Empty);
         Assert.Equal([(1.0, 0.0), (3.0, 0.0)], r.LastTen[0].Points);
     }
 
@@ -169,8 +186,31 @@ public class ComparisonsTests
     {
         var a = P(1, 2015, new DateOnly(1995, 6, 1),
             Row(1, 10, "g1", "2023-11-01", 10, season: "bad"), Row(1, 10, "g2", "2024-11-01", 20));
-        var r = Comparisons.Career([a], StatView.PerGame, Reg, "PTS");
+        var r = Comparisons.Career([a], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal(CareerAxis.Age, r.Axis);
         Assert.Equal([(29.0, 20.0)], r.BySeason[0].Points);
+    }
+
+    [Fact]
+    public void Relative_true_shooting_row_uses_the_league_and_leads_high()
+    {
+        // Each row has 10 FGA and no FTA, so TS = pts ÷ 20.
+        var a = P(1, 2015, null, Row(1, 10, "g1", "2024-11-01", 20));
+        var b = P(2, 2015, null, Row(2, 20, "g1", "2024-11-01", 10));
+        var league = new LeagueAverages(new Dictionary<(string, string), double> { [("2024-25", Reg)] = 0.55 });
+
+        var row = Find(Comparisons.ThisSeason([a, b], Same(2), StatView.PerGame, "PTS", league).Rows, "rTS%");
+        Assert.Equal(1.0 - 0.55, row.Values[0]!.Value, 10);
+        Assert.Equal(0.5 - 0.55, row.Values[1]!.Value, 10);
+        Assert.Equal([0], row.LeaderIndexes);
+
+        var career = Find(Comparisons.Career([a, b], StatView.PerGame, Reg, "PTS", league).Rows, "rTS%");
+        Assert.Equal(1.0 - 0.55, career.Values[0]!.Value, 10);
+        var h2h = Find(Comparisons.HeadToHead([a, b], StatView.PerGame, league).Rows, "rTS%");
+        Assert.Equal(0.5 - 0.55, h2h.Values[1]!.Value, 10);
+
+        var unknown = Find(Comparisons.ThisSeason([a, b], Same(2), StatView.PerGame, "PTS", LeagueAverages.Empty).Rows, "rTS%");
+        Assert.Equal([null, null], unknown.Values);
+        Assert.Empty(unknown.LeaderIndexes);
     }
 }

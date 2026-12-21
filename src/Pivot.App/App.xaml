@@ -10,7 +10,8 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+            <!-- Every page's root padding; the content sits in a PageColumn inside it. -->
+            <Thickness x:Key="PagePadding">32,24,32,0</Thickness>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

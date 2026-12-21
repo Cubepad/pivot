@@ -85,6 +85,73 @@ public static class Mappers
         return result;
     }
 
+    /// <summary>
+    /// The league schedule (scheduleleaguev2): Regular Season (002…) and Playoffs (004…) games only, the same games the
+    /// game logs list. The date is gameDateEst's (Eastern) day, as in the logs. An entry with an unreadable id, date or
+    /// team is skipped; nothing here throws for odd data.
+    /// </summary>
+    public static IReadOnlyList<ScheduledGame> FromSchedule(JsonElement root, string season)
+    {
+        var result = new List<ScheduledGame>();
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("leagueSchedule", out var schedule) || schedule.ValueKind != JsonValueKind.Object
+            || !schedule.TryGetProperty("gameDates", out var dates) || dates.ValueKind != JsonValueKind.Array)
+            return result;
+
+        foreach (var day in dates.EnumerateArray())
+        {
+            if (day.ValueKind != JsonValueKind.Object || !day.TryGetProperty("games", out var games)
+                || games.ValueKind != JsonValueKind.Array) continue;
+            foreach (var g in games.EnumerateArray())
+                if (ScheduleGame(g, season) is { } game) result.Add(game);
+        }
+        return result;
+    }
+
+    private static ScheduledGame? ScheduleGame(JsonElement g, string season)
+    {
+        if (g.ValueKind != JsonValueKind.Object) return null;
+        var id = Str(g, "gameId");
+        if (id is not { Length: 10 } || !id.All(char.IsAsciiDigit)) return null;
+        var seasonType = id[..3] switch
+        {
+            "002" => "Regular Season",
+            "004" => "Playoffs",
+            _ => null,
+        };
+        if (seasonType == null) return null;
+
+        var est = Str(g, "gameDateEst");
+        if (est is not { Length: >= 10 }
+            || !DateOnly.TryParseExact(est[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return null;
+
+        var home = TeamId(g, "homeTeam");
+        var away = TeamId(g, "awayTeam");
+        if (home is not > 0 || away is not > 0) return null;
+
+        var status = g.TryGetProperty("gameStatus", out var st) && st.ValueKind == JsonValueKind.Number
+            && st.TryGetInt32(out var n) && n is >= GameStatus.Scheduled and <= GameStatus.Final
+            ? n : GameStatus.Scheduled;
+        if (Str(g, "postponedStatus") == "Y") status = GameStatus.Postponed;
+
+        DateTimeOffset? start = null;
+        var tbd = string.Equals(Str(g, "gameStatusText")?.Trim(), "TBD", StringComparison.OrdinalIgnoreCase);
+        if (!tbd && Str(g, "gameDateTimeUTC") is { } utc
+            && DateTimeOffset.TryParse(utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t))
+            start = t;
+
+        return new ScheduledGame(id, season, seasonType, date, home.Value, away.Value, start, status);
+    }
+
+    private static string? Str(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static int? TeamId(JsonElement g, string side) =>
+        g.TryGetProperty(side, out var team) && team.ValueKind == JsonValueKind.Object
+        && team.TryGetProperty("teamId", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt32(out var n)
+            ? n : null;
+
     private static int I(StatsTable t, JsonElement[] r, string col) => t.Get<int?>(r, col) ?? 0;
 
     private static string S(StatsTable t, JsonElement[] r, string col) => t.Get<string?>(r, col)?.Trim() ?? "";

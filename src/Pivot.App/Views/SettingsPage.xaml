@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Pivot.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls">
+
+    <Grid Padding="{StaticResource PagePadding}">
+        <controls:PageColumn>
+            <StackPanel Spacing="16">
+                <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+
+                <StackPanel Spacing="4">
+                    <ToggleSwitch Header="Sync on startup"
+                                  IsOn="{x:Bind ViewModel.SyncOnStartup, Mode=TwoWay}" />
+                    <TextBlock Text="When off, Pivot only syncs when you press Refresh."
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </StackPanel>
+        </controls:PageColumn>
+    </Grid>
+</Page>

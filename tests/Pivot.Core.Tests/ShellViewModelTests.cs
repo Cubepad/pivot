@@ -1,12 +1,256 @@
+using Pivot.Core.Data;
 using Pivot.Core.Sync;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.Core.Tests;
 
-public class ShellViewModelTests
+public sealed class ShellViewModelTests : IDisposable
 {
     private static ShellViewModel Make(Func<IProgress<SyncProgress>, CancellationToken, Task>? run = null) =>
         new(run ?? ((_, _) => Task.CompletedTask));
+
+    private sealed class FakeTime(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static readonly DateTimeOffset T0 = new(2026, 12, 20, 9, 41, 0, TimeSpan.Zero);
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-shell-{Guid.NewGuid():N}.db");
+
+    public ShellViewModelTests()
+    {
+        using var db = Open();
+        db.Migrate();
+    }
+
+    public void Dispose()
+    {
+        try { File.Delete(_path); } catch { }
+    }
+
+    private PivotDb Open() => new($"Data Source={_path};Pooling=False");
+
+    private ShellViewModel MakeWithDb(Func<IProgress<SyncProgress>, CancellationToken, Task>? run = null, FakeTime? time = null) =>
+        new(run ?? ((_, _) => Task.CompletedTask), null, Open, time ?? new FakeTime(T0));
+
+    private string? Stored(string key)
+    {
+        using var db = Open();
+        return db.GetSetting(key);
+    }
+
+    [Fact]
+    public async Task Successful_run_sets_last_updated_and_persists_it()
+    {
+        var vm = MakeWithDb();
+        Assert.Null(vm.LastUpdated);
+        await vm.StartSyncAsync();
+
+        Assert.Equal(T0, vm.LastUpdated);
+        Assert.Equal(T0.ToString("O"), Stored("sync.last_updated"));
+        Assert.Equal(T0, MakeWithDb().LastUpdated);
+    }
+
+    [Fact]
+    public async Task LastUpdatedText_follows_LastUpdated()
+    {
+        var vm = MakeWithDb();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal("Not synced yet", vm.LastUpdatedText);
+        await vm.StartSyncAsync();
+        Assert.Contains(nameof(ShellViewModel.LastUpdatedText), changed);
+        Assert.StartsWith("Last updated", vm.LastUpdatedText);
+    }
+
+    [Fact]
+    public async Task RefreshLastUpdatedText_rewords_for_the_current_time()
+    {
+        var time = new FakeTime(T0);
+        var vm = MakeWithDb(time: time);
+        await vm.StartSyncAsync();
+        var sameDay = vm.LastUpdatedText;
+
+        time.Now = T0.AddDays(2);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.RefreshLastUpdatedText();
+
+        Assert.Equal([nameof(ShellViewModel.LastUpdatedText)], changed);
+        Assert.NotEqual(sameDay, vm.LastUpdatedText);
+    }
+
+    [Fact]
+    public async Task Run_with_progress_error_does_not_move_last_updated()
+    {
+        var vm = MakeWithDb((p, _) =>
+        {
+            p.Report(new("2019-20", "Playoffs", 1, 2, "HTTP 500"));
+            return Task.CompletedTask;
+        });
+        await vm.StartSyncAsync();
+        Assert.Null(vm.LastUpdated);
+        Assert.Null(Stored("sync.last_updated"));
+    }
+
+    [Fact]
+    public async Task Throwing_run_does_not_move_last_updated()
+    {
+        var vm = MakeWithDb((_, _) => throw new InvalidOperationException("boom"));
+        await vm.StartSyncAsync();
+        Assert.Null(vm.LastUpdated);
+        Assert.Null(Stored("sync.last_updated"));
+    }
+
+    [Fact]
+    public async Task Cancelled_run_does_not_move_last_updated()
+    {
+        var vm = MakeWithDb((_, _) => throw new OperationCanceledException());
+        await vm.StartSyncAsync();
+        Assert.Null(vm.LastUpdated);
+        Assert.Null(Stored("sync.last_updated"));
+    }
+
+    [Fact]
+    public async Task Failed_run_keeps_the_previous_last_updated()
+    {
+        var time = new FakeTime(T0);
+        var fail = false;
+        var vm = MakeWithDb((_, _) => fail ? throw new InvalidOperationException("x") : Task.CompletedTask, time);
+        await vm.StartSyncAsync();
+        fail = true;
+        time.Now = T0.AddHours(3);
+        await vm.StartSyncAsync();
+        Assert.Equal(T0, vm.LastUpdated);
+        Assert.Equal(T0.ToString("O"), Stored("sync.last_updated"));
+    }
+
+    [Fact]
+    public async Task Second_start_while_syncing_is_ignored()
+    {
+        var gate = new TaskCompletionSource();
+        var calls = 0;
+        var vm = MakeWithDb((_, _) => { calls++; return gate.Task; });
+
+        var first = vm.StartSyncAsync();
+        await vm.StartSyncAsync();
+        Assert.Equal(1, calls);
+
+        gate.SetResult();
+        await first;
+        Assert.Equal(1, calls);
+        Assert.False(vm.IsSyncing);
+    }
+
+    [Fact]
+    public async Task Error_is_cleared_when_a_new_run_starts()
+    {
+        var first = true;
+        string? seenAtStart = "unset";
+        ShellViewModel? vm = null;
+        vm = MakeWithDb((_, _) =>
+        {
+            if (first) throw new InvalidOperationException("boom");
+            seenAtStart = vm!.LastSyncError;
+            return Task.CompletedTask;
+        });
+        await vm.StartSyncAsync();
+        Assert.Equal("boom", vm.LastSyncError);
+
+        first = false;
+        await vm.StartSyncAsync();
+        Assert.Null(seenAtStart);
+        Assert.Null(vm.LastSyncError);
+        Assert.Equal("Up to date", vm.SyncStatusText);
+    }
+
+    [Fact]
+    public void Sync_on_startup_defaults_true_and_persists_false()
+    {
+        var vm = MakeWithDb();
+        Assert.True(vm.SyncOnStartup);
+        Assert.Null(Stored("sync.on_startup"));
+
+        vm.SyncOnStartup = false;
+        Assert.Equal("false", Stored("sync.on_startup"));
+        Assert.False(MakeWithDb().SyncOnStartup);
+
+        vm.SyncOnStartup = true;
+        Assert.Equal("true", Stored("sync.on_startup"));
+        Assert.True(MakeWithDb().SyncOnStartup);
+    }
+
+    [Fact]
+    public void Broken_database_falls_back_to_defaults()
+    {
+        var vm = new ShellViewModel((_, _) => Task.CompletedTask, null,
+            () => throw new Microsoft.Data.Sqlite.SqliteException("disk I/O error", 10), new FakeTime(T0));
+        Assert.True(vm.SyncOnStartup);
+        Assert.Null(vm.LastUpdated);
+        vm.SyncOnStartup = false;
+        Assert.False(vm.SyncOnStartup);
+    }
+
+    [Fact]
+    public async Task CanRefresh_follows_IsSyncing()
+    {
+        var gate = new TaskCompletionSource();
+        var vm = MakeWithDb((_, _) => gate.Task);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.True(vm.CanRefresh);
+
+        var run = vm.StartSyncAsync();
+        Assert.False(vm.CanRefresh);
+        Assert.Contains(nameof(ShellViewModel.CanRefresh), changed);
+
+        gate.SetResult();
+        await run;
+        Assert.True(vm.CanRefresh);
+    }
+
+    [Fact]
+    public void Sync_is_available_by_default()
+    {
+        var vm = Make();
+        Assert.True(vm.SyncAvailable);
+        Assert.True(vm.CanRefresh);
+    }
+
+    [Fact]
+    public void CanRefresh_is_false_when_sync_is_unavailable_and_raises_change()
+    {
+        var vm = Make();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.SyncAvailable = false;
+
+        Assert.False(vm.CanRefresh);
+        Assert.Contains(nameof(ShellViewModel.CanRefresh), changed);
+    }
+
+    [Fact]
+    public async Task Start_does_nothing_when_sync_is_unavailable()
+    {
+        var calls = 0;
+        var vm = Make((_, _) => { calls++; return Task.CompletedTask; });
+        vm.SyncAvailable = false;
+        vm.LastSyncError = "Database: broken";
+        vm.SyncStatusText = "Sync unavailable";
+        var completed = 0;
+        vm.SyncCompleted += (_, _) => completed++;
+
+        await vm.StartSyncAsync();
+
+        Assert.Equal(0, calls);
+        Assert.Equal(0, completed);
+        Assert.False(vm.IsSyncing);
+        Assert.Equal("Database: broken", vm.LastSyncError);
+        Assert.Equal("Sync unavailable", vm.SyncStatusText);
+    }
 
     [Fact]
     public void Progress_updates_status_text()

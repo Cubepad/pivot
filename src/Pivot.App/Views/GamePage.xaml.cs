@@ -130,6 +130,7 @@ public sealed partial class GamePage : Page
         if (game == null || line == null || line.PeriodLabels.Count == 0)
         {
             grid.Visibility = Visibility.Collapsed;
+            LineScoreCard.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -170,6 +171,7 @@ public sealed partial class GamePage : Page
         TeamRow(1, game.AwayAbbr, line.Away, game.AwayPts);
         TeamRow(2, game.HomeAbbr, line.Home, game.HomePts);
         grid.Visibility = Visibility.Visible;
+        LineScoreCard.Visibility = Visibility.Visible;
     }
 
     private void RenderFlow()

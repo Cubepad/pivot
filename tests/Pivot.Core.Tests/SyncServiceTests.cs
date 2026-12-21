@@ -18,6 +18,7 @@ public sealed class SyncServiceTests : IDisposable
         _cs = $"Data Source={_path};Pooling=False";
         using var db = new PivotDb(_cs);
         db.Migrate();
+        _client.MapJson("scheduleleaguev2", "scheduleleaguev2.json");
     }
 
     public void Dispose()
@@ -138,7 +139,7 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Contains(reports, r => r.Season == "players" && r.Error == "offline");
         Assert.Contains(reports, r => r.Season == "2026-27" && r.Error == "offline");
         Assert.Equal(0, Count("games"));
-        // players, 2026-27 logs, 2026-27 standings: three units, one call each, then give up.
+        // players, the 2026-27 schedule, 2026-27 logs: three units, one call each, then give up.
         Assert.Equal(3, _client.Calls.Count);
         Assert.Equal(new SyncProgress("", "", 1, 62, Unreachable), reports[^1]);
         Assert.DoesNotContain(reports, r => r.Season == "" && r.Error == null);
@@ -385,5 +386,92 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Equal(0, StandingsCalls("2023-24"));
         Assert.NotNull(State("2024-25", "Standings")?.CompletedAt);
         Assert.Equal(1, StandingsCalls("2026-27"));
+    }
+
+    private int ScheduleCalls() => _client.Calls.Count(c => c.Endpoint == "scheduleleaguev2");
+
+    [Fact]
+    public async Task Fetches_the_current_seasons_schedule_once_and_stores_unplayed_games()
+    {
+        await Run();
+
+        var call = Assert.Single(_client.Calls, c => c.Endpoint == "scheduleleaguev2");
+        Assert.Equal("2026-27", call.Season);
+        Assert.Equal("00", call.Parameters["LeagueID"]);
+        using var db = new PivotDb(_cs);
+        var sunday = db.GetGamesOn(new DateOnly(2026, 12, 20));
+        Assert.Equal(10, sunday.Count);
+        Assert.All(sunday, g => Assert.Null(g.HomePts));
+        Assert.Equal(2, sunday.Single(g => g.GameId == "0022600400").Status);
+        Assert.NotNull(State("2026-27", "Schedule")?.CompletedAt);
+    }
+
+    [Fact]
+    public async Task Schedule_comes_before_the_logs_so_logged_scores_win()
+    {
+        // The schedule still calls the logged game 0022500001 live, on another day.
+        _client.MapJsonText("scheduleleaguev2",
+            "{\"leagueSchedule\":{\"gameDates\":[{\"games\":[{\"gameId\":\"0022500001\",\"gameStatus\":2," +
+            "\"gameDateEst\":\"2025-10-25T00:00:00Z\",\"gameDateTimeUTC\":\"2025-10-25T23:30:00Z\"," +
+            "\"homeTeam\":{\"teamId\":1610612760},\"awayTeam\":{\"teamId\":1610612742}}]}]}}");
+
+        await Run();
+
+        var schedule = _client.Calls.FindIndex(c => c.Endpoint == "scheduleleaguev2");
+        var firstLog = _client.Calls.FindIndex(c => c.Endpoint == "leaguegamelog");
+        Assert.True(schedule >= 0 && schedule < firstLog);
+        using var db = new PivotDb(_cs);
+        var g = db.GetGame("0022500001")!;
+        Assert.Equal((120, 108), (g.HomePts, g.AwayPts));
+        Assert.Equal(new DateOnly(2025, 10, 21), g.Date);
+
+        // A later run's schedule never moves or clears the played game.
+        db.Dispose();
+        await Run();
+        using var again = new PivotDb(_cs);
+        var after = again.GetGame("0022500001")!;
+        Assert.Equal((120, 108, new DateOnly(2025, 10, 21)), (after.HomePts, after.AwayPts, after.Date));
+    }
+
+    [Fact]
+    public async Task Schedule_failure_is_reported_and_the_run_goes_on()
+    {
+        _client.ThrowWhen = c => c.Endpoint == "scheduleleaguev2" ? new NbaApiException("Server error", 503) : null;
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Schedule", 0, 62, "HTTP 503"));
+        Assert.Contains("503", State("2026-27", "Schedule")!.LastError);
+        Assert.NotNull(State("1996-97", "Playoffs")?.CompletedAt);
+        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+    }
+
+    [Fact]
+    public async Task Schedule_transport_failure_counts_toward_the_unreachable_streak()
+    {
+        // players and the schedule fail; the first log call then makes three in a row.
+        _client.ThrowWhen = c => c.Endpoint is "commonallplayers" or "scheduleleaguev2" or "leaguegamelog"
+            ? new HttpRequestException("offline") : null;
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.Equal(1, ScheduleCalls());
+        Assert.Equal(1, _client.Calls.Count(c => c.Endpoint == "leaguegamelog"));
+        Assert.Equal(Unreachable, reports[^1].Error);
+    }
+
+    [Fact]
+    public async Task Bad_schedule_data_is_not_a_failure_and_stores_nothing()
+    {
+        _client.MapJsonText("scheduleleaguev2", "{\"leagueSchedule\":{\"gameDates\":\"nope\"}}");
+        var reports = new List<SyncProgress>();
+
+        await Run(reports);
+
+        Assert.DoesNotContain(reports, r => r.SeasonType == "Schedule");
+        using var db = new PivotDb(_cs);
+        Assert.Empty(db.GetGamesOn(new DateOnly(2026, 12, 20)));
     }
 }

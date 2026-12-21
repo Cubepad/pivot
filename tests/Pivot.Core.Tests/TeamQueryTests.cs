@@ -49,7 +49,7 @@ public class TeamQueryTests
     {
         using var db = Seed();
         var rows = db.GetTeamGames(Sea, "2007-08");
-        Assert.Equal(new[] { "G1", "G2", "G3", "G5", "G4" }, rows.Select(r => r.GameId));
+        Assert.Equal(new[] { "G1", "G3", "G5", "G4" }, rows.Select(r => r.GameId)); // G2 has no score yet
         var g1 = rows[0];
         Assert.True(g1.IsHome);
         Assert.Equal(Lal, g1.OppTeamId);
@@ -60,29 +60,17 @@ public class TeamQueryTests
         Assert.Equal(100, g1.Line.Pts);
         Assert.Equal(98, g1.OppLine!.Pts);
         Assert.Equal(new DateOnly(2008, 1, 5), g1.Date);
-        Assert.Equal("Playoffs", rows[4].SeasonType);
-        Assert.False(rows[2].IsHome);
-        Assert.Equal("888", rows[3].OppAbbr);
+        Assert.Equal("Playoffs", rows[3].SeasonType);
+        Assert.False(rows[1].IsHome);
+        Assert.Equal("888", rows[2].OppAbbr);
         Assert.Empty(db.GetTeamGames(Sea, "2001-02"));
 
         var all = db.GetSeasonTeamGames("2007-08", Reg);
-        Assert.Equal(8, all.Count); // 4 regular games x 2 sides
+        Assert.Equal(6, all.Count); // 3 played regular games x 2 sides
         Assert.Equal(2, all.Count(r => r.GameId == "G1"));
         Assert.Contains(all, r => r.GameId == "G1" && r.IsHome && r.Pts == 100);
         Assert.Contains(all, r => r.GameId == "G1" && !r.IsHome && r.Pts == 98 && r.OppAbbr == "SEA");
         Assert.DoesNotContain(all, r => r.GameId == "G4");
-    }
-
-    [Fact]
-    public void Not_final_game_has_null_points()
-    {
-        using var db = Seed();
-        var g2 = db.GetTeamGames(Sea, "2007-08").Single(r => r.GameId == "G2");
-        Assert.Null(g2.Pts);
-        Assert.Null(g2.OppPts);
-        Assert.Null(g2.Line);
-        Assert.Null(g2.OppLine);
-        Assert.All(db.GetSeasonTeamGames("2007-08", Reg).Where(r => r.GameId == "G2"), r => Assert.Null(r.Pts));
     }
 
     [Fact]
@@ -188,5 +176,66 @@ public class TeamQueryTests
         var many = Enumerable.Range(0, 1200).Select(i => $"X{i}").Append("G3").ToList();
         for (var i = 0; i < 1200; i += 400) db.SaveFlowJson($"X{i}", "{}", DateTimeOffset.UtcNow);
         Assert.Equal(4, db.GetFlowJsons(many).Count); // X0, X400, X800 (second chunk) + G3
+    }
+
+    // G2 (2007-08) has no score; S1 and S2 come from the league schedule; 2008-09 has nothing played.
+    private static PivotDb SeedWithSchedule()
+    {
+        var db = Seed();
+        db.UpsertTeamSeasons(new[]
+        {
+            new TeamSeason(Sea, "2008-09", "Oklahoma City", "Thunder", "OKC"),
+            new TeamSeason(Lal, "2008-09", "Los Angeles", "Lakers", "LAL"),
+        });
+        db.UpsertSchedule(new[]
+        {
+            new ScheduledGame("S1", "2007-08", Reg, new DateOnly(2008, 2, 1), Sea, Lal, null, 1),
+            new ScheduledGame("S2", "2008-09", Reg, new DateOnly(2008, 11, 1), Lal, Sea, null, 1),
+        });
+        return db;
+    }
+
+    [Fact]
+    public void Team_games_leave_out_unplayed_games()
+    {
+        // Team record, trend, splits, schedule tab, team compare and head-to-head all read these.
+        using var db = SeedWithSchedule();
+        Assert.DoesNotContain(db.GetTeamGames(Sea, "2007-08"), r => r.GameId is "S1" or "G2");
+        Assert.DoesNotContain(db.GetSeasonTeamGames("2007-08", Reg), r => r.GameId is "S1" or "G2");
+        Assert.Empty(db.GetTeamGames(Sea, "2008-09"));
+        Assert.Empty(db.GetSeasonTeamGames("2008-09", Reg));
+    }
+
+    [Fact]
+    public void Team_seasons_leave_out_a_season_with_only_a_schedule()
+    {
+        using var db = SeedWithSchedule();
+        Assert.Equal(new[] { "2007-08" }, db.GetTeamSeasons(Sea));
+    }
+
+    [Fact]
+    public void Teams_in_season_leave_out_a_season_with_only_a_schedule()
+    {
+        using var db = SeedWithSchedule();
+        Assert.Empty(db.GetTeamsInSeason("2008-09"));
+        Assert.Equal(new[] { Lal, Sea }, db.GetTeamsInSeason("2007-08").Select(t => t.TeamId));
+    }
+
+    [Fact]
+    public void Latest_season_with_games_ignores_a_season_with_only_a_schedule()
+    {
+        using var db = SeedWithSchedule();
+        Assert.Equal("2007-08", db.LatestSeasonWithGames());
+    }
+
+    [Fact]
+    public void Roster_and_league_averages_already_ignore_unplayed_games()
+    {
+        using var db = Seed();
+        var roster = db.GetRoster(Sea, "2007-08");
+        var averages = db.GetLeagueAverages();
+        using var withSchedule = SeedWithSchedule();
+        Assert.Equal(roster, withSchedule.GetRoster(Sea, "2007-08"));
+        Assert.Equal(averages.Ts("2007-08", Reg), withSchedule.GetLeagueAverages().Ts("2007-08", Reg));
     }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using Pivot.Core.Stats;
 
 namespace Pivot.Core.Data;
 
@@ -123,6 +124,24 @@ public sealed class PivotDb : IDisposable
             c.Set("$id", r.GameId); c.Set("$season", r.Season); c.Set("$type", r.SeasonType);
             c.Set("$date", r.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
             c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId); c.Set("$hp", r.HomePts); c.Set("$ap", r.AwayPts);
+        });
+
+    /// <summary>
+    /// League schedule rows. New games come in without points. An existing game only gets its tip-off time and status,
+    /// plus its date while it has no score (postponed games move); points, season type and teams stay the game log's.
+    /// </summary>
+    public void UpsertSchedule(IEnumerable<ScheduledGame> rows) => Batch(
+        "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts, start_time_utc, status) " +
+        "VALUES ($id, $season, $type, $date, $home, $away, NULL, NULL, $start, $status) " +
+        "ON CONFLICT(game_id) DO UPDATE SET start_time_utc=excluded.start_time_utc, status=excluded.status, " +
+        "date=CASE WHEN games.home_pts IS NOT NULL AND games.away_pts IS NOT NULL THEN games.date ELSE excluded.date END",
+        rows, (c, r) =>
+        {
+            c.Set("$id", r.GameId); c.Set("$season", r.Season); c.Set("$type", r.SeasonType);
+            c.Set("$date", FormatDate(r.Date));
+            c.Set("$home", r.HomeTeamId); c.Set("$away", r.AwayTeamId);
+            c.Set("$start", r.StartUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            c.Set("$status", r.Status);
         });
 
     public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
@@ -326,13 +345,14 @@ public sealed class PivotDb : IDisposable
     private const string GameSelect =
         "SELECT g.game_id, g.season, g.season_type, g.date, g.home_team_id, COALESCE(h.abbreviation, CAST(g.home_team_id AS TEXT)), " +
         "COALESCE(h.name, CAST(g.home_team_id AS TEXT)), g.home_pts, g.away_team_id, COALESCE(a.abbreviation, CAST(g.away_team_id AS TEXT)), " +
-        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts FROM games g " +
+        "COALESCE(a.name, CAST(g.away_team_id AS TEXT)), g.away_pts, g.start_time_utc, g.status FROM games g " +
         "LEFT JOIN team_seasons h ON h.team_id = g.home_team_id AND h.season = g.season " +
         "LEFT JOIN team_seasons a ON a.team_id = g.away_team_id AND a.season = g.season ";
 
     private static GameSummary ReadGame(SqliteDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2),
         ParseDate(r.GetString(3)), r.GetInt32(4), r.GetString(5), r.GetString(6), r.IsDBNull(7) ? null : r.GetInt32(7),
-        r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11));
+        r.GetInt32(8), r.GetString(9), r.GetString(10), r.IsDBNull(11) ? null : r.GetInt32(11),
+        r.IsDBNull(12) ? null : ParseTime(r.GetString(12)), r.IsDBNull(13) ? null : r.GetInt32(13));
 
     private static DateOnly ParseDate(string s) => DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -461,10 +481,13 @@ public sealed class PivotDb : IDisposable
         return result;
     }
 
-    // One row per team per game. Minutes come from the (game_id, player_id) primary key, so only
+    // A game that has been played: the league schedule also stores games without a score yet.
+    private const string Played = "home_pts IS NOT NULL AND away_pts IS NOT NULL";
+
+    // One row per team per played game. Minutes come from the (game_id, player_id) primary key, so only
     // the selected games' player lines are touched.
     private const string TeamGameSelect =
-        "WITH sg AS (SELECT * FROM games g WHERE g.season = $season {0}), " +
+        "WITH sg AS (SELECT * FROM games g WHERE g.season = $season AND g." + Played + " {0}), " +
         "sides AS (" +
         "SELECT game_id, season, season_type, date, 1 AS is_home, home_team_id AS team_id, away_team_id AS opp_id, home_pts AS pts, away_pts AS opp_pts FROM sg " +
         "UNION ALL " +
@@ -564,7 +587,8 @@ public sealed class PivotDb : IDisposable
 
     public IReadOnlyList<string> GetTeamSeasons(int teamId)
     {
-        using var cmd = Cmd("SELECT DISTINCT season FROM games WHERE home_team_id = $team OR away_team_id = $team ORDER BY season DESC");
+        using var cmd = Cmd("SELECT DISTINCT season FROM games WHERE (home_team_id = $team OR away_team_id = $team) AND " + Played +
+            " ORDER BY season DESC");
         cmd.Set("$team", teamId);
         using var r = cmd.ExecuteReader();
         var list = new List<string>();
@@ -572,10 +596,30 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
-    /// <summary>The newest season that has any game, or null when none are synced.</summary>
+    /// <summary>
+    /// League true shooting per season and season type over every team game line: Σpts ÷ (2 × (Σfga + 0.44 × Σfta)).
+    /// Seasons without any attempts are left out.
+    /// </summary>
+    public LeagueAverages GetLeagueAverages()
+    {
+        using var cmd = Cmd(
+            "SELECT g.season, g.season_type, SUM(t.pts), SUM(t.fga) + 0.44 * SUM(t.fta) " +
+            "FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
+            "GROUP BY g.season, g.season_type");
+        using var r = cmd.ExecuteReader();
+        var ts = new Dictionary<(string Season, string SeasonType), double>();
+        while (r.Read())
+        {
+            var attempts = r.GetDouble(3);
+            if (attempts > 0) ts[(r.GetString(0), r.GetString(1))] = r.GetInt64(2) / (2 * attempts);
+        }
+        return new LeagueAverages(ts);
+    }
+
+    /// <summary>The newest season that has any played game, or null when none are synced.</summary>
     public string? LatestSeasonWithGames()
     {
-        using var cmd = Cmd("SELECT MAX(season) FROM games");
+        using var cmd = Cmd("SELECT MAX(season) FROM games WHERE " + Played);
         return cmd.ExecuteScalar() as string;
     }
 
@@ -583,7 +627,8 @@ public sealed class PivotDb : IDisposable
     {
         using var cmd = Cmd(
             "SELECT team_id, season, city, name, abbreviation FROM team_seasons WHERE season = $season AND team_id IN " +
-            "(SELECT home_team_id FROM games WHERE season = $season UNION SELECT away_team_id FROM games WHERE season = $season) " +
+            "(SELECT home_team_id FROM games WHERE season = $season AND " + Played +
+            " UNION SELECT away_team_id FROM games WHERE season = $season AND " + Played + ") " +
             "ORDER BY city, name");
         cmd.Set("$season", season);
         using var r = cmd.ExecuteReader();
@@ -649,13 +694,15 @@ public sealed class PivotDb : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    public long SaveComparison(string name, IReadOnlyList<int> playerIds, string mode, DateTimeOffset createdAt)
+    /// <param name="seasons">Each player's season, aligned with <paramref name="playerIds"/>; stored comma-separated.</param>
+    public long SaveComparison(string name, IReadOnlyList<int> playerIds, IReadOnlyList<string> seasons, string mode, DateTimeOffset createdAt)
     {
         using var cmd = Cmd(
-            "INSERT INTO saved_comparisons (name, player_ids, mode, created_at) VALUES ($name, $ids, $mode, $at); " +
+            "INSERT INTO saved_comparisons (name, player_ids, player_seasons, mode, created_at) VALUES ($name, $ids, $seasons, $mode, $at); " +
             "SELECT last_insert_rowid()");
         cmd.Set("$name", name);
         cmd.Set("$ids", string.Join(",", playerIds.Select(i => i.ToString(CultureInfo.InvariantCulture))));
+        cmd.Set("$seasons", string.Join(",", seasons));
         cmd.Set("$mode", mode);
         cmd.Set("$at", createdAt.ToString("O", CultureInfo.InvariantCulture));
         return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
@@ -663,14 +710,17 @@ public sealed class PivotDb : IDisposable
 
     public IReadOnlyList<SavedComparison> GetSavedComparisons()
     {
-        using var cmd = Cmd("SELECT id, name, player_ids, mode, created_at FROM saved_comparisons");
+        using var cmd = Cmd("SELECT id, name, player_ids, mode, created_at, player_seasons FROM saved_comparisons");
         using var r = cmd.ExecuteReader();
         var list = new List<SavedComparison>();
         while (r.Read())
         {
             var ids = r.GetString(2).Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToList();
-            list.Add(new SavedComparison(r.GetInt64(0), r.GetString(1), ids, r.GetString(3), ParseTime(r.GetString(4))));
+            // Saved before migration 004, or with fewer seasons than players: the missing ones are null ("use the default").
+            var stored = r.IsDBNull(5) ? Array.Empty<string>() : r.GetString(5).Split(',');
+            var seasons = ids.Select((_, i) => i < stored.Length && stored[i].Length > 0 ? stored[i] : null).ToList();
+            list.Add(new SavedComparison(r.GetInt64(0), r.GetString(1), ids, seasons, r.GetString(3), ParseTime(r.GetString(4))));
         }
         return list.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToList();
     }
