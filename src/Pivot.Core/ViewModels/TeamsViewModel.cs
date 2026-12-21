@@ -4,7 +4,7 @@ using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
-public record TeamListItem(int TeamId, string Name, string Abbr, string RecordText);
+public record TeamListItem(int TeamId, string Name, string Abbr, string RecordText, bool IsFavourite = false);
 
 public record TeamGroup(string Conference, IReadOnlyList<TeamListItem> Teams);
 
@@ -71,6 +71,15 @@ public partial class TeamsViewModel : ObservableObject
         catch (Exception) { return null; /* shown as a message by Apply */ }
     }
 
+    /// <summary>Stores the change on the calling thread, then swaps <see cref="Groups"/> for a copy with that team's item updated.</summary>
+    public void SetFavourite(int teamId, bool favourite)
+    {
+        using (var db = _openDb()) FavouriteTeams.Set(db, teamId, favourite);
+        Groups = Groups.Select(g => g.Teams.Any(t => t.TeamId == teamId)
+            ? g with { Teams = g.Teams.Select(t => t.TeamId == teamId ? t with { IsFavourite = favourite } : t).ToList() }
+            : g).ToList();
+    }
+
     private void Apply(int version, (string Season, IReadOnlyList<TeamGroup> Groups)? data)
     {
         if (version != _loadVersion) return;
@@ -94,12 +103,14 @@ public partial class TeamsViewModel : ObservableObject
 
         var records = db.GetSeasonTeamGames(season, "Regular Season").GroupBy(g => g.TeamId)
             .ToDictionary(g => g.Key, g => TeamStats.Record(g.ToList()));
+        var favourites = FavouriteTeams.Load(db).ToHashSet();
         var standings = db.GetStandings(season).GroupBy(s => s.TeamId).ToDictionary(g => g.Key, g => g.First());
 
         TeamListItem Item(TeamSeason t)
         {
             var r = records.GetValueOrDefault(t.TeamId);
-            return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}");
+            return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}",
+                favourites.Contains(t.TeamId));
         }
 
         string? ConferenceOf(TeamSeason t) =>

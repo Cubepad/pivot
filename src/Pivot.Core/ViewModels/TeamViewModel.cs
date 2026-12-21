@@ -40,6 +40,7 @@ public partial class TeamViewModel : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<string> SeasonOptions { get; set; } = [];
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string Abbr { get; set; } = "";
+    [ObservableProperty] public partial bool IsFavourite { get; set; }
     [ObservableProperty] public partial string RecordText { get; set; } = "";
     [ObservableProperty] public partial IReadOnlyList<FranchiseSpan> History { get; set; } = [];
     [ObservableProperty] public partial TeamRecord? Record { get; set; }
@@ -95,7 +96,7 @@ public partial class TeamViewModel : ObservableObject
         string Title, string Abbr, string RecordText, IReadOnlyList<FranchiseSpan> History, TeamRecord? Record,
         IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
         IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams,
-        IReadOnlyList<UpcomingItem> Upcoming);
+        IReadOnlyList<UpcomingItem> Upcoming, bool IsFavourite = false);
 
     private void Apply(TeamRef team, TeamData? d)
     {
@@ -110,6 +111,7 @@ public partial class TeamViewModel : ObservableObject
                 TeamId = team.TeamId;
                 Title = "";
                 Abbr = "";
+                IsFavourite = false;
             }
             RecordText = "";
             History = [];
@@ -131,6 +133,7 @@ public partial class TeamViewModel : ObservableObject
         SeasonOptions = d.SeasonOptions;
         Title = d.Title;
         Abbr = d.Abbr;
+        IsFavourite = d.IsFavourite;
         RecordText = d.RecordText;
         History = d.History;
         Record = d.Record;
@@ -143,7 +146,18 @@ public partial class TeamViewModel : ObservableObject
         OtherTeams = d.OtherTeams;
     }
 
-    private static TeamData Build(PivotDb db, TeamRef team, TimeZoneInfo zone, CultureInfo culture)
+    /// <summary>Flips whether this team is a favourite. A single settings row, so it runs on the calling thread; database errors propagate.</summary>
+    public void ToggleFavourite()
+    {
+        if (TeamId == 0) return;
+        using var db = _openDb();
+        IsFavourite = FavouriteTeams.Set(db, TeamId, !IsFavourite).Contains(TeamId);
+    }
+
+    private static TeamData Build(PivotDb db, TeamRef team, TimeZoneInfo zone, CultureInfo culture) =>
+        BuildPage(db, team, zone, culture) with { IsFavourite = FavouriteTeams.Load(db).Contains(team.TeamId) };
+
+    private static TeamData BuildPage(PivotDb db, TeamRef team, TimeZoneInfo zone, CultureInfo culture)
     {
         var seasons = db.GetTeamSeasons(team.TeamId);
         if (seasons.Count == 0)
