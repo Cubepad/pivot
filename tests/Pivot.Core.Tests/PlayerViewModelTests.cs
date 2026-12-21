@@ -157,6 +157,30 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Recent_games_are_the_newest_ten_whatever_season_the_log_shows()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal(new[] { "G5", "G4", "G3", "G2", "G1", "G0" }, vm.RecentGames.Select(g => g.GameId));
+        vm.LogSeason = "2024-25";
+        Assert.Equal("G5", vm.RecentGames[0].GameId);
+
+        using (var db = Open())
+        {
+            for (var i = 0; i < 8; i++)
+                Play($"H{i}", "2026-27", "Regular Season", new DateOnly(2026, 11, 2 + i), P, Bkn, Bos, playerHome: true, won: true, pts: i);
+            db.UpsertGames(_games);
+            db.UpsertTeamGameLines(_teamLines);
+            db.UpsertPlayerGameLines(_lines);
+        }
+        vm.Load(P);
+        Assert.Equal(10, vm.RecentGames.Count);
+        Assert.Equal("H7", vm.RecentGames[0].GameId);
+        vm.Load(424242);
+        Assert.Empty(vm.RecentGames);
+    }
+
+    [Fact]
     public void No_current_games_gives_null_current_season()
     {
         var vm = Vm();

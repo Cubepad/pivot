@@ -225,7 +225,11 @@ public sealed partial class ComparePage : Page
             "Season" when ViewModel.SeasonData is { } s => CompareRows.Build(s.Rows, view, names, theme, s.GamesPlayed),
             _ => [],
         };
-        SectionsRepeater.ItemsSource = sections;
+        // The last section fills the space under the chart, unless it is the only one.
+        var left = sections.Count > 1 ? sections.Count - 1 : sections.Count;
+        SectionsRepeater.ItemsSource = sections.Take(left).ToList();
+        LastSectionRepeater.ItemsSource = sections.Skip(left).ToList();
+        LastSectionRepeater.Visibility = Visible(sections.Count > left);
         var showGames = ShowGames;
         GamesList.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
         GamesList.MinWidth = showGames ? GamesRowWidth(ViewModel.Players.Count) : 0;
@@ -238,10 +242,11 @@ public sealed partial class ComparePage : Page
 
     /// <summary>
     /// The right column holds the mode's card: the season and career charts always show in their mode, the shared
-    /// games only when there are some. With nothing to show it collapses, so the stat rows get the full width.
+    /// games only when there are some; the last stat section sits below. With nothing to show it collapses, so the stat
+    /// rows get the full width.
     /// </summary>
     private void UpdateChartColumn() =>
-        ChartColumn.Visibility = Visible(ViewModel.Mode is "Season" or "Career" || ShowGames);
+        ChartColumn.Visibility = Visible(ViewModel.Mode is "Season" or "Career" || ShowGames || LastSectionRepeater.Visibility == Visibility.Visible);
 
     // A shared-game row: date and type (112 each), the teams (at least 160), one 56-wide points entry per player
     // with 8 between, and 16 between the four columns.

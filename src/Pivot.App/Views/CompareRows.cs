@@ -24,7 +24,10 @@ public sealed record BarItem(string ValueText, string AutomationName, GridLength
 
 public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars);
 
-public sealed record RowSection(string Title, IReadOnlyList<StatRowItem> Rows);
+/// <summary>A column heading: a player over their colour.</summary>
+public sealed record ColumnHeading(string Name, Brush Brush);
+
+public sealed record RowSection(string Title, IReadOnlyList<ColumnHeading> Players, IReadOnlyList<StatRowItem> Rows);
 
 public sealed record PointsItem(string Text, Brush Brush);
 
@@ -55,6 +58,7 @@ public static class CompareRows
     {
         var brushes = Enumerable.Range(0, Math.Max(names.Count, rows.FirstOrDefault()?.Values.Count ?? 0))
             .Select(i => (Brush)PlayerColors.BrushFor(i, theme)).ToList();
+        var headings = names.Select((n, i) => new ColumnHeading(n, brushes[i])).ToList();
         StatRowItem MakeRow(StatRow row) => Row(row, view, names, brushes);
 
         var byKey = rows.ToDictionary(r => r.Key);
@@ -73,7 +77,7 @@ public static class CompareRows
             }
             // Keys Core adds later still show up, at the end of the first section.
             if (result.Count == 0) items.AddRange(unplaced);
-            if (items.Count > 0) result.Add(new RowSection(title, items));
+            if (items.Count > 0) result.Add(new RowSection(title, headings, items));
         }
         return result;
     }

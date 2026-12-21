@@ -12,7 +12,7 @@ namespace Pivot.App.Controls;
 /// <summary>Up to four player lines on shared axes. Geometry comes from <see cref="ChartLayout"/>.</summary>
 public sealed partial class LineChart : UserControl
 {
-    private const double MarginLeft = 44, MarginBottom = 32, MarginTop = 12, MarginRight = 12, DotRadius = 4;
+    private const double MarginLeft = 44, MarginBottom = 32, MarginRight = 12, DotRadius = 4;
 
     public static readonly DependencyProperty SeriesProperty = DependencyProperty.Register(
         nameof(Series), typeof(IReadOnlyList<Series>), typeof(LineChart),
@@ -52,6 +52,9 @@ public sealed partial class LineChart : UserControl
     }
 
     private void Plot_SizeChanged(object sender, SizeChangedEventArgs e) => Redraw();
+
+    /// <summary>Room for half a tick label, or for the y title on its own line above the top tick.</summary>
+    private double MarginTop => string.IsNullOrEmpty(YTitle) ? 12 : 30;
 
     private void Redraw()
     {

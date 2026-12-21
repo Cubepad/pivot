@@ -9,11 +9,13 @@
 
     <Page.Resources>
         <!-- Column widths, defined once and shared by the header row and the item template. -->
-        <GridLength x:Key="ColRank">56</GridLength>
-        <GridLength x:Key="ColNum">56</GridLength>
-        <GridLength x:Key="ColPct">72</GridLength>
-        <GridLength x:Key="ColRecord">80</GridLength>
-        <GridLength x:Key="ColStreak">72</GridLength>
+        <GridLength x:Key="ColRank">64</GridLength>
+        <GridLength x:Key="ColTeam">3.2*</GridLength>
+        <GridLength x:Key="ColNum">*</GridLength>
+        <GridLength x:Key="ColPct">1.1*</GridLength>
+        <GridLength x:Key="ColRecord">1.2*</GridLength>
+        <GridLength x:Key="ColLast10">3.4*</GridLength>
+        <GridLength x:Key="ColStreak">1.2*</GridLength>
 
         <Style x:Key="HeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Background" Value="Transparent" />
@@ -25,7 +27,7 @@
 
         <Style x:Key="RowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="Padding" Value="0" />
-            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="MinHeight" Value="44" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
 
@@ -66,14 +68,14 @@
                 <Grid x:Name="HeaderRow" Grid.Row="2" Padding="12,0" Visibility="{x:Bind ShowWhenLoaded(ViewModel.IsEmpty), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{StaticResource ColRank}" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="{StaticResource ColTeam}" />
                         <ColumnDefinition Width="{StaticResource ColNum}" />
                         <ColumnDefinition Width="{StaticResource ColNum}" />
                         <ColumnDefinition Width="{StaticResource ColPct}" />
                         <ColumnDefinition Width="{StaticResource ColNum}" />
                         <ColumnDefinition Width="{StaticResource ColRecord}" />
                         <ColumnDefinition Width="{StaticResource ColRecord}" />
-                        <ColumnDefinition Width="{StaticResource ColRecord}" />
+                        <ColumnDefinition Width="{StaticResource ColLast10}" />
                         <ColumnDefinition Width="{StaticResource ColStreak}" />
                     </Grid.ColumnDefinitions>
                     <Button Grid.Column="0" Tag="Rank" Style="{StaticResource HeaderButtonStyle}" HorizontalContentAlignment="Left" Click="Header_Click" />
@@ -95,35 +97,40 @@
                           Visibility="{x:Bind ShowWhenLoaded(ViewModel.IsEmpty), Mode=OneWay}">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:StandingRowVm">
-                            <Grid Padding="12,0" MinHeight="40" CornerRadius="4" Background="{x:Bind views:ZoneBrushes.For(Zone)}">
+                            <Grid Padding="12,0" MinHeight="44" CornerRadius="4" Background="{x:Bind views:ZoneBrushes.For(Zone)}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="{StaticResource ColRank}" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="{StaticResource ColTeam}" />
                                     <ColumnDefinition Width="{StaticResource ColNum}" />
                                     <ColumnDefinition Width="{StaticResource ColNum}" />
                                     <ColumnDefinition Width="{StaticResource ColPct}" />
                                     <ColumnDefinition Width="{StaticResource ColNum}" />
                                     <ColumnDefinition Width="{StaticResource ColRecord}" />
                                     <ColumnDefinition Width="{StaticResource ColRecord}" />
-                                    <ColumnDefinition Width="{StaticResource ColRecord}" />
+                                    <ColumnDefinition Width="{StaticResource ColLast10}" />
                                     <ColumnDefinition Width="{StaticResource ColStreak}" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="{x:Bind Rank}" Style="{StaticResource CellStyle}" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="20" VerticalAlignment="Center" />
+                                <Grid Grid.Column="1" ColumnSpacing="10" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="26" VerticalAlignment="Center" />
                                     <!-- Opens the Team page for this season. -->
-                                    <HyperlinkButton Content="{x:Bind Team}" Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
+                                    <HyperlinkButton Grid.Column="1" Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
                                                      VerticalAlignment="Center" ToolTipService.ToolTip="Open team page"
-                                                     AutomationProperties.Name="{x:Bind views:StandingsPage.TeamLabel(Team)}" />
-                                    <TextBlock Text="{x:Bind Abbreviation}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
+                                                     AutomationProperties.Name="{x:Bind views:StandingsPage.TeamLabel(Team)}">
+                                        <TextBlock Text="{x:Bind Team}" TextTrimming="CharacterEllipsis" />
+                                    </HyperlinkButton>
+                                </Grid>
                                 <TextBlock Grid.Column="2" Text="{x:Bind Wins}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="3" Text="{x:Bind Losses}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="4" Text="{x:Bind vm:StandingsFormat.Pct(WinPct)}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="5" Text="{x:Bind vm:StandingsFormat.GamesBack(GamesBack)}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="6" Text="{x:Bind Home}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                                 <TextBlock Grid.Column="7" Text="{x:Bind Road}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
-                                <TextBlock Grid.Column="8" Text="{x:Bind Last10}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
+                                <controls:ResultChips Grid.Column="8" Results="{x:Bind Results}" Record="{x:Bind Last10}" Margin="16,0,0,0" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="9" Text="{x:Bind Streak}" HorizontalAlignment="Right" Style="{StaticResource CellStyle}" />
                             </Grid>
                         </DataTemplate>

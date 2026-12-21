@@ -68,15 +68,17 @@ public sealed partial class PlayerPage : Page, IPageState
         RenderAll();
     }
 
-    /// <summary>The game log's season, the page's only choice; the player is the parameter.</summary>
-    private sealed record State(string LogSeason, double Scroll);
+    /// <summary>The tab and the game log's season; the player is the parameter.</summary>
+    private sealed record State(string? Tab, string LogSeason, double Scroll);
 
-    public object? SaveState() => ViewModel.LogSeason.Length > 0 ? new State(ViewModel.LogSeason, _scroll.Offset) : null;
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
+        ShowTab(); // the bar raises its change later when it isn't loaded yet, which must not cancel the scroll below
         _scroll.Request(s.Scroll); // applied on Loaded, after the game log below has been rebuilt
         if (s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
         try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
@@ -111,6 +113,9 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.GameLog):
                 RenderGameLog();
                 break;
+            case nameof(PlayerViewModel.RecentGames):
+                RenderRecent();
+                break;
             case nameof(PlayerViewModel.CurrentRts): // the league averages arrived after the page was shown
                 RenderSeason();
                 break;
@@ -127,19 +132,25 @@ public sealed partial class PlayerPage : Page, IPageState
         RenderCareer();
         RenderSeasonPicker();
         RenderGameLog();
+        RenderRecent();
     }
 
     private void RenderHeader()
     {
         var bio = ViewModel.Bio;
-        var parts = new List<string>();
-        if (!string.IsNullOrEmpty(ViewModel.Team)) parts.Add(ViewModel.Team);
-        if (!string.IsNullOrWhiteSpace(bio?.Position)) parts.Add(bio!.Position);
-        if (HeightText(bio?.Height) is { } height) parts.Add(height);
-        if (ViewModel.AgeText is { Length: > 0 } ageText) parts.Add(ageText);
-        if (Draft(bio) is { } draft) parts.Add(draft);
-        DetailsText.Text = string.Join(" · ", parts);
-        DetailsCard.Visibility = parts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var rows = new List<SeasonTile>();
+        void Add(string label, string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) rows.Add(new SeasonTile(label, value));
+        }
+        Add("Team", ViewModel.Team);
+        Add("Position", bio?.Position);
+        Add("Height", HeightText(bio?.Height));
+        // "Age 41" or "Born 1978": the first word is the label.
+        if (ViewModel.AgeText.Split(' ', 2) is [var label, var value]) Add(label, value);
+        Add("Draft", Draft(bio));
+        DetailsRepeater.ItemsSource = rows;
+        DetailsCard.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>"6-9" → "6′9″"; anything else as given.</summary>
@@ -153,8 +164,8 @@ public sealed partial class PlayerPage : Page, IPageState
     private static string? Draft(PlayerBio? bio)
     {
         if (bio?.DraftYear is not { } year) return null;
-        if (bio.DraftRound is { } round && bio.DraftNumber is { } pick) return $"{year} draft, round {round}, pick {pick}";
-        return $"{year} draft";
+        if (bio.DraftRound is { } round && bio.DraftNumber is { } pick) return $"{year}, round {round}, pick {pick}";
+        return $"{year}";
     }
 
     private void RenderSeason()
@@ -206,9 +217,8 @@ public sealed partial class PlayerPage : Page, IPageState
         finally { _syncingSeasons = false; }
     }
 
-    private void RenderGameLog()
-    {
-        var items = ViewModel.GameLog.Select(g =>
+    private static List<GameLogItem> LogItems(IEnumerable<GameLogRow> rows) =>
+        rows.Select(g =>
         {
             var date = g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
             var min = StatFormat.Format("MIN", g.Min, StatView.Totals);
@@ -220,6 +230,18 @@ public sealed partial class PlayerPage : Page, IPageState
                 $"{date}, {g.Matchup}, {result}: {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}",
                 g.GameId);
         }).ToList();
+
+    private void RenderRecent()
+    {
+        var items = LogItems(ViewModel.RecentGames);
+        RecentTitle.Text = items.Count == 1 ? "Latest game" : $"Latest {items.Count} games";
+        RecentList.ItemsSource = items;
+        RecentCard.Visibility = Visible(items.Count > 0);
+    }
+
+    private void RenderGameLog()
+    {
+        var items = LogItems(ViewModel.GameLog);
         LogList.ItemsSource = items;
         LogList.Visibility = Collapsed(items.Count == 0);
         NoLogText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
@@ -233,6 +255,22 @@ public sealed partial class PlayerPage : Page, IPageState
     };
 
     // ---- UI → view model ----
+
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (LogPanel == null || !ShowTab()) return; // still loading the XAML, or that tab is showing already
+        _scroll.Cancel();
+        PageScroll.ChangeView(null, 0, null, true); // each tab starts at its top
+    }
+
+    /// <summary>Shows the selected tab's panel; false when it was showing already.</summary>
+    private bool ShowTab()
+    {
+        FrameworkElement panel = Tabs.SelectedItem == CareerTab ? CareerPanel : Tabs.SelectedItem == LogTab ? LogPanel : OverviewPanel;
+        if (panel.Visibility == Visibility.Visible) return false;
+        foreach (var p in new FrameworkElement[] { OverviewPanel, CareerPanel, LogPanel }) p.Visibility = Visible(p == panel);
+        return true;
+    }
 
     private void LogSeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

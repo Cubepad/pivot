@@ -71,6 +71,10 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial double? CurrentRts { get; set; }
 
+    /// <summary>The newest ten games of any season and type, newest first.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<GameLogRow> RecentGames { get; set; } = [];
+
     [ObservableProperty]
     public partial IReadOnlyList<CareerSeasonRow> Career { get; set; } = [];
 
@@ -155,6 +159,7 @@ public partial class PlayerViewModel : ObservableObject
         }
         finally { _suppress = false; }
         BuildGameLog();
+        RecentGames = LogRows(_games).Take(10).ToList();
 
         if (player != null) _ = LoadBioQuietlyAsync();
         if (player != null && !haveLeague) _ = LoadLeagueAsync(_loadVersion);
@@ -219,10 +224,11 @@ public partial class PlayerViewModel : ObservableObject
         if (!_suppress) BuildGameLog();
     }
 
-    private void BuildGameLog()
-    {
-        GameLog = _games
-            .Where(g => g.Season == LogSeason)
+    private void BuildGameLog() => GameLog = LogRows(_games.Where(g => g.Season == LogSeason));
+
+    /// <summary>Newest first.</summary>
+    private List<GameLogRow> LogRows(IEnumerable<PlayerGameRow> games) =>
+        games
             .OrderByDescending(g => g.Date)
             .ThenByDescending(g => g.Line.GameId, StringComparer.Ordinal)
             .Select(g => new GameLogRow(g.Date,
@@ -230,7 +236,6 @@ public partial class PlayerViewModel : ObservableObject
                 g.Won ? "W" : "L",
                 g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus, g.Line.GameId))
             .ToList();
-    }
 
     /// <summary>
     /// Fetches the bio (cached for 30 days) and sets it through the dispatcher. Never throws; offline leaves it empty.

@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Compare;
@@ -13,12 +14,14 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A row of the team stats table.</summary>
+/// <summary>A row of a team stat card.</summary>
 public sealed record TeamStatItem(string Label, string Value, string Rank)
 {
-    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
-    public override string ToString() => $"{Label}: {Value}, rank {Rank}";
+    public string AutomationName => $"{Label}: {Value}, rank {Rank}";
 }
+
+/// <summary>A card of team stats, edged in the team's colour.</summary>
+public sealed record TeamStatCard(string Title, IReadOnlyList<TeamStatItem> Rows, Brush Accent);
 
 /// <summary>A game in the team's schedule. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record ScheduleRowItem(string GameId, string Date, string Matchup, string Result, string Score,
@@ -62,6 +65,7 @@ public sealed record CompareTeamItem(TeamSeason Team)
 public sealed partial class TeamPage : Page, IPageState
 {
     private const string Missing = "—";
+    private const int OverviewGames = 5; // in each of the overview's two schedule cards
 
     [Flags]
     private enum Parts
@@ -100,7 +104,11 @@ public sealed partial class TeamPage : Page, IPageState
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The page's own event, so it dies with the page. The theme has changed by the time it fires.
-        ActualThemeChanged += (_, _) => RenderAccent();
+        ActualThemeChanged += (_, _) =>
+        {
+            RenderAccent();
+            RenderStatCards();
+        };
 
         // The shell outlives this page: listen for finished syncs only while loaded.
         Loaded += (_, _) =>
@@ -375,7 +383,7 @@ public sealed partial class TeamPage : Page, IPageState
         TrendChart.Visibility = Visible(trend.Count > 0);
         NoTrendText.Visibility = Visible(trend.Count == 0);
 
-        StatsList.ItemsSource = ViewModel.Stats.Select(s => new TeamStatItem(s.Label, s.Value, s.Rank)).ToList();
+        RenderStatCards();
 
         var history = TeamNames.MergeSpans(ViewModel.History);
         HistoryText.Text = history.Count > 1
@@ -384,10 +392,22 @@ public sealed partial class TeamPage : Page, IPageState
         HistoryText.Visibility = Visible(history.Count > 1);
     }
 
+    private void RenderStatCards()
+    {
+        var accent = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
+        StatsRepeater.ItemsSource = TeamStatGroups.Group(ViewModel.Stats)
+            .Select(g => new TeamStatCard(g.Title, g.Rows.Select(r => new TeamStatItem(r.Label, r.Value, r.Rank)).ToList(), accent))
+            .ToList();
+    }
+
     private void RenderSchedule()
     {
         var items = ViewModel.Schedule.Select(ScheduleItemOf).ToList();
         ScheduleList.ItemsSource = items;
+        var latest = ViewModel.Schedule.OrderByDescending(g => g.Date).ThenByDescending(g => g.GameId, StringComparer.Ordinal)
+            .Take(OverviewGames).Select(ScheduleItemOf).ToList();
+        LatestList.ItemsSource = latest;
+        LatestCard.Visibility = Visible(latest.Count > 0);
         ScheduleList.Visibility = Visible(items.Count > 0);
         NoScheduleText.Visibility = Visible(items.Count == 0);
 
@@ -398,6 +418,8 @@ public sealed partial class TeamPage : Page, IPageState
                 ViewModel.Season, $"{date}, {(u.IsHome ? "vs" : "at")} {u.OppAbbr}, {u.StatusText}");
         }).ToList();
         UpcomingList.ItemsSource = upcoming;
+        NextList.ItemsSource = upcoming.Take(OverviewGames).ToList();
+        NextCard.Visibility = Visible(upcoming.Count > 0);
         UpcomingSection.Visibility = Visible(upcoming.Count > 0);
     }
 

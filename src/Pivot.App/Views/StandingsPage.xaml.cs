@@ -12,7 +12,7 @@ public sealed partial class StandingsPage : Page, IPageState
     private static readonly (string Tag, string Label)[] Columns =
     {
         ("Rank", "Rank"), ("Team", "Team"), ("Wins", "W"), ("Losses", "L"), ("WinPct", "PCT"),
-        ("GamesBack", "GB"), ("Home", "Home"), ("Road", "Road"), ("Last10", "L10"), ("Streak", "Streak"),
+        ("GamesBack", "GB"), ("Home", "Home"), ("Road", "Road"), ("Last10", "Last 10"), ("Streak", "Streak"),
     };
 
     private readonly ShellViewModel _shell;
