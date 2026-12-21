@@ -96,10 +96,14 @@
                             <Border x:Name="AccentBar" Width="6" CornerRadius="3" VerticalAlignment="Stretch" MinHeight="48" />
                             <controls:TeamLogo x:Name="HeaderLogo" Grid.Column="1" Size="48" VerticalAlignment="Center" Visibility="Collapsed" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="TitleText" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap"
                                                VerticalAlignment="Center" />
-                                    <Button x:Name="StarButton" Width="40" Height="40" Padding="0" VerticalAlignment="Center"
+                                    <Button x:Name="StarButton" Grid.Column="1" Width="40" Height="40" Padding="0" VerticalAlignment="Top"
                                             Background="Transparent" BorderThickness="0" Click="StarButton_Click" Visibility="Collapsed">
                                         <Grid>
                                             <FontIcon x:Name="StarOutline" Glyph="&#xE734;" FontSize="20" />
@@ -107,7 +111,7 @@
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
                                         </Grid>
                                     </Button>
-                                </StackPanel>
+                                </Grid>
                                 <TextBlock x:Name="RecordLineText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
                             </StackPanel>

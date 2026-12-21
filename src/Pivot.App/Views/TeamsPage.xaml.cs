@@ -162,12 +162,15 @@ public sealed partial class TeamsPage : Page
         if (list == null) return;
         var tile = list[index];
         var favourite = !tile.IsFavourite;
+        // Only when the screen shows the current Groups can it be patched in place; otherwise a load's rebuild is pending.
+        var wasCurrent = ReferenceEquals(_renderedGroups, ViewModel.Groups);
         try { ViewModel.SetFavourite(id, favourite); }
         catch (Exception ex)
         {
             ShowError("Couldn't change favourites", ex);
             return;
         }
+        if (!wasCurrent) return; // the queued render rebuilds from the new Groups, which carry the change
         _renderedGroups = ViewModel.Groups; // the queued render sees nothing new to build
         list[index] = tile = tile with { IsFavourite = favourite, AutomationName = TeamTileItem.AutomationOf(tile.Name, tile.Record, favourite) };
 
