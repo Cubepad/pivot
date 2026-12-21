@@ -9,10 +9,18 @@ namespace Pivot.Core.ViewModels;
 /// One game in the day's list. The sparkline comes from the cached flow only. Status is "Final" or "Final/OT" for a
 /// played game; for one without a score it is "Live", "Final" (score not synced yet), the local tip-off time,
 /// "Scheduled" or "Not final" (see <see cref="GameStatusText.Unplayed"/>). Played is false until both scores are synced.
-/// The team ids and season pick the sparkline's team colours.
+/// The team ids and season pick the sparkline's team colours. The names are the teams' names ("Raptors"), empty when
+/// unknown. <paramref name="FlowUnavailable"/> means NBA.com has no play-by-play for it; <paramref name="HighlightTeamId"/>
+/// is the favourite team to outline the card for (0 for none).
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
-    IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true);
+    IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
+    string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default)
+{
+    /// <summary>The side with more points; null unless played and not level.</summary>
+    public GameSide? Winner => !Played || AwayPts is not { } a || HomePts is not { } h || a == h ? null
+        : a > h ? GameSide.Away : GameSide.Home;
+}
 
 /// <summary>Browse games by date. Reads SQLite only, from <see cref="Load"/> on; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
@@ -21,6 +29,11 @@ public partial class GamesViewModel : ObservableObject
     private readonly Func<DateOnly> _today;
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
+    private readonly GameDetailsService? _details;
+    private readonly Action<Action> _dispatch;
+    private readonly TimeProvider _time;
+    private CancellationTokenSource _cts = new();
+    private readonly object _gate = new();
     private bool _suppress;
     // True until the user moves to a day themselves: Refresh then follows the default day (e.g. to today once the
     // first schedule sync brings today's games).
@@ -43,8 +56,14 @@ public partial class GamesViewModel : ObservableObject
 
     /// <param name="zone">For tip-off times; the machine's zone by default.</param>
     /// <param name="culture">For tip-off times; the current culture by default.</param>
-    public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today, TimeZoneInfo? zone = null, CultureInfo? culture = null)
+    /// <param name="details">Fetches flows on demand for <see cref="RequestFlow"/>; without it that always returns false.</param>
+    /// <param name="dispatch">Runs a state change on the UI thread; runs it in place by default.</param>
+    public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today, TimeZoneInfo? zone = null, CultureInfo? culture = null,
+        GameDetailsService? details = null, Action<Action>? dispatch = null, TimeProvider? time = null)
     {
+        _details = details;
+        _dispatch = dispatch ?? (a => a());
+        _time = time ?? TimeProvider.System;
         _openDb = openDb;
         _today = today;
         _zone = zone ?? TimeZoneInfo.Local;
@@ -121,11 +140,43 @@ public partial class GamesViewModel : ObservableObject
         if (!_suppress) Reload();
     }
 
+    /// <summary>
+    /// Fetches the flow of a played game that has none yet (for the hover preview). True when the game now has one.
+    /// False without a fetch for an unknown, unplayed or flow-less-by-NBA game; a day change drops a pending result.
+    /// </summary>
+    public async Task<bool> RequestFlow(string gameId)
+    {
+        if (_details == null) return false;
+        var item = Games.FirstOrDefault(g => g.GameId == gameId);
+        if (item == null || !GameRows.CanPreview(item)) return false;
+        if (item.Sparkline != null) return true;
+        CancellationToken ct;
+        lock (_gate) ct = _cts.Token;
+        try
+        {
+            var details = await _details.GetAsync(gameId, ct);
+            if (ct.IsCancellationRequested) return false;
+            _dispatch(() =>
+            {
+                if (ct.IsCancellationRequested) return;
+                Games = Games.Select(g => g.GameId == gameId ? GameRows.WithDetails(g, details) : g).ToList();
+            });
+            return details.Flow != null;
+        }
+        catch (OperationCanceledException) { return false; }
+    }
+
     private void Reload()
     {
+        lock (_gate)
+        {
+            _cts.Cancel();
+            _cts = new CancellationTokenSource();
+        }
         var date = Date;
         using var db = _openDb();
-        var items = db.GetGamesOn(date).Select(g => GameRows.Build(db, g, _zone, _culture)).ToList();
+        var nowUtc = _time.GetUtcNow();
+        var items = db.GetGamesOn(date).Select(g => GameRows.Build(db, g, _zone, _culture, nowUtc)).ToList();
         var hasPrevious = db.AdjacentGameDate(date, -1) != null;
         var hasNext = db.AdjacentGameDate(date, 1) != null;
         Games = items;

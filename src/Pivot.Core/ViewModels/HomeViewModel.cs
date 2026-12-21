@@ -156,15 +156,16 @@ public partial class HomeViewModel : ObservableObject
     private Snapshot Read()
     {
         var now = _today();
+        var nowUtc = _time.GetUtcNow();
         using var db = _openDb();
 
         var resultsDate = db.LatestFinishedGameDateOnOrBefore(now);
         var results = resultsDate is { } d
-            ? db.GetGamesOn(d).Select(g => GameRows.Build(db, g, _zone, _culture)).ToList()
+            ? db.GetGamesOn(d).Select(g => GameRows.Build(db, g, _zone, _culture, nowUtc)).ToList()
             : new List<GameListItem>();
         var today = resultsDate == now
             ? new List<GameListItem>()
-            : db.GetGamesOn(now).Select(g => GameRows.Build(db, g, _zone, _culture)).ToList();
+            : db.GetGamesOn(now).Select(g => GameRows.Build(db, g, _zone, _culture, nowUtc)).ToList();
         var saved = SavedViewModel.ReadItems(db, SavedCount);
 
         List<StandingRowVm> east = [], west = [];
@@ -179,14 +180,8 @@ public partial class HomeViewModel : ObservableObject
             west = Top("West");
         }
 
-        var nowUtc = _time.GetUtcNow();
-        bool Unavailable(string id)
-        {
-            var st = db.GetDetailsState(id); // same rule as GameDetailsService: the mark expires
-            return st.FlowUnavailable && st.FlowFetchedAt is { } at && nowUtc - at < GameDetailsService.UnavailableFor;
-        }
         var targets = results
-            .Where(r => r.Played && r.Sparkline == null && !Unavailable(r.GameId))
+            .Where(r => GameRows.CanPreview(r) && r.Sparkline == null)
             .Take(MaxFlowFetches).Select(r => r.GameId).ToList();
         return new Snapshot(resultsDate, results, today, saved, east, west, targets);
     }
@@ -204,6 +199,39 @@ public partial class HomeViewModel : ObservableObject
         StandingsEmpty = s.East.Count == 0 && s.West.Count == 0;
         ErrorMessage = null;
         IsLoaded = true; // last, so a page showing empty texts sees the lists first
+    }
+
+    /// <summary>
+    /// Fetches the flow of a played game that has none yet (for the hover preview). True when the game now has one.
+    /// False without a fetch for an unknown, unplayed or flow-less-by-NBA game. Uses the current load's token and version,
+    /// so <see cref="Cancel"/> or a newer load drops the result.
+    /// </summary>
+    public async Task<bool> RequestFlow(string gameId)
+    {
+        var item = Results.Concat(Today).FirstOrDefault(g => g.GameId == gameId);
+        if (item == null || !GameRows.CanPreview(item)) return false;
+        if (item.Sparkline != null) return true;
+        CancellationToken ct;
+        int version;
+        lock (_gate)
+        {
+            if (_cts == null) return false;
+            ct = _cts.Token;
+            version = _version;
+        }
+        try
+        {
+            var details = await _details.GetAsync(gameId, ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested) return false;
+            Post(version, () =>
+            {
+                Results = Results.Select(g => g.GameId == gameId ? GameRows.WithDetails(g, details) : g).ToList();
+                Today = Today.Select(g => g.GameId == gameId ? GameRows.WithDetails(g, details) : g).ToList();
+            });
+            return details.Flow != null;
+        }
+        catch (OperationCanceledException) { return false; }
+        catch (Exception) { return false; }
     }
 
     private void Fill(string gameId, GameFlow flow) =>

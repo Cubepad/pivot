@@ -286,4 +286,44 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Equal(1, FlowCalls);
         Assert.All(vm.Results, r => Assert.Null(r.Sparkline));
     }
+
+    [Fact]
+    public async Task RequestFlow_fills_a_result()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)));
+        var vm = Vm();
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        await vm.Load();
+        Assert.Null(vm.Results.Single().Sparkline);
+
+        _client.AlwaysThrow = null;
+        Assert.True(await vm.RequestFlow("R1"));
+        Assert.Equal(24, vm.Results.Single().Sparkline!.Count);
+    }
+
+    [Fact]
+    public async Task RequestFlow_after_Cancel_changes_nothing()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)));
+        var vm = Vm();
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        await vm.Load();
+        _client.AlwaysThrow = null;
+
+        var pending = vm.RequestFlow("R1");
+        vm.Cancel();
+        Assert.False(await pending);
+        Assert.Null(vm.Results.Single().Sparkline);
+
+        // The shared fetch ignores the caller's token and still caches; let it finish before the db file goes.
+        for (var i = 0; i < 100; i++)
+        {
+            using var db = Open();
+            var st = db.GetDetailsState("R1");
+            if (st.FlowCached && st.StartersCached) break;
+            await Task.Delay(50);
+        }
+        await Task.Delay(100);
+        Assert.Null(vm.Results.Single().Sparkline); // and its late result still changed nothing
+    }
 }
