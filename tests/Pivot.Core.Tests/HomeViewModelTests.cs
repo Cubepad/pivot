@@ -1,5 +1,6 @@
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Teams;
 using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
 
@@ -105,8 +106,9 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Empty(vm.Results);
         Assert.Empty(vm.Today);
         Assert.Empty(vm.Saved);
-        Assert.Empty(vm.East);
-        Assert.Empty(vm.West);
+        Assert.Empty(vm.Standings);
+        Assert.Empty(vm.YourTeams);
+        Assert.False(vm.HasFavourites);
         Assert.True(vm.ResultsEmpty);
         Assert.True(vm.SavedEmpty);
         Assert.True(vm.StandingsEmpty);
@@ -134,11 +136,13 @@ public sealed class HomeViewModelTests : IDisposable
         var vm = Vm();
         await vm.Load();
 
-        Assert.Equal([1, 2, 3, 4, 5, 6], vm.East.Select(r => r.Rank).ToArray());
-        Assert.Equal([1, 2, 3, 4, 5, 6], vm.West.Select(r => r.Rank).ToArray());
-        Assert.All(vm.East, r => Assert.Equal("2024-25", r.Season));
-        Assert.Equal(101, vm.East[0].TeamId);
-        Assert.Equal(201, vm.West[0].TeamId);
+        var east = vm.Standings[0].Rows;
+        var west = vm.Standings[1].Rows;
+        Assert.Equal([1, 2, 3, 4, 5, 6], east.Select(r => r.Rank).ToArray());
+        Assert.Equal([1, 2, 3, 4, 5, 6], west.Select(r => r.Rank).ToArray());
+        Assert.All(east, r => Assert.Equal("2024-25", r.Season));
+        Assert.Equal(101, east[0].TeamId);
+        Assert.Equal(201, west[0].TeamId);
         Assert.False(vm.StandingsEmpty);
     }
 
@@ -325,5 +329,277 @@ public sealed class HomeViewModelTests : IDisposable
         }
         await Task.Delay(100);
         Assert.Null(vm.Results.Single().Sparkline); // and its late result still changed nothing
+    }
+
+    // ---- Your teams, favourites, standings, headline ----
+
+    private static readonly DateTimeOffset Noon = new(2025, 2, 10, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly Sat8 = new(2025, 2, 8);
+
+    private void FixNow() => _clock = new FixedTime(Noon);
+
+    private void Favourite(params int[] ids)
+    {
+        using var db = Open();
+        foreach (var id in ids) FavouriteTeams.Set(db, id, true);
+    }
+
+    private void Fin(string id, DateOnly date, int home, int away, int hp = 100, int ap = 90)
+    {
+        using var db = Open();
+        db.UpsertGames([new Game(id, "2024-25", "Regular Season", date, home, away, hp, ap)]);
+    }
+
+    private void Sched(string id, DateOnly date, int home, int away, DateTimeOffset? start, int status = GameStatus.Scheduled)
+    {
+        using var db = Open();
+        db.UpsertSchedule([new ScheduledGame(id, "2024-25", "Regular Season", date, home, away, start, status)]);
+    }
+
+    private static void Seed30Standings(PivotDb db)
+    {
+        var rows = new List<StandingRow>();
+        for (var i = 1; i <= 15; i++)
+        {
+            rows.Add(new StandingRow("2024-25", 100 + i, "East", i, 60 - i, 20 + i, .7, i, "", "", "", ""));
+            rows.Add(new StandingRow("2024-25", 200 + i, "West", i, 55 - i, 25 + i, .6, i, "", "", "", ""));
+        }
+        db.ReplaceStandings("2024-25", rows);
+    }
+
+    [Fact]
+    public async Task No_favourites_keeps_top_six_east_and_west()
+    {
+        using (var db = Open()) Seed30Standings(db);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.False(vm.HasFavourites);
+        Assert.Empty(vm.YourTeams);
+        Assert.Equal(["East", "West"], vm.Standings.Select(t => t.Conference).ToArray());
+        Assert.All(vm.Standings, t => Assert.Equal(6, t.Rows.Count));
+    }
+
+    [Fact]
+    public async Task Your_teams_uses_next_game_within_24_hours()
+    {
+        FixNow();
+        Fin("Y", new DateOnly(2025, 2, 9), Bos, Lal);
+        Sched("NEXT", Today, Bos, Lal, Noon.AddHours(5));
+        Favourite(Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["NEXT"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        Assert.True(vm.HasFavourites);
+        Assert.Equal(Bos, vm.YourTeams[0].HighlightTeamId);
+    }
+
+    [Fact]
+    public async Task Your_teams_uses_last_result_when_next_game_is_later()
+    {
+        FixNow();
+        Fin("Y", new DateOnly(2025, 2, 9), Bos, Lal);
+        Sched("LATER", new DateOnly(2025, 2, 11), Bos, Lal, Noon.AddHours(30));
+        Favourite(Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["Y"], vm.YourTeams.Select(g => g.GameId).ToArray());
+    }
+
+    [Fact]
+    public async Task Your_teams_live_game_counts()
+    {
+        FixNow();
+        Fin("Y", new DateOnly(2025, 2, 9), Bos, Lal);
+        Sched("LIVE", Today, Bos, Lal, Noon.AddHours(-4), GameStatus.Live);
+        Favourite(Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["LIVE"], vm.YourTeams.Select(g => g.GameId).ToArray());
+    }
+
+    [Fact]
+    public async Task Your_teams_offseason_shows_last_game_of_latest_season()
+    {
+        FixNow();
+        Fin("OLD", new DateOnly(2024, 6, 1), Bos, Lal);
+        Fin("LAST", new DateOnly(2024, 6, 20), Bos, Lal);
+        Favourite(Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        var card = Assert.Single(vm.YourTeams);
+        Assert.Equal("LAST", card.GameId);
+        Assert.EndsWith(" · Thu 20 Jun", card.Status); // the fetched flow's status text keeps the day
+    }
+
+    [Fact]
+    public async Task Favourite_without_games_gets_no_card()
+    {
+        FixNow();
+        Favourite(999);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Empty(vm.YourTeams);
+        Assert.Null(vm.ErrorMessage);
+        Assert.True(vm.IsLoaded);
+    }
+
+    [Fact]
+    public async Task Two_favourites_in_one_game_share_a_card()
+    {
+        FixNow();
+        Fin("G", Sat8, Bos, Lal);
+        Favourite(Lal, Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        var card = Assert.Single(vm.YourTeams);
+        Assert.Equal(Lal, card.HighlightTeamId);
+    }
+
+    [Fact]
+    public async Task Cards_follow_favourites_order()
+    {
+        FixNow();
+        Fin("A", Sat8, 11, 12);
+        Fin("B", Sat8, 21, 22);
+        Favourite(21, 11);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["B", "A"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        Assert.Equal([21, 11], vm.YourTeams.Select(g => g.HighlightTeamId).ToArray());
+    }
+
+    [Fact]
+    public async Task Your_teams_games_are_not_repeated()
+    {
+        FixNow();
+        Sched("T1", Today, Bos, Lal, Noon.AddHours(3));
+        Sched("T2", Today, 51, 52, Noon.AddHours(4));
+        Fin("R1", Sat8, 41, 42);
+        Fin("R2", Sat8, 51, 52);
+        Favourite(Bos, 41);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["T1", "R1"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        Assert.Equal(["R2"], vm.Results.Select(g => g.GameId).ToArray());
+        Assert.Equal(["T2"], vm.Today.Select(g => g.GameId).ToArray());
+    }
+
+    [Fact]
+    public async Task Favourite_games_sort_first_and_are_highlighted()
+    {
+        FixNow();
+        Sched("T1", Today, Bos, Lal, Noon.AddHours(3));
+        Fin("R1", Sat8, 51, 52);
+        Fin("R2", Sat8, Bos, 53);
+        Fin("R3", Sat8, 61, 62);
+        Fin("R4", Sat8, 54, Bos);
+        Favourite(Bos);
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["R2", "R4", "R1", "R3"], vm.Results.Select(g => g.GameId).ToArray());
+        Assert.Equal([Bos, Bos, 0, 0], vm.Results.Select(g => g.HighlightTeamId).ToArray());
+    }
+
+    [Fact]
+    public async Task Your_teams_status_carries_the_day_when_not_today()
+    {
+        FixNow();
+        Fin("R1", Sat8, 41, 42);
+        Sched("LIVE", Today, 51, 52, Noon.AddHours(-1), GameStatus.Live);
+        Favourite(41, 51);
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal("Final · Sat 8 Feb", vm.YourTeams[0].Status);
+        Assert.DoesNotContain("·", vm.YourTeams[1].Status);
+    }
+
+    [Fact]
+    public async Task Standings_with_favourites_are_full_conference_tables()
+    {
+        using (var db = Open()) Seed30Standings(db);
+        Favourite(103);
+        var vm = Vm();
+        await vm.Load();
+
+        var east = Assert.Single(vm.Standings);
+        Assert.Equal("East", east.Conference);
+        Assert.Equal(15, east.Rows.Count);
+        Assert.Equal([103], vm.Favourites.ToArray());
+
+        Favourite(207);
+        await vm.Load();
+        Assert.Equal(["East", "West"], vm.Standings.Select(t => t.Conference).ToArray());
+        Assert.All(vm.Standings, t => Assert.Equal(15, t.Rows.Count));
+        Assert.Equal([103, 207], vm.Favourites.ToArray());
+    }
+
+    [Fact]
+    public async Task Headline_texts()
+    {
+        FixNow();
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+        Assert.Equal("No games synced yet", vm.Headline);
+        Assert.Equal("Monday 10 February", vm.DateText);
+
+        Fin("R1", Sat8, 41, 42);
+        await vm.Load();
+        Assert.Equal("No games today · latest results 8 Feb", vm.Headline);
+
+        Sched("T1", Today, 51, 52, Noon.AddHours(3));
+        await vm.Load();
+        Assert.Equal("1 game today", vm.Headline);
+
+        Sched("T2", Today, 53, 54, Noon.AddHours(4));
+        Sched("T3", Today, 55, 56, Noon.AddHours(5));
+        await vm.Load();
+        Assert.Equal("3 games today", vm.Headline);
+    }
+
+    [Fact]
+    public async Task Flow_targets_start_with_your_teams()
+    {
+        FixNow();
+        Fin("F1", Sat8, 41, 42);
+        var day = new DateOnly(2025, 2, 9);
+        for (var i = 1; i <= 15; i++) Fin($"R{i:00}", day, 100 + i, 200 + i);
+        Favourite(41);
+        var vm = Vm();
+        await vm.Load();
+
+        using var db = Open();
+        Assert.NotNull(db.GetFlowJson("F1"));
+        Assert.Equal(15, FlowCalls);
+        Assert.Null(db.GetFlowJson("R15"));
+        Assert.NotNull(vm.YourTeams[0].Sparkline);
+    }
+
+    [Fact]
+    public async Task RequestFlow_fills_a_your_teams_card()
+    {
+        FixNow();
+        Fin("F1", Sat8, 41, 42);
+        Favourite(41);
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+        Assert.Null(vm.YourTeams.Single().Sparkline);
+
+        _client.AlwaysThrow = null;
+        Assert.True(await vm.RequestFlow("F1"));
+        Assert.Equal(24, vm.YourTeams.Single().Sparkline!.Count);
     }
 }

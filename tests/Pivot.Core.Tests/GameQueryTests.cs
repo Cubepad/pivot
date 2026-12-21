@@ -131,4 +131,45 @@ public class GameQueryTests
         db.SaveStarters("G2", new[] { new StarterInfo(1, Sea, true, "F") }, at);
         Assert.True(db.GetDetailsState("G2").FlowUnavailable);
     }
+
+    [Fact]
+    public void Unscored_team_games_between_dates_in_order()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate();
+        var d = new DateOnly(2025, 2, 10);
+        db.UpsertGames(new[]
+        {
+            new Game("DONE", "2024-25", "Regular Season", d, Sea, Lal, 100, 90),
+            new Game("OUT", "2024-25", "Regular Season", d.AddDays(5), Sea, Lal, null, null),
+            new Game("NOTIME", "2024-25", "Regular Season", d, Lal, Sea, null, null),
+            new Game("OTHER", "2024-25", "Regular Season", d, 777, 888, null, null),
+        });
+        db.UpsertSchedule(new[]
+        {
+            new ScheduledGame("LATE", "2024-25", "Regular Season", d, Sea, Lal, new DateTimeOffset(2025, 2, 10, 23, 0, 0, TimeSpan.Zero), GameStatus.Scheduled),
+            new ScheduledGame("EARLY", "2024-25", "Regular Season", d, Sea, Lal, new DateTimeOffset(2025, 2, 10, 18, 0, 0, TimeSpan.Zero), GameStatus.Scheduled),
+            new ScheduledGame("NEXTDAY", "2024-25", "Regular Season", d.AddDays(1), Sea, Lal, null, GameStatus.Scheduled),
+        });
+
+        var got = db.GetUnscoredTeamGames(Sea, d, d.AddDays(2)).Select(g => g.GameId).ToArray();
+        Assert.Equal(new[] { "EARLY", "LATE", "NOTIME", "NEXTDAY" }, got);
+    }
+
+    [Fact]
+    public void Latest_finished_team_game()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate();
+        db.UpsertGames(new[]
+        {
+            new Game("OLD", "2023-24", "Regular Season", new DateOnly(2024, 4, 1), Sea, Lal, 100, 90),
+            new Game("NEW", "2024-25", "Regular Season", new DateOnly(2025, 1, 5), Lal, Sea, 100, 90),
+            new Game("SCHED", "2024-25", "Regular Season", new DateOnly(2025, 3, 5), Lal, Sea, null, null),
+        });
+
+        Assert.Equal("NEW", db.LatestFinishedTeamGame(Sea, new DateOnly(2025, 6, 1))!.GameId);
+        Assert.Equal("OLD", db.LatestFinishedTeamGame(Sea, new DateOnly(2025, 1, 4))!.GameId);
+        Assert.Null(db.LatestFinishedTeamGame(999, new DateOnly(2025, 6, 1)));
+    }
 }

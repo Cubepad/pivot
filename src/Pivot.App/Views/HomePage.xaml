@@ -138,12 +138,12 @@
                             </Grid>
                             <TextBlock x:Name="StandingsEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
                             <StackPanel x:Name="StandingsTables" Spacing="12">
-                                <TextBlock Text="East" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
+                                <TextBlock x:Name="EastLabel" Text="East" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
                                 <ListView x:Name="EastList" SelectionMode="None" IsItemClickEnabled="True"
                                           ItemClick="Standing_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
                                           ItemTemplate="{StaticResource StandingTemplate}"
                                           AutomationProperties.Name="East standings" />
-                                <TextBlock Text="West" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
+                                <TextBlock x:Name="WestLabel" Text="West" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="12,0,0,0" />
                                 <ListView x:Name="WestList" SelectionMode="None" IsItemClickEnabled="True"
                                           ItemClick="Standing_ItemClick" ItemContainerStyle="{StaticResource HomeRowStyle}"
                                           ItemTemplate="{StaticResource StandingTemplate}"

@@ -84,8 +84,7 @@ public sealed partial class HomePage : Page
             case nameof(HomeViewModel.Today):
                 RenderToday();
                 break;
-            case nameof(HomeViewModel.East):
-            case nameof(HomeViewModel.West):
+            case nameof(HomeViewModel.Standings):
             case nameof(HomeViewModel.StandingsEmpty):
                 RenderStandings();
                 break;
@@ -147,11 +146,22 @@ public sealed partial class HomePage : Page
 
     private void RenderStandings()
     {
-        if (!ReferenceEquals(EastList.ItemsSource, ViewModel.East)) EastList.ItemsSource = ViewModel.East;
-        if (!ReferenceEquals(WestList.ItemsSource, ViewModel.West)) WestList.ItemsSource = ViewModel.West;
+        // Plan 8 Task 6 rebuilds this; for now the first two tables take the East and West slots.
+        ShowTable(EastLabel, EastList, ViewModel.Standings.Count > 0 ? ViewModel.Standings[0] : null);
+        ShowTable(WestLabel, WestList, ViewModel.Standings.Count > 1 ? ViewModel.Standings[1] : null);
         StandingsTables.Visibility = ViewModel.StandingsEmpty ? Visibility.Collapsed : Visibility.Visible;
         StandingsEmptyText.Text = HomeViewModel.NoStandingsText;
         StandingsEmptyText.Visibility = ViewModel.IsLoaded && ViewModel.StandingsEmpty ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static void ShowTable(TextBlock label, ListView list, HomeStandings? table)
+    {
+        var visibility = table == null ? Visibility.Collapsed : Visibility.Visible;
+        label.Visibility = list.Visibility = visibility;
+        if (table == null) return;
+        label.Text = table.Conference;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, table.Conference + " standings");
+        if (!ReferenceEquals(list.ItemsSource, table.Rows)) list.ItemsSource = table.Rows;
     }
 
     private void RenderSaved()
