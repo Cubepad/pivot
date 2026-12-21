@@ -105,6 +105,7 @@ public sealed class Navigator
 
     private static (Type Page, object? Arg) Resolve(string tag, object? parameter) => tag switch
     {
+        "Home" => (typeof(HomePage), parameter),
         "Compare" => (typeof(ComparePage), parameter),
         "Saved" => (typeof(SavedPage), parameter),
         "Standings" => (typeof(StandingsPage), parameter),

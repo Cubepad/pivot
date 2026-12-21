@@ -237,6 +237,13 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>The newest season (they sort as text) that has any standings rows, or null before the first sync.</summary>
+    public string? LatestStandingsSeason()
+    {
+        using var cmd = Cmd("SELECT MAX(season) FROM standings");
+        return cmd.ExecuteScalar() as string;
+    }
+
     public TeamSeason? GetTeamSeason(int teamId, string season)
     {
         using var cmd = Cmd("SELECT city, name, abbreviation FROM team_seasons WHERE team_id = $id AND season = $season");
@@ -405,6 +412,14 @@ public sealed class PivotDb : IDisposable
     public DateOnly? LatestGameDateOnOrBefore(DateOnly date)
     {
         using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date");
+        cmd.Set("$date", FormatDate(date));
+        return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
+    }
+
+    /// <summary>The latest day on or before <paramref name="date"/> with at least one game that has both scores.</summary>
+    public DateOnly? LatestFinishedGameDateOnOrBefore(DateOnly date)
+    {
+        using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date AND home_pts IS NOT NULL AND away_pts IS NOT NULL");
         cmd.Set("$date", FormatDate(date));
         return cmd.ExecuteScalar() is string s ? ParseDate(s) : null;
     }

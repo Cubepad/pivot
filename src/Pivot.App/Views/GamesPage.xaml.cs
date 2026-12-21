@@ -116,7 +116,7 @@ public sealed partial class GamesPage : Page, IPageState
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static GameRowItem Item(GameListItem g)
+    public static GameRowItem Item(GameListItem g)
     {
         var away = g.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         var home = g.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
