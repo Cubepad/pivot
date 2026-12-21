@@ -174,7 +174,7 @@
 
                     <SelectorBar x:Name="Tabs" HorizontalAlignment="Stretch"
                                  SelectionChanged="Tabs_SelectionChanged" AutomationProperties.Name="Team sections">
-                        <SelectorBarItem x:Name="OverviewTab" Text="Overview" IsSelected="True" />
+                        <SelectorBarItem x:Name="OverviewTab" Text="Overview" />
                         <SelectorBarItem x:Name="ScheduleTab" Text="Schedule &amp; results" />
                         <SelectorBarItem x:Name="SplitsTab" Text="Splits" />
                         <SelectorBarItem x:Name="RosterTab" Text="Roster" />

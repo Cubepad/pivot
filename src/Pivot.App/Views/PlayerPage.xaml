@@ -121,7 +121,7 @@
                     </Border>
 
                     <SelectorBar x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged" AutomationProperties.Name="Player sections">
-                        <SelectorBarItem x:Name="OverviewTab" Text="Overview" IsSelected="True" />
+                        <SelectorBarItem x:Name="OverviewTab" Text="Overview" />
                         <SelectorBarItem x:Name="CareerTab" Text="Career" />
                         <SelectorBarItem x:Name="LogTab" Text="Game log" />
                     </SelectorBar>

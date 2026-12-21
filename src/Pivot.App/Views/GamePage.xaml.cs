@@ -65,6 +65,7 @@ public sealed partial class GamePage : Page, IPageState
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => ContentScroll);
+        Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
         SetBoxBreakpoint();
         Loaded += (_, _) => { if (!ViewModel.FlowLoading) _scroll.TryApply(); };

@@ -203,6 +203,11 @@ public sealed partial class ComparePage : Page
     {
         ChipsRepeater.ItemsSource = ChipItems();
         ChipsRepeater.Visibility = Collapsed(ViewModel.Players.Count == 0);
+        // Beside the chips on the right; with none it takes their place on the left instead of standing alone.
+        var alone = ViewModel.Players.Count == 0;
+        Grid.SetColumn(AddBox, alone ? 0 : 1);
+        AddBox.HorizontalAlignment = alone ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        AddBox.Width = alone ? 360 : double.NaN;
         var full = ViewModel.Players.Count >= CompareViewModel.MaxPlayers;
         AddBox.IsEnabled = !full;
         AddBox.PlaceholderText = full ? "Four players at most" : "Add player";

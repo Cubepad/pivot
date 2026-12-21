@@ -207,7 +207,7 @@
                         <!-- Hidden for a game that hasn't been played: there is nothing to put in the tabs. -->
                         <SelectorBar x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged" Margin="-12,0,0,0"
                                      AutomationProperties.Name="Game sections">
-                            <SelectorBarItem x:Name="OverviewTab" Text="Overview" IsSelected="True" />
+                            <SelectorBarItem x:Name="OverviewTab" Text="Overview" />
                             <SelectorBarItem x:Name="BoxTab" Text="Box score" />
                         </SelectorBar>
 

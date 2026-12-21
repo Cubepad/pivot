@@ -48,6 +48,7 @@ public sealed partial class PlayerPage : Page, IPageState
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => PageScroll);
+        Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += (_, _) => _scroll.TryApply(); // the load is synchronous: the content is there and now has a layout
     }
