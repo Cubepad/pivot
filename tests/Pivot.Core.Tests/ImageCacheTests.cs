@@ -107,14 +107,43 @@ public sealed class ImageCacheTests : IDisposable
     [Fact]
     public async Task Concurrent_requests_share_one_download()
     {
-        var (cache, cdn) = Rig((_, _) => Reply(HttpStatusCode.OK, Svg));
+        // A 404 leaves nothing on disk for a second download to find, so only the in-flight sharing can make this one request.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cache, cdn) = Rig(async (_, _) => { await release.Task; return new HttpResponseMessage(HttpStatusCode.NotFound); });
         var key = new ImageKey(ImageKind.Team, 5);
 
-        var both = await Run(Task.WhenAll(cache.GetAsync(key, default), cache.GetAsync(key, default)));
+        var a = cache.GetAsync(key, default);
+        var b = cache.GetAsync(key, default);
+        await Task.Delay(50);
+        release.SetResult();
+        var both = await Run(Task.WhenAll(a, b));
 
-        Assert.NotNull(both[0]);
-        Assert.Equal(both[0], both[1]);
+        Assert.Null(both[0]);
+        Assert.Null(both[1]);
         Assert.Single(cdn.Requests);
+    }
+
+    [Fact]
+    public async Task Waiter_still_gets_the_image_when_the_first_caller_cancels()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (cache, cdn) = Rig(async (_, n) =>
+        {
+            if (n == 1) await release.Task;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Svg) };
+        });
+        var key = new ImageKey(ImageKind.Team, 6);
+        using var cts = new CancellationTokenSource();
+
+        var first = cache.GetAsync(key, cts.Token);
+        await Task.Delay(50);
+        var second = cache.GetAsync(key, default);
+        await Task.Delay(50);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        release.SetResult();
+
+        Assert.NotNull(await Run(second));
     }
 
     [Fact]
@@ -172,12 +201,17 @@ public sealed class ImageCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task Silhouette_fetch_failure_saves_the_headshot()
+    public async Task Silhouette_fetch_failure_saves_nothing_for_the_session()
     {
-        var (cache, _) = Rig((url, _) => url.AbsolutePath.EndsWith("/0.png")
+        var (cache, cdn) = Rig((url, _) => url.AbsolutePath.EndsWith("/0.png")
             ? Reply(HttpStatusCode.Forbidden) : Reply(HttpStatusCode.OK, OtherPng));
 
-        Assert.NotNull(await Run(cache.GetAsync(ImageKeys.Headshot(7), default)));
+        Assert.Null(await Run(cache.GetAsync(ImageKeys.Headshot(7), default)));
+        Assert.False(File.Exists(Path.Combine(_root, "players", "7.png")));
+        Assert.False(File.Exists(Path.Combine(_root, "players", "7.missing")));
+        Assert.Null(await Run(cache.GetAsync(ImageKeys.Headshot(8), default)));
+        Assert.Equal(1, cdn.CountFor(ImageKeys.UrlFor(ImageKeys.Headshot(0))));
+        Assert.False(Directory.Exists(Path.Combine(_root, "players")));
     }
 
     [Fact]

@@ -23,7 +23,7 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly TimeSpan _minInterval = minInterval ?? TimeSpan.FromMilliseconds(250);
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly ConcurrentDictionary<ImageKey, Task<string?>> _inFlight = new();
+    private readonly ConcurrentDictionary<ImageKey, Lazy<Task<string?>>> _inFlight = new();
     private readonly ConcurrentDictionary<ImageKey, bool> _gaveUp = new();
     private long? _lastRequestStamp;
     private bool _silhouetteLoaded;
@@ -53,7 +53,10 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
             if (CachedPath(key) is { } cached) return cached;
             if (IsMarkedMissing(key) || _gaveUp.ContainsKey(key)) return null;
 
-            var task = _inFlight.GetOrAdd(key, k => DownloadAsync(k, ct));
+            // Lazy with ExecutionAndPublication: the factory runs once per entry even when two callers race.
+            var entry = _inFlight.GetOrAdd(key,
+                k => new Lazy<Task<string?>>(() => DownloadAsync(k, ct), LazyThreadSafetyMode.ExecutionAndPublication));
+            var task = entry.Value;
             try
             {
                 return await task.WaitAsync(ct).ConfigureAwait(false);
@@ -65,7 +68,7 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
             finally
             {
                 // Removed here, not inside the task: a task that finishes synchronously would otherwise be added after its own removal.
-                if (task.IsCompleted) _inFlight.TryRemove(new KeyValuePair<ImageKey, Task<string?>>(key, task));
+                if (task.IsCompleted) _inFlight.TryRemove(new KeyValuePair<ImageKey, Lazy<Task<string?>>>(key, entry));
             }
         }
     }
@@ -76,6 +79,7 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
         try
         {
             if (CachedPath(key) is { } cached) return cached;
+            if (IsMarkedMissing(key) || _gaveUp.ContainsKey(key)) return null;
             return await FetchAndStoreAsync(key, ct).ConfigureAwait(false);
         }
         finally { _gate.Release(); }
@@ -87,10 +91,19 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
         if (status == FetchStatus.Failed) { _gaveUp[key] = true; return null; }
         if (status == FetchStatus.NotFound) { WriteMarker(key); return null; }
 
-        if (key.Kind == ImageKind.Player && await IsSilhouetteAsync(bytes!, ct).ConfigureAwait(false))
+        if (key.Kind == ImageKind.Player)
         {
-            WriteMarker(key);
-            return null;
+            // Unknown silhouette: saving could persist a generic silhouette for good, so give up this session instead.
+            if (await IsSilhouetteAsync(bytes!, ct).ConfigureAwait(false) is not { } isSilhouette)
+            {
+                _gaveUp[key] = true;
+                return null;
+            }
+            if (isSilhouette)
+            {
+                WriteMarker(key);
+                return null;
+            }
         }
         if (!LooksValid(key.Kind, bytes!)) { _gaveUp[key] = true; return null; }
 
@@ -117,8 +130,8 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
         return path;
     }
 
-    /// <summary>True when the bytes match the CDN's generic silhouette. If the silhouette can't be fetched, nothing counts as one.</summary>
-    private async Task<bool> IsSilhouetteAsync(byte[] bytes, CancellationToken ct)
+    /// <summary>True when the bytes match the CDN's generic silhouette; null when the silhouette couldn't be fetched (for the session).</summary>
+    private async Task<bool?> IsSilhouetteAsync(byte[] bytes, CancellationToken ct)
     {
         if (!_silhouetteLoaded)
         {
@@ -127,7 +140,7 @@ public sealed class ImageCache(HttpMessageHandler handler, string root, TimeProv
             _silhouetteHash = status == FetchStatus.Ok ? SHA256.HashData(silhouette!) : null;
             _silhouetteLoaded = true;
         }
-        return _silhouetteHash is not null && SHA256.HashData(bytes).AsSpan().SequenceEqual(_silhouetteHash);
+        return _silhouetteHash is null ? null : SHA256.HashData(bytes).AsSpan().SequenceEqual(_silhouetteHash);
     }
 
     private enum FetchStatus { Ok, NotFound, Failed }
