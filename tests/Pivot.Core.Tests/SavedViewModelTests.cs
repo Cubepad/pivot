@@ -42,4 +42,68 @@ public sealed class SavedViewModelTests : IDisposable
         vm.Delete(newer);
         Assert.Equal(new[] { older }, vm.Items.Select(i => i.Id));
     }
+
+    private void AddGame()
+    {
+        using var db = Open();
+        db.UpsertTeamSeasons([new(1610612747, "2025-26", "", "Los Angeles Lakers", "LAL"), new(1610612738, "2025-26", "", "Boston Celtics", "BOS")]);
+        db.UpsertGames([new Game("G1", "2025-26", "Regular Season", new(2026, 1, 5), 1610612747, 1610612738, 120, 110),
+            new Game("G2", "2025-26", "Regular Season", new(2026, 1, 7), 1610612738, 1610612747, 99, 90)]);
+        db.UpsertPlayerGameLines([new PlayerGameLine("G1", 1, 1610612738, 35.6, 28, 10, 2, 8, 9, 1, 0, 0, 2, 10, 14, 3, 5, 5, 6, 8)]);
+    }
+
+    [Fact]
+    public void Games_performances_and_favourite_teams_are_listed_latest_saved_first()
+    {
+        AddGame();
+        var at = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var marks = new SavedMarks(Open, () => at = at.AddMinutes(1));
+        var changes = 0;
+        marks.Changed += (_, _) => changes++;
+        marks.Set("G1", 0, true);
+        marks.Set("G2", 0, true);
+        marks.Set("G1", 0, true); // again: keeps its place
+        marks.Set("G1", 1, true);
+        marks.Set("missing", 0, true); // a game that isn't synced is skipped, not a crash
+        marks.Set("G2", 1, true); // no line in that game
+        Assert.Equal(6, changes);
+
+        var vm = new SavedViewModel(Open, () => new DateOnly(2026, 2, 1));
+        vm.SetFavourite(1610612738, true);
+        vm.SetFavourite(1610612747, true);
+        Assert.Equal(new[] { "G2", "G1" }, vm.Games.Select(g => g.GameId));
+        Assert.All(vm.Games, g => Assert.EndsWith(" \u00b7 " + g.Date.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), g.Status)); // any season, so the day shows
+        Assert.Equal(new[] { "BOS", "LAL" }, vm.Teams.Select(t => t.Abbr));
+        var p = Assert.Single(vm.Performances);
+        Assert.Equal(("Ann One", "BOS", 28, 10, 9), (p.Name, p.TeamAbbr, p.Pts, p.Reb, p.Ast));
+        Assert.Equal("at LAL \u00b7 L 110\u2013120", p.GameText);
+        Assert.Equal("10/14 FG \u00b7 3/5 3PT \u00b7 5/6 FT", p.ShootingText);
+        Assert.Equal("84.1% TS \u00b7 1 STL \u00b7 36 MIN", p.OtherText);
+
+        vm.SetFavourite(1610612738, false);
+        Assert.Equal(new[] { "LAL" }, vm.Teams.Select(t => t.Abbr));
+    }
+
+    [Fact]
+    public void Marks_tell_a_game_from_a_performance_and_survive_a_restart()
+    {
+        var marks = new SavedMarks(Open);
+        marks.Set("G1", 7, true);
+        Assert.False(marks.IsSaved("G1"));
+        Assert.True(marks.IsSaved("G1", 7));
+        Assert.True(new SavedMarks(Open).IsSaved("G1", 7));
+        marks.Set("G1", 7, false);
+        Assert.False(new SavedMarks(Open).IsSaved("G1", 7));
+    }
+
+    [Fact]
+    public void A_failed_save_changes_nothing()
+    {
+        var fail = false;
+        var marks = new SavedMarks(() => fail ? throw new InvalidOperationException("disk") : Open());
+        Assert.False(marks.IsSaved("G1"));
+        fail = true;
+        Assert.Throws<InvalidOperationException>(() => marks.Set("G1", 0, true));
+        Assert.False(marks.IsSaved("G1"));
+    }
 }

@@ -37,7 +37,7 @@ public sealed partial class TeamLogo : UserControl
             UpdateBadgeBrush();
             _loader.Resume();
         };
-        Unloaded += (_, _) => _loader.Cancel();
+        Unloaded += (_, _) => { if (!IsLoaded) _loader.Cancel(); }; // a recycled card can hear this after it is back on screen
         ApplySize();
     }
 

@@ -30,7 +30,7 @@ public sealed partial class Headshot : UserControl
         InitializeComponent();
         _loader = new ImageLoader(DispatcherQueue, ShowPlaceholder, Show);
         Loaded += (_, _) => _loader.Resume();
-        Unloaded += (_, _) => _loader.Cancel();
+        Unloaded += (_, _) => { if (!IsLoaded) _loader.Cancel(); }; // a recycled card can hear this after it is back on screen
         ApplySize();
     }
 

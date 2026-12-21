@@ -14,13 +14,13 @@ public static class StatRowMath
     /// The cells take about two thirds of the row, each between <see cref="MinCell"/> and <see cref="MaxCell"/>; the name
     /// gets the rest. A row narrower than <see cref="MinWidth"/> squeezes cells rather than overlapping them.
     /// </summary>
-    public static (double Name, double Cell) Fit(double width, int cells)
+    public static (double Name, double Cell) Fit(double width, int cells, double minName = MinName)
     {
         if (!double.IsFinite(width) || width < 0) width = MinWidth(cells);
         if (cells <= 0) return (width, 0);
-        var cell = width < MinWidth(cells)
-            ? Math.Max(0, width - Math.Min(MinName, width * 0.35)) / cells
-            : Math.Clamp(width * 0.68 / cells, MinCell, Math.Min(MaxCell, (width - MinName) / cells));
+        var cell = width < minName + cells * MinCell
+            ? Math.Max(0, width - Math.Min(minName, width * 0.35)) / cells
+            : Math.Clamp(width * 0.68 / cells, MinCell, Math.Min(MaxCell, (width - minName) / cells));
         return (width - cell * cells, cell);
     }
 }

@@ -1,0 +1,100 @@
+using System.Globalization;
+
+namespace Pivot.Core.StatSearch;
+
+/// <summary>The stats a question can use: SQL for one game, a value over several games, and display text.</summary>
+public static class StatNames
+{
+    public const string Doubles = "DOUBLES";
+    public const string OppPts = "OPP_PTS";
+    public const string Games = "GAMES";
+
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+
+    private static readonly Dictionary<string, string> Columns = new()
+    {
+        ["PTS"] = "pts", ["REB"] = "reb", ["OREB"] = "oreb", ["DREB"] = "dreb", ["AST"] = "ast", ["STL"] = "stl", ["BLK"] = "blk",
+        ["TOV"] = "tov", ["PF"] = "pf", ["FGM"] = "fgm", ["FGA"] = "fga", ["FG3M"] = "fg3m", ["FG3A"] = "fg3a", ["FTM"] = "ftm",
+        ["FTA"] = "fta", ["PLUS_MINUS"] = "plus_minus", ["MIN"] = "min",
+    };
+
+    /// <summary>The counting stats in the order the runner reads them.</summary>
+    public static IReadOnlyList<string> Counting { get; } =
+        ["MIN", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA", "PLUS_MINUS"];
+
+    private static readonly Dictionary<string, (string Plural, string Short)> Text = new()
+    {
+        ["MIN"] = ("minutes", "MIN"), ["PTS"] = ("points", "PTS"), ["REB"] = ("rebounds", "REB"),
+        ["OREB"] = ("offensive rebounds", "OREB"), ["DREB"] = ("defensive rebounds", "DREB"), ["AST"] = ("assists", "AST"),
+        ["STL"] = ("steals", "STL"), ["BLK"] = ("blocks", "BLK"), ["TOV"] = ("turnovers", "TOV"), ["PF"] = ("fouls", "PF"),
+        ["FGM"] = ("field goals made", "FGM"), ["FGA"] = ("field goal attempts", "FGA"), ["FG3M"] = ("threes made", "3PM"),
+        ["FG3A"] = ("three-point attempts", "3PA"), ["FTM"] = ("free throws made", "FTM"), ["FTA"] = ("free throw attempts", "FTA"),
+        ["PLUS_MINUS"] = ("plus-minus", "+/−"), ["FG%"] = ("field goal shooting", "FG%"), ["3P%"] = ("three-point shooting", "3P%"),
+        ["FT%"] = ("free throw shooting", "FT%"), ["TS%"] = ("true shooting", "TS%"), ["EFG%"] = ("effective shooting", "eFG%"),
+        ["AST/TO"] = ("assists per turnover", "AST/TO"), [Doubles] = ("double-figure categories", "10+"),
+        [OppPts] = ("points allowed", "OPP"), [Games] = ("games", "GAMES"),
+    };
+
+    public static IEnumerable<string> All => Text.Keys;
+
+    public static bool IsKnown(string stat) => Text.ContainsKey(stat);
+
+    public static bool IsPercent(string stat) => stat.EndsWith('%');
+
+    /// <summary>A rate, for which adding games up makes no sense.</summary>
+    public static bool IsRate(string stat) => IsPercent(stat) || stat == "AST/TO";
+
+    public static string Plural(string stat) => Text[stat].Plural;
+
+    public static string Short(string stat) => Text[stat].Short;
+
+    /// <summary>The column of the game line table, for the counting stats only.</summary>
+    public static string Column(string stat) => Columns[stat];
+
+    /// <summary>
+    /// The SQL for one game line, aliased l, with its game aliased g. A rate without attempts is NULL (SQLite divides by
+    /// zero to NULL), so it never meets a condition.
+    /// </summary>
+    public static string GameSql(string stat) => stat switch
+    {
+        "FG%" => "l.fgm * 1.0 / l.fga",
+        "3P%" => "l.fg3m * 1.0 / l.fg3a",
+        "FT%" => "l.ftm * 1.0 / l.fta",
+        "TS%" => "l.pts / (2.0 * (l.fga + 0.44 * l.fta))",
+        "EFG%" => "(l.fgm + 0.5 * l.fg3m) / l.fga",
+        "AST/TO" => "l.ast * 1.0 / l.tov",
+        Doubles => "((l.pts >= 10) + (l.reb >= 10) + (l.ast >= 10) + (l.stl >= 10) + (l.blk >= 10))",
+        OppPts => "(CASE WHEN g.home_team_id = l.team_id THEN g.away_pts ELSE g.home_pts END)",
+        _ => "l." + Columns[stat],
+    };
+
+    /// <summary>"30", "70%", "7.5".</summary>
+    public static string Number(string stat, double value) =>
+        IsPercent(stat) ? (value * 100).ToString("0.#", Invariant) + "%" : value.ToString("0.##", Invariant);
+
+    /// <summary>A table cell: whole numbers for a game or totals, one decimal for averages and rates, "—" for nothing.</summary>
+    public static string Cell(string stat, double? value, StatShow show)
+    {
+        if (value is not { } v) return "—";
+        if (IsPercent(stat)) return (v * 100).ToString("0.0", Invariant) + "%";
+        if (stat == "AST/TO") return v.ToString("0.0", Invariant);
+        if (stat == Games) return v.ToString("0", Invariant);
+        var text = show == StatShow.Averages ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
+        if (stat != "PLUS_MINUS") return text;
+        if (text is "0" or "0.0" or "-0" or "-0.0") return text.TrimStart('-');
+        return v > 0 ? "+" + text : text.Replace('-', '\u2212');
+    }
+
+    /// <summary>"Over 30 points", "At least 70% true shooting", "Triple-double".</summary>
+    public static string Describe(StatCondition c)
+    {
+        if (c is { Stat: Doubles, Op: StatOp.AtLeast, Value: 2 or 3 })
+            return c.Value == 3 ? "Triple-double" : "Double-double";
+        var words = c.Op switch
+        {
+            StatOp.AtLeast => "At least", StatOp.Over => "Over", StatOp.AtMost => "At most", StatOp.Under => "Under", _ => "Exactly",
+        };
+        if (c.Op == StatOp.Exactly && c.Value == 0) return "No " + Plural(c.Stat);
+        return $"{words} {Number(c.Stat, c.Value).Replace('-', '\u2212')} {Plural(c.Stat)}";
+    }
+}

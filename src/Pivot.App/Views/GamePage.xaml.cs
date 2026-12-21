@@ -26,7 +26,11 @@ public sealed record BoxLineItem(
     int PlayerId, string Name, string Position, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
     string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
-    string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed);
+    string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
+    string GameId = "")
+{
+    public string SaveSubject => $"{Name}'s performance";
+}
 
 /// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
 public sealed record BoxTeamItem(
@@ -34,7 +38,10 @@ public sealed record BoxTeamItem(
     Visibility MoreVisibility, double MinWidth);
 
 /// <summary>One of a team's top scorers.</summary>
-public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName);
+public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId)
+{
+    public string SaveSubject => $"{Name}'s performance";
+}
 
 /// <summary>A team's top scorers.</summary>
 public sealed record LeadersItem(int TeamId, string Season, string Abbr, string Title, IReadOnlyList<LeaderItem> Players);
@@ -172,6 +179,7 @@ public sealed partial class GamePage : Page, IPageState
             HeaderSurface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
         }
 
+        SaveGameToggle.GameId = game.GameId;
         var final = game.HomePts != null && game.AwayPts != null;
         AwayLogo.TeamId = game.AwayTeamId;
         AwayLogo.Season = game.Season;
@@ -217,17 +225,17 @@ public sealed partial class GamePage : Page, IPageState
         var teams = game == null || ViewModel.TopPlayers.Count < 2 ? []
             : new[]
             {
-                Leaders(game.AwayTeamId, game.AwayAbbr, game.AwayName, game.Season, ViewModel.TopPlayers[0]),
-                Leaders(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.Season, ViewModel.TopPlayers[1]),
+                Leaders(game.GameId, game.AwayTeamId, game.AwayAbbr, game.AwayName, game.Season, ViewModel.TopPlayers[0]),
+                Leaders(game.GameId, game.HomeTeamId, game.HomeAbbr, game.HomeName, game.Season, ViewModel.TopPlayers[1]),
             }.Where(t => t.Players.Count > 0).ToArray();
         LeadersRepeater.ItemsSource = teams;
         LeadersCard.Visibility = Visible(teams.Length > 0);
     }
 
-    private static LeadersItem Leaders(int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
+    private static LeadersItem Leaders(string gameId, int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
         new(teamId, season, abbr, string.IsNullOrEmpty(name) ? abbr : name, players.Select(p => new LeaderItem(p.PlayerId, p.Name,
             p.Pts.ToString(CultureInfo.InvariantCulture), p.Reb.ToString(CultureInfo.InvariantCulture), p.Ast.ToString(CultureInfo.InvariantCulture),
-            $"Open {p.Name}", $"{p.Name}: {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists")).ToList());
+            $"Open {p.Name}", $"{p.Name}: {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists", gameId)).ToList());
 
     /// <summary>The tabs and the chosen one's content. An unplayed game has no tabs, only the overview's note.</summary>
     private void RenderTabs()
@@ -310,23 +318,24 @@ public sealed partial class GamePage : Page, IPageState
         var fill = TeamBand.Fill(accent, theme == ElementTheme.Dark);
         var bandBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, fill.R, fill.G, fill.B));
 
+        var gameId = game?.GameId ?? "";
         var lines = new List<BoxLineItem>();
         if (team.StartersKnown)
         {
             lines.Add(Heading("Starters", note: false));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
             if (team.Bench.Count > 0)
             {
                 lines.Add(Heading("Bench", note: false));
-                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush, more)));
+                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
             }
         }
         else
         {
             lines.Add(Heading("Starters not loaded", note: true));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more)));
+            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
         }
-        lines.Add(Line(team.Totals, totals: true, accentBrush, more));
+        lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
         return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
             StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells));
@@ -337,7 +346,7 @@ public sealed partial class GamePage : Page, IPageState
         0, "", "", "", "", "", "", "", "", "", "", "", "", "", "",
         Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), null!, "", "", text);
 
-    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more)
+    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
         var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {r.Min} minutes, {r.Pts} points, " +
@@ -351,7 +360,7 @@ public sealed partial class GamePage : Page, IPageState
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
-            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more);
+            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more, gameId);
     }
 
     // ---- Tabs and sizes ----
@@ -420,7 +429,7 @@ public sealed partial class GamePage : Page, IPageState
 
     private void AddToCompare_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: BoxLineItem item } || item.PlayerId == 0) return;
+        if (sender is not FrameworkElement { Tag: BoxLineItem item } || item.PlayerId == 0) return;
         string note;
         try
         {

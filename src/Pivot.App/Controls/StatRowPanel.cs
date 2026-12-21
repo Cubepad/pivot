@@ -12,6 +12,9 @@ namespace Pivot.App.Controls;
 /// </summary>
 public sealed partial class StatRowPanel : Panel
 {
+    /// <summary>The least the name column gets while the cells still fit; a header and its rows must share it.</summary>
+    public double MinName { get; set; } = StatRowMath.MinName;
+
     private IEnumerable<UIElement> Cells => Children.Skip(1).Where(c => c.Visibility == Visibility.Visible);
 
     protected override Size MeasureOverride(Size availableSize)
@@ -19,7 +22,7 @@ public sealed partial class StatRowPanel : Panel
         if (Children.Count == 0) return new Size(0, 0);
         var count = Cells.Count();
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : StatRowMath.MinWidth(count);
-        var (name, cell) = StatRowMath.Fit(width, count);
+        var (name, cell) = StatRowMath.Fit(width, count, MinName);
         Children[0].Measure(new Size(name, availableSize.Height));
         var height = Children[0].DesiredSize.Height;
         foreach (var c in Children.Skip(1))
@@ -33,7 +36,7 @@ public sealed partial class StatRowPanel : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         if (Children.Count == 0) return finalSize;
-        var (name, cell) = StatRowMath.Fit(finalSize.Width, Cells.Count());
+        var (name, cell) = StatRowMath.Fit(finalSize.Width, Cells.Count(), MinName);
         Children[0].Arrange(new Rect(0, 0, name, finalSize.Height));
         var x = name;
         foreach (var c in Cells)

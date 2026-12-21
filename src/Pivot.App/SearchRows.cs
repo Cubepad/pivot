@@ -152,6 +152,12 @@ public sealed record SearchRecentRow(RecentSearch Recent) : SearchRow
     }
 }
 
+/// <summary>An example question for the advanced search.</summary>
+public sealed record SearchExampleRow(string Text) : SearchRow
+{
+    public override string Label => $"{Text}, example question";
+}
+
 /// <summary>Picks a row's template by its type.</summary>
 public sealed class SearchRowTemplateSelector : DataTemplateSelector
 {
@@ -162,6 +168,7 @@ public sealed class SearchRowTemplateSelector : DataTemplateSelector
     public DataTemplate? Day { get; set; }
     public DataTemplate? Player { get; set; }
     public DataTemplate? Recent { get; set; }
+    public DataTemplate? Example { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
@@ -172,6 +179,7 @@ public sealed class SearchRowTemplateSelector : DataTemplateSelector
         SearchDayRow => Day,
         SearchPlayerRow => Player,
         SearchRecentRow => Recent,
+        SearchExampleRow => Example,
         _ => null,
     };
 

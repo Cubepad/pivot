@@ -8,70 +8,184 @@
     xmlns:views="using:Pivot.App.Views">
 
     <Page.Resources>
-        <Style x:Key="RowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Margin" Value="0,0,0,4" />
-            <Setter Property="MinHeight" Value="64" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Style x:Key="HintStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <Style x:Key="CountStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <DataTemplate x:Key="TeamTemplate" x:DataType="views:TeamTileItem">
+            <controls:Card IsClickable="True" Tag="{x:Bind TeamId}" Click="Team_Click"
+                           ToolTipService.ToolTip="Open team page" AutomationProperties.Name="{x:Bind AutomationName}">
+                <Grid ColumnSpacing="{StaticResource Space16}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="4" Background="{x:Bind Accent}" CornerRadius="2" />
+                    <controls:TeamLogo Grid.Column="1" TeamId="{x:Bind TeamId}" Season="{x:Bind Season}"
+                                       Abbreviation="{x:Bind Abbr}" Size="48" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Spacing="{StaticResource Space4}" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind Record}" Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                    <Button Grid.Column="3" Width="32" Height="32" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
+                            Tag="{x:Bind TeamId}" Click="Star_Click" ToolTipService.ToolTip="Remove from favourites"
+                            AutomationProperties.Name="{x:Bind StarLabel}">
+                        <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Button>
+                </Grid>
+            </controls:Card>
+        </DataTemplate>
+
+        <DataTemplate x:Key="GameTemplate" x:DataType="vm:GameListItem">
+            <Grid>
+                <controls:GameCard Game="{x:Bind}" Click="Game_Click" FlowWanted="Game_FlowWanted" />
+                <controls:SaveToggle GameId="{x:Bind GameId}" Subject="game" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- One performance: who, the three headline numbers, the shooting, and the game it was in. -->
+        <DataTemplate x:Key="PerformanceTemplate" x:DataType="views:PerformanceItem">
+            <controls:Card IsClickable="True" Click="Performance_Click" Tag="{x:Bind GameId}"
+                           ToolTipService.ToolTip="Open game" AutomationProperties.Name="{x:Bind AutomationName}">
+                <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.RowSpan="3" Width="4" Background="{x:Bind Accent}" CornerRadius="2" />
+                    <controls:Headshot Grid.Column="1" PlayerId="{x:Bind Performance.PlayerId}" DisplayName="{x:Bind Performance.Name}" Size="48" />
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                        <HyperlinkButton Padding="0" Tag="{x:Bind Performance.PlayerId}" Click="Player_Click" ToolTipService.ToolTip="Open player page">
+                            <TextBlock Text="{x:Bind Performance.Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </HyperlinkButton>
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap" Text="{x:Bind GameLine}" />
+                    </StackPanel>
+                    <controls:SaveToggle Grid.Column="3" GameId="{x:Bind GameId}" PlayerId="{x:Bind Performance.PlayerId}" Subject="{x:Bind SaveSubject}"
+                                         VerticalAlignment="Top" Margin="0,-8,-8,0" />
+                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{x:Bind Pts}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{x:Bind Reb}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{x:Bind Ast}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Spacing="2">
+                        <TextBlock Text="{x:Bind Performance.ShootingText}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind Performance.OtherText}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Grid>
+            </controls:Card>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ComparisonTemplate" x:DataType="vm:SavedItem">
+            <controls:Card IsClickable="True" Tag="{x:Bind Id}" Click="Comparison_Click"
+                           ToolTipService.ToolTip="Open in Compare" AutomationProperties.Name="{x:Bind views:SavedPage.OpenLabel(Name, PlayersText)}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock Text="{x:Bind PlayersText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock Text="{x:Bind views:SavedPage.DetailLabel(Mode, CreatedAt)}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Tag="{x:Bind Id}" Click="Delete_Click" VerticalAlignment="Top"
+                            Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0"
+                            ToolTipService.ToolTip="Delete" AutomationProperties.Name="{x:Bind views:SavedPage.DeleteLabel(Name)}">
+                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                    </Button>
+                </Grid>
+            </controls:Card>
+        </DataTemplate>
     </Page.Resources>
 
-    <Grid Padding="{StaticResource PagePadding}">
-        <controls:PageColumn>
-            <Grid Padding="0,0,0,16" RowSpacing="16">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space12}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Spacing="{StaticResource Space12}">
+            <TextBlock Text="Saved" Style="{StaticResource TitleTextBlockStyle}" />
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
+            <InfoBar x:Name="UndoBar" Visibility="{x:Bind UndoBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False">
+                <InfoBar.ActionButton>
+                    <Button Content="Undo" Click="Undo_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
 
-                <TextBlock Text="Saved" Style="{StaticResource TitleTextBlockStyle}" />
-
-                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
-
-                <ListView x:Name="SavedList" Grid.Row="2"
-                          ItemsSource="{x:Bind ViewModel.Items}"
-                          SelectionMode="None" IsItemClickEnabled="True" ItemClick="SavedList_ItemClick"
-                          ItemContainerStyle="{StaticResource RowStyle}">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SavedItem">
-                            <Grid Padding="0,12" ColumnSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind views:SavedPage.ModeLabel(Mode)}" HorizontalAlignment="Right" />
-                                    <TextBlock Text="{x:Bind views:SavedPage.DateLabel(CreatedAt)}" HorizontalAlignment="Right"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               Typography.NumeralAlignment="Tabular" />
-                                </StackPanel>
-                                <Button Grid.Column="2" Tag="{x:Bind Id}" Click="Delete_Click" VerticalAlignment="Center"
-                                        Width="36" Height="36" Padding="0" Background="Transparent" BorderThickness="0"
-                                        ToolTipService.ToolTip="Delete"
-                                        AutomationProperties.Name="{x:Bind views:SavedPage.DeleteLabel(Name)}">
-                                    <SymbolIcon Symbol="Delete" />
-                                </Button>
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-
-                <StackPanel x:Name="EmptyState" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Spacing="8" Margin="0,0,0,64" Visibility="Collapsed">
-                    <FontIcon Glyph="&#xE74E;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                    <TextBlock Text="No saved comparisons yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Save one from Compare to come back to it here."
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
+            <StackPanel Spacing="{StaticResource Space32}" Padding="0,0,0,32">
+                <StackPanel Spacing="{StaticResource Space12}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Favourite teams" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="TeamsCount" Style="{StaticResource CountStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="TeamsHint" Style="{StaticResource HintStyle}" Text="Star a team on the Teams page to keep it here." />
+                    <ItemsRepeater x:Name="TeamsList" ItemTemplate="{StaticResource TeamTemplate}" AutomationProperties.Name="Favourite teams">
+                        <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
+                    </ItemsRepeater>
                 </StackPanel>
-            </Grid>
-        </controls:PageColumn>
+
+                <StackPanel Spacing="{StaticResource Space12}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Performances" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="PerformancesCount" Style="{StaticResource CountStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="PerformancesHint" Style="{StaticResource HintStyle}"
+                               Text="Press the bookmark beside a player on a game's page to keep that performance here." TextWrapping="Wrap" />
+                    <ItemsRepeater x:Name="PerformancesList" ItemTemplate="{StaticResource PerformanceTemplate}" AutomationProperties.Name="Saved performances">
+                        <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource Space12}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Games" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="GamesCount" Style="{StaticResource CountStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="GamesHint" Style="{StaticResource HintStyle}" Text="Press Save at the top of a game's page to keep it here." TextWrapping="Wrap" />
+                    <ItemsRepeater x:Name="GamesList" ItemTemplate="{StaticResource GameTemplate}" AutomationProperties.Name="Saved games">
+                        <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource Space12}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Comparisons" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="ComparisonsCount" Style="{StaticResource CountStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="ComparisonsHint" Style="{StaticResource HintStyle}" Text="Save a comparison from Compare to come back to it here." TextWrapping="Wrap" />
+                    <ItemsRepeater x:Name="ComparisonsList" ItemTemplate="{StaticResource ComparisonTemplate}" AutomationProperties.Name="Saved comparisons">
+                        <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Page>

@@ -15,7 +15,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(8, db.SchemaVersion);
+        Assert.Equal(9, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM player_bios"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM settings"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM saved_comparisons"));
@@ -71,7 +71,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(8, db.SchemaVersion);
+        Assert.Equal(9, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'start_time_utc'"));
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'status'"));
         var g = db.GetGame("G1")!;
@@ -89,7 +89,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(8, db.SchemaVersion);
+        Assert.Equal(9, db.SchemaVersion);
         var g = db.GetGame("G1")!;
         Assert.Equal((100, 90), (g.HomePts, g.AwayPts));
         Assert.Equal((null, null), (g.Label, g.SubLabel));
@@ -137,7 +137,7 @@ public class MigrationTests
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate();
         db.Migrate();
-        Assert.Equal(8, db.SchemaVersion);
+        Assert.Equal(9, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM schema_version"));
     }
 
@@ -147,12 +147,12 @@ public class MigrationTests
         using var db = new PivotDb("Data Source=:memory:");
         var steps = Migrations.Load().Concat(new[]
         {
-            (9, "CREATE TABLE should_vanish (x INTEGER); THIS IS NOT SQL;"),
+            (10, "CREATE TABLE should_vanish (x INTEGER); THIS IS NOT SQL;"),
         }).ToList();
 
         Assert.ThrowsAny<Exception>(() => db.Migrate(steps));
 
-        Assert.Equal(8, db.SchemaVersion);
+        Assert.Equal(9, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = 'should_vanish'"));
     }
 }

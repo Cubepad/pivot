@@ -8,6 +8,7 @@ using Pivot.Core.Images;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
 using Pivot.Core.Stats;
+using Pivot.Core.StatSearch;
 using Pivot.Core.Sync;
 using Pivot.Core.ViewModels;
 
@@ -77,7 +78,22 @@ internal static class AppServices
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<LeagueAveragesCache>()));
 
-        services.AddTransient(sp => new SavedViewModel(sp.GetRequiredService<Func<PivotDb>>()));
+        services.AddTransient(sp => new SavedViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            sp.GetRequiredService<GameDetailsService>(),
+            a => ui.TryEnqueue(() => a())));
+
+        // One instance: every bookmark button follows it.
+        services.AddSingleton(sp => new SavedMarks(sp.GetRequiredService<Func<PivotDb>>()));
+
+        services.AddSingleton<ILocalModel, LocalLanguageModel>();
+
+        services.AddTransient(sp => new StatSearchViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<ILocalModel>()));
 
         services.AddTransient(sp => new PlayerViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

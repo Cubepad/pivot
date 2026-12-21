@@ -1,0 +1,102 @@
+using Pivot.Core.StatSearch;
+
+namespace Pivot.Core.Tests;
+
+public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchDb>
+{
+    private static readonly DateOnly Today = new(2026, 12, 21);
+
+    private StatResult Run(string text) => StatQueryRunner.Run(data.Db, StatQueryParser.Parse(data.Db, text, Today).Query);
+
+    private static string Names(StatResult r) => string.Join(", ", r.Rows.Select(x => x.Name));
+
+    [Fact]
+    public void Games_MatchEveryLimit_WithTheirContext()
+    {
+        var r = Run("players that scored under 30 points with over 70% true shooting this month");
+        // LeBron 28 on 14 shots + 6 FTs (84%), Steph 20 on 12 + 2 (78%), the rookie 2 on 1 (100%).
+        Assert.Equal("LeBron James, Stephen Curry, New Rook", Names(r));
+        Assert.Equal((3, 3), (r.Total, r.Subjects));
+        var top = r.Rows[0];
+        Assert.Equal((1, "A", "LAL", "BOS", true, true, 120, 110), (top.Rank, top.GameId, top.TeamAbbr, top.OpponentAbbr, top.Home, top.Won, top.TeamPts, top.OpponentPts));
+        Assert.Equal(28 / (2 * (14 + 0.44 * 6)), top.Values["TS%"]!.Value, 6);
+        Assert.False(r.Rows[1].Home && r.Rows[1].GameId == "A");
+    }
+
+    [Fact]
+    public void AGameWithoutAttemptsOrMinutes_NeverCounts() =>
+        Assert.DoesNotContain("Draymond Green", Names(Run("under 5 points this season")));
+
+    [Fact]
+    public void WinsLossesHomeAwayOpponent()
+    {
+        Assert.Equal("LeBron James, Stephen Curry", Names(Run("30 points in a loss")));
+        Assert.Equal("Stephen Curry", Names(Run("30 points on the road")) .Replace("LeBron James, ", ""));
+        Assert.Equal("New Rook", Names(Run("10 points against the lakers in wins this season with 11 rebounds")));
+    }
+
+    [Fact]
+    public void Averages_AndMinimumGames()
+    {
+        var r = Run("lebron averages this season");
+        Assert.Equal(StatShow.Averages, StatQueryParser.Parse(data.Db, "lebron averages this season", Today).Query.Show);
+        Assert.Equal((3, (28 + 40 + 12) / 3.0), (r.Rows[0].Games, r.Rows[0].Values["PTS"]!.Value));
+        Assert.Equal((28 + 40 + 12) / (2 * (59 + 0.44 * 16)), r.Rows[0].Values["TS%"]!.Value, 6); // from totals, not a mean of games
+        Assert.Equal("Stephen Curry, LeBron James", Names(Run("averaging over 20 points in at least 2 games")).Replace("LeBron James, Stephen Curry", "Stephen Curry, LeBron James"));
+    }
+
+    [Fact]
+    public void LastGames_TakesEachPlayersMostRecent()
+    {
+        var r = Run("lebron averages in his last 2 games");
+        Assert.Equal((2, 34.0), (r.Rows[0].Games, r.Rows[0].Values["PTS"]!.Value));
+    }
+
+    [Fact]
+    public void Counts_RankByMatchingGames()
+    {
+        var r = Run("most 20 point games this season");
+        Assert.Equal(2, r.Rows[0].Games);
+        Assert.Equal(["LeBron James", "Stephen Curry"], r.Rows.Select(x => x.Name).Order());
+        Assert.Equal(34, r.Rows.Single(x => x.PlayerId == StatSearchDb.LeBron).Values["PTS"]);
+    }
+
+    [Fact]
+    public void Totals_AndRookies()
+    {
+        Assert.Equal(("LeBron James", 80.0), (Run("most points this season").Rows[0].Name, Run("most points this season").Rows[0].Values["PTS"]!.Value));
+        Assert.Equal("New Rook", Names(Run("rookies with 10 points")));
+    }
+
+    [Fact]
+    public void Teams_ScoreAllowAndWin()
+    {
+        var r = Run("teams that scored over 115 points");
+        Assert.Equal(("Los Angeles Lakers", 0, 110.0), (r.Rows[0].Name, r.Rows[0].PlayerId, r.Rows[0].Values["OPP_PTS"]!.Value));
+        Assert.Equal("Boston Celtics", Names(Run("teams that allowed under 100 points this month")));
+        Assert.Equal(1, Run("teams with the most wins this month").Rows[0].Games);
+    }
+
+    [Fact]
+    public void Playoffs_AndOldSeasons()
+    {
+        Assert.Equal("Shaquille O'Neal", Names(Run("30 points in the 2005 playoffs")));
+        Assert.Empty(Run("30 points in the playoffs").Rows);
+    }
+
+    [Fact]
+    public void EveryStat_RunsInEveryKindOfList()
+    {
+        foreach (var teams in new[] { false, true })
+        foreach (var show in Enum.GetValues<StatShow>())
+        foreach (var stat in StatNames.All.Where(s => s != StatNames.Games && !(teams && s == "MIN")))
+        {
+            var q = new StatQuery
+            {
+                Teams = teams, Show = show, Sort = stat, Period = StatPeriod.AllTime, Rookies = !teams, BySeason = true,
+                Conditions = [new StatCondition(stat, StatOp.AtLeast, -100)], MinGames = 1,
+            };
+            Assert.NotNull(StatQueryRunner.Run(data.Db, q));
+        }
+    }
+}

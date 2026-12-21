@@ -126,6 +126,8 @@ public sealed class TeamViewModelTests : IDisposable
         var testThread = Environment.CurrentManagedThreadId;
         vm.Load(new TeamRef(Sea, "2005-06"));
         Assert.True(vm.Loading);
+        // Hold this thread until the load ends: awaiting would hand it back to the pool, which may run the load on it.
+        SpinWait.SpinUntil(() => vm.LastLoad!.IsCompleted, TimeSpan.FromSeconds(10));
         await vm.LastLoad!;
         Assert.Equal("", vm.Title); // nothing applied until the dispatch runs
         Assert.True(vm.Loading);

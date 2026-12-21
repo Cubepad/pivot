@@ -90,7 +90,8 @@ public partial class TeamsViewModel : ObservableObject
         Message = d.Groups.Count == 0 ? EmptyMessage : null;
     }
 
-    private static (string, IReadOnlyList<TeamGroup>) Build(PivotDb db, DateOnly today)
+    /// <summary>The season shown and its teams by conference, with records and favourites.</summary>
+    internal static (string Season, IReadOnlyList<TeamGroup> Groups) Build(PivotDb db, DateOnly today)
     {
         var season = Seasons.Current(today);
         var teams = db.GetTeamsInSeason(season);

@@ -12,7 +12,7 @@ public static class NavTransitions
         if (travel) return NavTransition.None;
         return tag switch
         {
-            "Player" or "Team" or "Game" or "TeamCompare" => NavTransition.DrillIn,
+            "Player" or "Team" or "Game" or "TeamCompare" or "StatSearch" => NavTransition.DrillIn,
             _ => NavTransition.Entrance, // the rail pages, Settings, and anything unknown
         };
     }

@@ -5,7 +5,7 @@
     animation of its own (RailIcon.xaml.cs). The NavigationViewItem keeps the accessible name, so all of this is Raw.
 
     The left-pane item template puts Content between fixed insets, 12 px on the left (the 8 px icon column plus a 4 px
-    margin) and 22 px on the right (14 + 8), leaving about 36 px in a 76 px pane. The negative margin hands that back, so
+    margin) and 22 px on the right (14 + 8), leaving about 30 px in a 70 px pane. The negative margin hands that back, so
     labels like "Standings" fit and centre on the whole item. 20 + 4 + a 16 px label + 8 above and below makes it 56 tall.
 -->
 <UserControl

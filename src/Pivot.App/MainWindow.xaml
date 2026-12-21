@@ -70,6 +70,9 @@
                                Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
             </DataTemplate>
+            <DataTemplate x:Key="SearchExampleTemplate" x:DataType="local:SearchExampleRow">
+                <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" />
+            </DataTemplate>
         </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -117,23 +120,42 @@
                     <FontIcon Glyph="&#xE72A;" FontSize="14" />
                 </Button>
             </StackPanel>
-            <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search players, teams and games" QueryIcon="Find"
-                            VerticalAlignment="Center"
-                            UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
-                            GotFocus="SearchBox_GotFocus"
-                            TextChanged="SearchBox_TextChanged"
-                            SuggestionChosen="SearchBox_SuggestionChosen"
-                            QuerySubmitted="SearchBox_QuerySubmitted">
-                <AutoSuggestBox.ItemTemplateSelector>
-                    <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
-                                                     Empty="{StaticResource SearchEmptyTemplate}"
-                                                     Team="{StaticResource SearchTeamTemplate}"
-                                                     Game="{StaticResource SearchGameTemplate}"
-                                                     Day="{StaticResource SearchDayTemplate}"
-                                                     Player="{StaticResource SearchPlayerTemplate}"
-                                                     Recent="{StaticResource SearchRecentTemplate}" />
-                </AutoSuggestBox.ItemTemplateSelector>
-            </AutoSuggestBox>
+            <!-- The search box and the switch to asking in your own words. In that mode the box has an accent outline and its
+                 own prompt, and the switch is filled in. -->
+            <Grid x:Name="SearchArea" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="6" PreviewKeyDown="SearchArea_PreviewKeyDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search players, teams and games" QueryIcon="Find"
+                                VerticalAlignment="Center"
+                                UpdateTextOnSelect="False" AutomationProperties.Name="Search players, teams and games"
+                                GotFocus="SearchBox_GotFocus"
+                                TextChanged="SearchBox_TextChanged"
+                                SuggestionChosen="SearchBox_SuggestionChosen"
+                                QuerySubmitted="SearchBox_QuerySubmitted">
+                    <AutoSuggestBox.ItemTemplateSelector>
+                        <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
+                                                         Empty="{StaticResource SearchEmptyTemplate}"
+                                                         Team="{StaticResource SearchTeamTemplate}"
+                                                         Game="{StaticResource SearchGameTemplate}"
+                                                         Day="{StaticResource SearchDayTemplate}"
+                                                         Player="{StaticResource SearchPlayerTemplate}"
+                                                         Recent="{StaticResource SearchRecentTemplate}"
+                                                         Example="{StaticResource SearchExampleTemplate}" />
+                    </AutoSuggestBox.ItemTemplateSelector>
+                </AutoSuggestBox>
+                <Border x:Name="AdvancedOutline" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2" CornerRadius="4"
+                        IsHitTestVisible="False" Visibility="Collapsed" />
+                <ToggleButton x:Name="AdvancedToggle" Grid.Column="1" Height="32" Padding="10,0" Checked="AdvancedToggle_Changed" Unchecked="AdvancedToggle_Changed"
+                              ToolTipService.ToolTip="Advanced search: ask about stats in your own words" AutomationProperties.Name="Advanced search">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="M8,0.5 C8.7,4.9 11.1,7.3 15.5,8 C11.1,8.7 8.7,11.1 8,15.5 C7.3,11.1 4.9,8.7 0.5,8 C4.9,7.3 7.3,4.9 8,0.5 Z"
+                                  Width="16" Height="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="AdvancedLabel" Text="Advanced" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+            </Grid>
             <StackPanel x:Name="TitleRight" Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <StackPanel.Resources>
                     <!-- Same flat title bar button as Back and Forward. -->
@@ -172,12 +194,14 @@
                         PaneDisplayMode="Left"
                         IsPaneToggleButtonVisible="False"
                         IsPaneOpen="True"
-                        OpenPaneLength="76"
+                        OpenPaneLength="70"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False">
             <NavigationView.Resources>
-                <!-- The content's corner beside the rail and under the arrows (8 by default). -->
-                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">20,0,0,0</CornerRadius>
+                <!-- The content's corner beside the rail and under the arrows: a little rounder than the default 8. -->
+                <CornerRadius x:Key="NavigationViewContentGridCornerRadius">12,0,0,0</CornerRadius>
+                <!-- The Microsoft Store's proportions: a 24 px strip beside a 56 px tile (the default strip is 16). -->
+                <x:Double x:Key="NavigationViewSelectionIndicatorHeight">24</x:Double>
             </NavigationView.Resources>
             <NavigationView.MenuItems>
                 <NavigationViewItem Tag="Home" AutomationProperties.Name="Home">

@@ -1,0 +1,129 @@
+using System.Globalization;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Pivot.App.Controls;
+using Pivot.Core.Layout;
+using Pivot.Core.StatSearch;
+
+namespace Pivot.App.Views;
+
+/// <summary>One result with the columns to show. <see cref="Asked"/> holds the stats the question named, which stand out.</summary>
+public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<string> Columns, IReadOnlySet<string> Asked)
+{
+    /// <summary>"at UTA · W 119–115 · 14 Dec 2026", or "LAL · 23 games".</summary>
+    public string Context
+    {
+        get
+        {
+            var r = Row;
+            if (r.Date is { } date)
+                return $"{(Query.Teams ? "" : r.TeamAbbr + " ")}{(r.Home ? "vs" : "at")} {r.OpponentAbbr} · {(r.Won ? "W" : "L")} {r.TeamPts}–{r.OpponentPts} · {date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}";
+            var games = r.Games == 1 ? "1 game" : $"{r.Games} games";
+            return string.Join(" · ", new[] { Query.Teams ? "" : r.TeamAbbr, Query.BySeason ? r.Season : "", Query.Show == StatShow.Counts ? "" : games }.Where(s => s.Length > 0));
+        }
+    }
+
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => $"{Row.Rank}. {Row.Name}, {Context}, " +
+        string.Join(", ", Columns.Select(c => $"{StatNames.Cell(c, Row.Values.GetValueOrDefault(c), Query.Show)} {StatNames.Plural(c)}"));
+}
+
+/// <summary>A result row: rank, picture, name with its context, a bookmark for one player's game, and the stat cells.</summary>
+public sealed partial class StatResultRow : UserControl
+{
+    /// <summary>The name column's least width, shared with the header.</summary>
+    public const double NameWidth = 380;
+
+    public static readonly DependencyProperty ItemProperty = DependencyProperty.Register(
+        nameof(Item), typeof(StatResultItem), typeof(StatResultRow), new PropertyMetadata(null, (d, _) => ((StatResultRow)d).Render()));
+
+    private readonly StatRowPanel _panel = new() { MinName = NameWidth, MinHeight = 56 };
+    private readonly TextBlock _rank = new() { Width = 32, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Headshot _headshot = new() { Size = 40, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TeamLogo _logo = new() { Size = 36, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _name = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, FontWeight = FontWeights.SemiBold };
+    private readonly TextBlock _context = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+    private readonly SaveToggle _save = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly List<TextBlock> _cells = new();
+
+    public StatResultRow()
+    {
+        var resources = Application.Current.Resources;
+        _rank.Style = (Style)resources["StatHeaderTextStyle"]; // secondary text that follows the theme
+        _rank.HorizontalAlignment = HorizontalAlignment.Left;
+        _context.Style = (Style)resources["StatHeaderTextStyle"];
+        _context.HorizontalAlignment = HorizontalAlignment.Left;
+
+        var name = new Grid { ColumnSpacing = 12 };
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+            name.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var picture = new Grid { Width = 40, Children = { _headshot, _logo } };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { _name, _context } };
+        Grid.SetColumn(picture, 1);
+        Grid.SetColumn(text, 2);
+        Grid.SetColumn(_save, 3);
+        foreach (var child in new UIElement[] { _rank, picture, text, _save }) name.Children.Add(child);
+        _panel.Children.Add(name);
+        Content = _panel;
+    }
+
+    public StatResultItem? Item { get => (StatResultItem?)GetValue(ItemProperty); set => SetValue(ItemProperty, value); }
+
+    private void Render()
+    {
+        if (Item is not { } item) return;
+        var row = item.Row;
+        _rank.Text = row.Rank.ToString(CultureInfo.CurrentCulture);
+        _name.Text = row.Name;
+        _context.Text = item.Context;
+        var player = row.PlayerId != 0;
+        _headshot.Visibility = player ? Visibility.Visible : Visibility.Collapsed;
+        _logo.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
+        if (player)
+        {
+            _headshot.DisplayName = row.Name;
+            _headshot.PlayerId = row.PlayerId;
+        }
+        else
+        {
+            _logo.Abbreviation = row.TeamAbbr;
+            _logo.Season = row.Season;
+            _logo.TeamId = row.TeamId;
+        }
+        // A game can be kept: the player's performance in it, or for a team the game itself.
+        _save.Visibility = row.GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _save.PlayerId = row.PlayerId;
+        _save.Subject = player ? $"{row.Name}'s performance" : "game";
+        _save.GameId = row.GameId;
+
+        while (_cells.Count < item.Columns.Count)
+        {
+            var cell = new TextBlock { Style = (Style)Application.Current.Resources["StatNumberTextStyle"] };
+            _cells.Add(cell);
+            _panel.Children.Add(cell);
+        }
+        for (var i = 0; i < _cells.Count; i++)
+        {
+            var used = i < item.Columns.Count;
+            _cells[i].Visibility = used ? Visibility.Visible : Visibility.Collapsed;
+            if (!used) continue;
+            var stat = item.Columns[i];
+            _cells[i].Text = StatNames.Cell(stat, row.Values.GetValueOrDefault(stat), item.Query.Show);
+            _cells[i].FontWeight = item.Asked.Contains(stat) ? FontWeights.Bold : FontWeights.Normal;
+            _cells[i].Opacity = item.Asked.Count == 0 || item.Asked.Contains(stat) ? 1 : 0.72;
+        }
+    }
+
+    /// <summary>
+    /// The columns that fit: every stat the question named, then the usual ones in order while there is room.
+    /// </summary>
+    public static IReadOnlyList<string> Fit(IReadOnlyList<string> columns, IReadOnlySet<string> asked, double width)
+    {
+        const double cell = 62;
+        var room = Math.Max(1, (int)((width - NameWidth) / cell));
+        var spare = Math.Max(0, room - columns.Count(asked.Contains));
+        return columns.Where(c => asked.Contains(c) || spare-- > 0).ToList();
+    }
+}

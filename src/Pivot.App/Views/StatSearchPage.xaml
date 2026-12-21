@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Pivot.App.Views.StatSearchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    xmlns:views="using:Pivot.App.Views">
+
+    <Page.Resources>
+        <Style x:Key="ResultRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="56" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <!-- A column heading that sorts by its column. -->
+        <Style x:Key="SortHeaderStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,0,0,0" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space12}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="{StaticResource Space12}">
+            <StackPanel Spacing="{StaticResource Space4}">
+                <TextBlock Text="Advanced search" Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="QuestionText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" MaxLines="3"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <!-- How the question was read. A piece with a cross can be taken out. -->
+            <ItemsRepeater x:Name="ChipsRepeater" AutomationProperties.Name="Filters">
+                <ItemsRepeater.Layout>
+                    <controls:WrapRepeaterLayout />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="views:StatChipItem">
+                        <Grid>
+                            <Border Visibility="{x:Bind FixedVisibility}" Height="32" Padding="12,0" CornerRadius="16"
+                                    BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}">
+                                <TextBlock Text="{x:Bind Text}" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                            <Button Visibility="{x:Bind RemoveVisibility}" Height="32" Padding="12,0" CornerRadius="16" Tag="{x:Bind}" Click="Chip_Click"
+                                    ToolTipService.ToolTip="Remove this filter" AutomationProperties.Name="{x:Bind RemoveLabel}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{x:Bind Text}" />
+                                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False"
+                     Title="Couldn't run the search" />
+            <InfoBar x:Name="UnreadBar" Visibility="{x:Bind UnreadBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False" />
+            <InfoBar x:Name="ModelBar" Visibility="{x:Bind ModelBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False"
+                     Title="Windows can help read questions like this"
+                     Message="It uses the AI model built into this PC, which Windows may need to download first. Your questions stay on this PC.">
+                <InfoBar.ActionButton>
+                    <Button x:Name="SetUpButton" Content="Set up" Click="SetUp_Click" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <Grid x:Name="ResultsPanel" Visibility="Collapsed" SizeChanged="ResultsPanel_SizeChanged">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="CountText" Margin="0,0,0,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                <Border Grid.Row="1" Padding="12,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <controls:StatRowPanel x:Name="HeaderRow" />
+                </Border>
+                <ListView x:Name="ResultsList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Result_Click"
+                          ItemContainerStyle="{StaticResource ResultRowStyle}" Padding="0,4,0,32" AutomationProperties.Name="Results">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="views:StatResultItem">
+                            <views:StatResultRow Item="{x:Bind}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+
+            <!-- Nothing found, or nothing understood. -->
+            <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
+                        MaxWidth="520" Visibility="Collapsed">
+                <FontIcon Glyph="&#xE721;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <TextBlock x:Name="EmptyTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" TextAlignment="Center"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="EmptyDetail" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" />
+                <StackPanel x:Name="ExamplesPanel" HorizontalAlignment="Center" Margin="0,8,0,0" />
+            </StackPanel>
+
+            <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,64,0,0" Spacing="8" Visibility="Collapsed">
+                <ProgressRing IsActive="True" HorizontalAlignment="Center" />
+                <TextBlock x:Name="LoadingText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

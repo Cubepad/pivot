@@ -340,6 +340,35 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    public IReadOnlyList<Player> GetAllPlayers()
+    {
+        using var cmd = Cmd("SELECT player_id, name, from_year, to_year FROM players");
+        using var r = cmd.ExecuteReader();
+        var list = new List<Player>();
+        while (r.Read()) list.Add(new Player(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3)));
+        return list;
+    }
+
+    /// <summary>Points scored in every stored game, by player; players without games are missing.</summary>
+    public IReadOnlyDictionary<int, long> GetCareerPoints(IReadOnlyList<int> playerIds)
+    {
+        var ids = string.Join(", ", playerIds.Select(i => i.ToString(CultureInfo.InvariantCulture)));
+        using var cmd = Cmd($"SELECT player_id, SUM(pts) FROM player_game_lines WHERE player_id IN ({ids}) GROUP BY player_id");
+        using var r = cmd.ExecuteReader();
+        var map = new Dictionary<int, long>();
+        while (r.Read()) map[r.GetInt32(0)] = r.GetInt64(1);
+        return map;
+    }
+
+    /// <summary>Whether the player has a game in the season.</summary>
+    public bool PlayedInSeason(int playerId, string season)
+    {
+        using var cmd = Cmd("SELECT EXISTS (SELECT 1 FROM player_game_lines l JOIN games g ON g.game_id = l.game_id WHERE l.player_id = $id AND g.season = $season AND l.min > 0)");
+        cmd.Set("$id", playerId);
+        cmd.Set("$season", season);
+        return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
+    }
+
     public Player? GetPlayer(int playerId)
     {
         using var cmd = Cmd("SELECT name, from_year, to_year FROM players WHERE player_id = $id");
@@ -944,8 +973,56 @@ public sealed class PivotDb : IDisposable
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Saved game ids, most recently saved first.</summary>
+    public IReadOnlyList<string> GetSavedGames() =>
+        Query("SELECT game_id FROM saved_games ORDER BY saved_at DESC, game_id DESC", [], r => r.GetString(0));
+
+    /// <summary>Saved performances, most recently saved first.</summary>
+    public IReadOnlyList<(string GameId, int PlayerId)> GetSavedPerformances() =>
+        Query("SELECT game_id, player_id FROM saved_performances ORDER BY saved_at DESC, game_id DESC, player_id", [], r => (r.GetString(0), r.GetInt32(1)));
+
+    /// <summary>Saves or removes a game. Saving one already saved keeps its first time.</summary>
+    public void SetGameSaved(string gameId, bool saved, DateTimeOffset at)
+    {
+        using var cmd = Cmd(saved ? "INSERT OR IGNORE INTO saved_games (game_id, saved_at) VALUES ($g, $t)" : "DELETE FROM saved_games WHERE game_id = $g");
+        cmd.Set("$g", gameId);
+        if (saved) cmd.Set("$t", at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Saves or removes a player's performance in a game.</summary>
+    public void SetPerformanceSaved(string gameId, int playerId, bool saved, DateTimeOffset at)
+    {
+        using var cmd = Cmd(saved
+            ? "INSERT OR IGNORE INTO saved_performances (game_id, player_id, saved_at) VALUES ($g, $p, $t)"
+            : "DELETE FROM saved_performances WHERE game_id = $g AND player_id = $p");
+        cmd.Set("$g", gameId);
+        cmd.Set("$p", playerId);
+        if (saved) cmd.Set("$t", at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>One player's line in one game, or null.</summary>
+    public PlayerGameLine? GetPlayerGameLine(string gameId, int playerId) =>
+        Query("SELECT team_id, min, pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus " +
+              "FROM player_game_lines WHERE game_id = $g AND player_id = $p", [("$g", gameId), ("$p", playerId)],
+            r => new PlayerGameLine(gameId, playerId, r.GetInt32(0), r.GetDouble(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4),
+                r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11),
+                r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17))).FirstOrDefault();
+
     private static DateTimeOffset ParseTime(string s) =>
         DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+
+    /// <summary>Runs a query built by Core (never from typed text) with its parameters, and reads every row.</summary>
+    internal List<T> Query<T>(string sql, IEnumerable<(string Name, object Value)> parameters, Func<SqliteDataReader, T> read)
+    {
+        using var cmd = Cmd(sql);
+        foreach (var (name, value) in parameters) cmd.Set(name, value);
+        using var r = cmd.ExecuteReader();
+        var list = new List<T>();
+        while (r.Read()) list.Add(read(r));
+        return list;
+    }
 
     private SqliteCommand Cmd(string sql)
     {

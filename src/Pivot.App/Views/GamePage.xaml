@@ -100,8 +100,11 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <Button Content="+" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
+                                                    <controls:SaveToggle Grid.Column="2" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
+                                                                         Subject="{x:Bind SaveSubject}" Visibility="{x:Bind LinkVisibility}" VerticalAlignment="Center" />
+                                                    <Button Content="+" Tag="{x:Bind}" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
                                                             Padding="0" Width="26" Height="24" VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
                                                             AutomationProperties.Name="{x:Bind AddLabel}" />
                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
@@ -109,7 +112,7 @@
                                                                      ToolTipService.ToolTip="{x:Bind NameTip}" AutomationProperties.Name="{x:Bind OpenLabel}">
                                                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                     </HyperlinkButton>
-                                                    <TextBlock Grid.ColumnSpan="2" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
+                                                    <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                                 </Grid>
                                                 <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
@@ -163,6 +166,7 @@
                             <controls:Card.Surface>
                                 <controls:TeamSurfaceLayer x:Name="HeaderSurface" Radius="7" />
                             </controls:Card.Surface>
+                            <Grid>
                             <StackPanel Spacing="4">
                                 <TextBlock x:Name="LabelTextBlock" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"
                                            TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
@@ -207,6 +211,10 @@
                                     <TextBlock x:Name="ArenaTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
                             </StackPanel>
+                            <!-- After the content, so it stays on top of it. -->
+                            <controls:SaveToggle x:Name="SaveGameToggle" ShowLabel="True" Subject="game"
+                                                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-10,0" />
+                            </Grid>
                         </controls:Card>
 
                         <!-- Hidden for a game that hasn't been played: there is nothing to put in the tabs. -->
@@ -268,7 +276,10 @@
                                                                         <ColumnDefinition Width="48" />
                                                                         <ColumnDefinition Width="40" />
                                                                         <ColumnDefinition Width="40" />
+                                                                        <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
+                                                                    <controls:SaveToggle Grid.Column="5" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
+                                                                                         Subject="{x:Bind SaveSubject}" VerticalAlignment="Center" />
                                                                     <controls:Headshot PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" Size="44"
                                                                                        VerticalAlignment="Center" />
                                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"

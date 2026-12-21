@@ -37,7 +37,7 @@ public sealed class Navigator
 
     /// <summary>
     /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
-    /// Game (takes a string game id), Team (takes a TeamRef) and TeamCompare (takes a TeamPair).
+    /// Game (takes a string game id), Team (takes a TeamRef), TeamCompare (takes a TeamPair) and StatSearch (takes the question).
     /// </summary>
     public void Go(string tag, object? parameter = null)
     {
@@ -115,6 +115,7 @@ public sealed class Navigator
         "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard works
         "Teams" => (typeof(TeamsPage), parameter),
         "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record
+        "StatSearch" => (typeof(StatSearchPage), parameter), // the question
         "Settings" => (typeof(SettingsPage), parameter),
         _ => (typeof(PlaceholderPage), (object?)tag),
     };
@@ -157,7 +158,7 @@ public sealed class Navigator
                    ?? (tag == "Settings" && _nav.IsSettingsVisible ? _nav.SettingsItem : null);
         if (ReferenceEquals(_nav.SelectedItem, item)) return;
         _selecting = true;
-        try { _nav.SelectedItem = item; } // null for Player, Game, Team and TeamCompare, which have no nav item
+        try { _nav.SelectedItem = item; } // null for Player, Game, Team, TeamCompare and StatSearch, which have no nav item
         finally { _selecting = false; }
     }
 }

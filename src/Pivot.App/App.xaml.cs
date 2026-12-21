@@ -39,6 +39,9 @@ public partial class App : Application
         catch (Exception) { /* showing the error must not throw again */ }
     }
 
+    /// <summary>Shows an error in the bar above the page, for a control that has no bar of its own.</summary>
+    internal void ShowError(string message) => _window?.ShowAppError(message);
+
     internal static void Log(Exception? ex, string message)
     {
         var entry = $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}{ex}{Environment.NewLine}{Environment.NewLine}";

@@ -1,0 +1,60 @@
+namespace Pivot.Core.StatSearch;
+
+/// <summary>What each result row is: one game, or a player's (team's) averages, totals or number of matching games.</summary>
+public enum StatShow { Games, Averages, Totals, Counts }
+
+public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
+
+/// <summary>
+/// One limit on a stat, e.g. points over 30. Percentages are fractions (0.7). <see cref="Implied"/> marks one the app
+/// added itself, such as a minimum number of shots for a shooting percentage.
+/// </summary>
+public sealed record StatCondition(string Stat, StatOp Op, double Value, bool Implied = false);
+
+/// <summary>When: a date range, a season range, the last N games of each player or team, or nothing (all seasons).</summary>
+public sealed record StatPeriod(string Label, DateOnly? From = null, DateOnly? To = null, string? FirstSeason = null,
+    string? LastSeason = null, int? LastGames = null)
+{
+    public static readonly StatPeriod AllTime = new("All seasons since 1996-97");
+
+    public static StatPeriod Season(string season, string? label = null) => new(label ?? season, FirstSeason: season, LastSeason: season);
+}
+
+/// <summary>A player or team named in the question.</summary>
+public sealed record NamedId(int Id, string Name);
+
+/// <summary>
+/// A question about stats, understood: what to list, with which limits, in what order. <see cref="StatQueryRunner"/> runs
+/// it; it is only ever built from known stats, ids and dates, so no typed or generated text reaches the database.
+/// </summary>
+public sealed record StatQuery
+{
+    public const int DefaultLimit = 200;
+
+    /// <summary>Teams rather than players.</summary>
+    public bool Teams { get; init; }
+    public StatShow Show { get; init; }
+    public IReadOnlyList<StatCondition> Conditions { get; init; } = [];
+    public required StatPeriod Period { get; init; }
+    /// <summary>A <see cref="SeasonTypes"/> value, or null for every kind of game.</summary>
+    public string? SeasonType { get; init; }
+    public IReadOnlyList<NamedId> Players { get; init; } = [];
+    public NamedId? Team { get; init; }
+    public NamedId? Opponent { get; init; }
+    public bool? Home { get; init; }
+    public bool? Won { get; init; }
+    public bool Rookies { get; init; }
+    /// <summary>Averages and totals season by season rather than over the whole period.</summary>
+    public bool BySeason { get; init; }
+    /// <summary>Fewest games for a row that spans games; null lets the runner choose for averages.</summary>
+    public int? MinGames { get; init; }
+    public string Sort { get; init; } = "PTS";
+    public bool Descending { get; init; } = true;
+    public int Limit { get; init; } = DefaultLimit;
+}
+
+/// <summary>
+/// A parsed question. <see cref="Unread"/> holds the words that weren't understood; <see cref="Meaningful"/> is false when
+/// nothing in the text said what to look for.
+/// </summary>
+public sealed record StatParse(StatQuery Query, IReadOnlyList<string> Unread, bool Meaningful, bool PeriodGiven);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -7,8 +8,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Pivot.App.Controls;
+using Pivot.App.Views;
 using Pivot.Core.Data;
 using Pivot.Core.Search;
+using Pivot.Core.StatSearch;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
@@ -39,7 +42,11 @@ public sealed partial class MainWindow : Window
         // the inner TextBox handles the press, hence handledEventsToo.
         SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SearchBox_PointerPressed), true);
 
-        navigator.HistoryChanged += (_, _) => UpdateHistoryButtons();
+        navigator.HistoryChanged += (_, _) =>
+        {
+            UpdateHistoryButtons();
+            FollowPage();
+        };
         navigator.Attach(ContentFrame, Nav);
         navigator.Go("Home");
 
@@ -52,7 +59,7 @@ public sealed partial class MainWindow : Window
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBar();
         TitleLeft.SizeChanged += (_, _) => UpdateTitleBar();
         TitleRight.SizeChanged += (_, _) => UpdateTitleBar();
-        SearchBox.SizeChanged += (_, _) => UpdateTitleBar();
+        SearchArea.SizeChanged += (_, _) => UpdateTitleBar();
         AppTitleBar.Loaded += (_, _) =>
         {
             AppTitleBar.XamlRoot.Changed += (_, _) => UpdateTitleBar(); // DPI changes
@@ -89,9 +96,12 @@ public sealed partial class MainWindow : Window
     /// <summary>Below this the box can no longer stay centred between equal sides, and takes the space between them instead.</summary>
     private const double MinCentredBoxWidth = 280;
 
+    /// <summary>The box with its advanced search switch: a whole question fits.</summary>
+    private const double MaxBoxWidth = 760;
+
     /// <summary>
     /// Lays out the title bar and registers its clickable parts. With room, the box sits in an Auto column between two
-    /// equal star columns, so it is centred on the window, as wide as fits beside the wider side (600 px at most). In a
+    /// equal star columns, so it is centred on the window, as wide as fits beside the wider side. In a
     /// narrow window the sides go Auto and the box takes what is left. Everything but the buttons, the box and the status
     /// stays draggable. Safe to call repeatedly: it only sets values that changed.
     /// </summary>
@@ -114,19 +124,22 @@ public sealed partial class MainWindow : Window
         if (centred >= MinCentredBoxWidth)
         {
             SetColumns(new GridLength(1, GridUnitType.Star), GridLength.Auto);
-            var box = Math.Min(600, centred);
-            if (Math.Abs(SearchBox.Width - box) > 0.5 || double.IsNaN(SearchBox.Width)) SearchBox.Width = box;
-            SearchBox.Margin = new Thickness(0);
+            var box = Math.Min(MaxBoxWidth, centred);
+            if (Math.Abs(SearchArea.Width - box) > 0.5 || double.IsNaN(SearchArea.Width)) SearchArea.Width = box;
+            SearchArea.Margin = new Thickness(0);
         }
         else
         {
             SetColumns(GridLength.Auto, new GridLength(1, GridUnitType.Star));
-            if (!double.IsNaN(SearchBox.Width)) SearchBox.Width = double.NaN;
-            SearchBox.Margin = new Thickness(gap, 0, gap, 0);
+            if (!double.IsNaN(SearchArea.Width)) SearchArea.Width = double.NaN;
+            SearchArea.Margin = new Thickness(gap, 0, gap, 0);
         }
 
+        // Without room for its word, the advanced search switch shows only its icon.
+        AdvancedLabel.Visibility = SearchArea.ActualWidth is > 0 and < 380 ? Visibility.Collapsed : Visibility.Visible;
+
         // Clickable parts; the rest of the bar (logo, name, empty space) drags the window and double-click maximises.
-        var parts = new FrameworkElement[] { BackButton, ForwardButton, SearchBox, TitleRight };
+        var parts = new FrameworkElement[] { BackButton, ForwardButton, SearchArea, TitleRight };
         var rects = parts
             .Where(e => e.ActualWidth > 0 && e.Visibility == Visibility.Visible)
             .Select(e =>
@@ -232,6 +245,79 @@ public sealed partial class MainWindow : Window
     private string? _shownFor; // the text the suggestion list was built for (null while it shows recents)
     private Task _recentWrite = Task.CompletedTask; // RecentSearches.Add is read-modify-write: one at a time, in order
 
+    // ---- Advanced search: a question about stats, answered on its own page ----
+
+    private const string SearchPrompt = "Search players, teams and games";
+    private const string AdvancedPrompt = "Ask about stats, like \u201cover 40 points this month\u201d";
+    private bool _onAnswer; // the advanced search page is showing
+
+    private bool Advanced => AdvancedToggle.IsChecked == true;
+
+    private void AdvancedToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        var on = Advanced;
+        AdvancedOutline.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        SearchBox.PlaceholderText = on ? AdvancedPrompt : SearchPrompt;
+        var name = on ? "Advanced search, ask about stats in your own words" : SearchPrompt;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SearchBox, name);
+        if (InnerTextBox(SearchBox) is { } inner) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(inner, name); // it copied the first name
+        _searchVersion++; // the other mode's list must not open now
+        _shownFor = null;
+        SearchBox.ItemsSource = null;
+        SearchBox.IsSuggestionListOpen = false;
+        if (on) ((App)Application.Current).Services.GetRequiredService<ILocalModel>().Prepare();
+        if (_following) return;
+        if (!on) SearchBox.Text = "";
+        SearchBox.Focus(FocusState.Programmatic);
+        if (on && SearchBox.Text.Length == 0) ShowRecents(); // the examples
+    }
+
+    private static TextBox? InnerTextBox(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if ((child as TextBox ?? InnerTextBox(child)) is { } box) return box;
+        }
+        return null;
+    }
+
+    private bool _following;
+
+    /// <summary>The answer page keeps its question in the box, ready to change; leaving it brings the normal search back.</summary>
+    private void FollowPage()
+    {
+        var question = (ContentFrame.Content as StatSearchPage)?.ViewModel.Question;
+        if (question is null && !_onAnswer) return;
+        _onAnswer = question is not null;
+        _following = true;
+        try
+        {
+            AdvancedToggle.IsChecked = _onAnswer;
+            SearchBox.Text = question ?? "";
+        }
+        finally { _following = false; }
+    }
+
+    /// <summary>Escape leaves advanced search, once the suggestion list is closed.</summary>
+    private void SearchArea_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || !Advanced || SearchBox.IsSuggestionListOpen) return;
+        e.Handled = true;
+        AdvancedToggle.IsChecked = false;
+    }
+
+    private void Ask(string question)
+    {
+        question = question.Trim();
+        if (question.Length < 2) return;
+        _searchVersion++;
+        SearchBox.ItemsSource = null;
+        SearchBox.IsSuggestionListOpen = false;
+        SearchBox.Text = question;
+        _navigator.Go("StatSearch", question);
+    }
+
     // Tabbing or clicking into the empty box shows the recent searches. Focus the app gives the box by itself (at start-up,
     // or coming back to the window) is Programmatic and opens nothing.
     private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
@@ -264,6 +350,11 @@ public sealed partial class MainWindow : Window
             return;
         }
         var version = ++_searchVersion; // any older search or recents load still running is now stale
+        if (Advanced)
+        {
+            sender.ItemsSource = null; // the answer gets its own page
+            return;
+        }
         if (text.Trim().Length < 2)
         {
             sender.ItemsSource = null;
@@ -289,6 +380,15 @@ public sealed partial class MainWindow : Window
     private void ShowRecents()
     {
         var version = ++_searchVersion;
+        if (Advanced)
+        {
+            _shownFor = null;
+            var examples = new List<SearchRow> { new SearchHeaderRow("Try asking") };
+            examples.AddRange(StatSearchPage.Examples.Select(x => new SearchExampleRow(x)));
+            SearchBox.ItemsSource = examples;
+            SearchBox.IsSuggestionListOpen = true;
+            return;
+        }
         var queue = DispatcherQueue;
         _ = _recentWrite.ContinueWith(_ => LoadRecents(), TaskScheduler.Default).ContinueWith(t =>
         {
@@ -321,6 +421,12 @@ public sealed partial class MainWindow : Window
     // does nothing. Enter on plain text opens the first row that can be chosen. Whatever opens joins the recents.
     private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
+        if (Advanced)
+        {
+            if (args.ChosenSuggestion is SearchExampleRow example) Ask(example.Text);
+            else if (args.ChosenSuggestion is null) Ask(args.QueryText);
+            return;
+        }
         SearchRow? row;
         if (args.ChosenSuggestion is SearchRow chosen) row = chosen.Selectable ? chosen : null;
         else if (args.QueryText.Trim().Length < 2) row = null;
