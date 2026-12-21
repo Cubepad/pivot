@@ -144,6 +144,9 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 4 | Team pages: overview, schedule and sparklines, splits, roster, team vs team | Done (2026-12-20) |
 | 5 | Shell, layout and stats: sync control, back/forward navigation, one page layout with two columns on wide windows, per-player Compare seasons, rTS% | Done (2026-12-20) |
 | 6 | Home, global search (teams and games), **team logos and player headshots** (logos first), team colour washes, visual polish | Done (2026-12-21): `plans/2026-12-20-pivot-home-search-images.md` |
+| 7 | UI redesign, app frame: Store-style title bar search with recents, fixed rail, sync status top right, page transitions, instant logos, Headshot control, Card / card grid / acrylic team surface (see `specs/2026-12-21-pivot-ui-redesign-design.md`) | Planned: `plans/2026-12-21-pivot-app-frame.md` |
+| 8 | UI redesign: game cards with hover flow preview, Games and Home grids, favourite teams, Game page header and box score colours | Not planned yet |
+| 9 | UI redesign: Team, Standings (Last 10 chips), Player tabs, Compare | Not planned yet |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
 
