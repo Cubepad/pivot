@@ -40,9 +40,9 @@ public static class SearchService
 
     private static readonly Regex Separators = new(@"\s*(?:@|-|\bvs\.?(?=\s|$)|\bv(?=\s|$)|\bat\b)\s*",
         RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex Numeric = new(@"^(\d{1,2})/(\d{1,2})(?:/(\d{4}))?$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex DayMonth = new(@"^(\d{1,2})\s+([a-z]{3,9})\.?$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-    private static readonly Regex MonthDay = new(@"^([a-z]{3,9})\.?\s+(\d{1,2})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex Numeric = new(@"^([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{4}))?$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex DayMonth = new(@"^([0-9]{1,2})\s+([a-z]{3,9})\.?$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly Regex MonthDay = new(@"^([a-z]{3,9})\.?\s+([0-9]{1,2})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public static IReadOnlyList<SearchGroup> Search(PivotDb db, string text, DateOnly today)
     {
@@ -131,15 +131,19 @@ public static class SearchService
         {
             var a = Resolve(franchises, left);
             var b = Resolve(franchises, right);
-            if (a == null || b == null || a == b) continue;
-            // Games still to come would push the real meetings out of the five.
-            return db.GetGamesBetween(a.Value, b.Value, 60)
+            if (a.Count == 0 || b.Count == 0) continue;
+            // An ambiguous side ("LA") lists the meetings of each pairing, merged.
+            var games = a.SelectMany(x => b.Where(y => y != x).SelectMany(y => db.GetGamesBetween(x, y, 60)))
+                .GroupBy(g => g.GameId).Select(g => g.First())
+                // Games still to come would push the real meetings out of the five.
                 .Where(g => g.Date <= today)
+                .OrderByDescending(g => g.Date).ThenByDescending(g => g.GameId, StringComparer.Ordinal)
                 .Take(MaxGames)
                 .Select(g => new GameResult(g.GameId, g.Date, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts,
                     GameStatusText.Played(g) ? "Final" : GameStatusText.Unplayed(g, TimeZoneInfo.Local, CultureInfo.CurrentCulture),
                     g.AwayTeamId, g.HomeTeamId, g.Season))
                 .ToList();
+            return games;
         }
         return Array.Empty<GameResult>();
     }
@@ -155,13 +159,14 @@ public static class SearchService
         for (var k = 1; k < words.Length; k++) yield return (string.Join(' ', words[..k]), string.Join(' ', words[k..]));
     }
 
-    /// <summary>The franchise a phrase names, when one stands clearly ahead of the rest.</summary>
-    private static int? Resolve(List<Franchise> franchises, string phrase)
+    /// <summary>The franchise a phrase names; the best group when it holds at most two (like "LA"); none when it is vaguer.</summary>
+    private static List<int> Resolve(List<Franchise> franchises, string phrase)
     {
         var matches = MatchTeams(franchises, phrase);
-        if (matches.Count == 0) return null;
-        if (matches.Count == 1 || matches[0].Rank < matches[1].Rank) return matches[0].Result.TeamId;
-        return null;
+        if (matches.Count == 0) return [];
+        var tier = matches[0].Rank / 10;
+        var top = matches.TakeWhile(m => m.Rank / 10 == tier).ToList();
+        return top.Count <= 2 ? top.Select(m => m.Result.TeamId).ToList() : [];
     }
 
     // ---- Dates ----

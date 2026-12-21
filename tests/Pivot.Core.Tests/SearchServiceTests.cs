@@ -6,7 +6,7 @@ namespace Pivot.Core.Tests;
 public class SearchServiceTests
 {
     private const int Sea = 1610612760, Lal = 1610612747, Lac = 1610612746, Bos = 1610612738, Nyk = 1610612752,
-        Njn = 1610612751, Cha = 1610612766, Nop = 1610612740, Dec = 990;
+        Njn = 1610612751, Atl = 1610612737, Cha = 1610612766, Nop = 1610612740, Dec = 990;
 
     private static readonly DateOnly Today = new(2026, 12, 20);
 
@@ -22,6 +22,7 @@ public class SearchServiceTests
             new(Lal, "2026-27", "Los Angeles", "Lakers", "LAL"),
             new(Lac, "2026-27", "Los Angeles", "Clippers", "LAC"),
             new(Bos, "2026-27", "Boston", "Celtics", "BOS"),
+            new(Atl, "2026-27", "Atlanta", "Hawks", "ATL"),
             new(Nyk, "2026-27", "New York", "Knicks", "NYK"),
             new(Njn, "2011-12", "New Jersey", "Nets", "NJN"),
             new(Njn, "2026-27", "Brooklyn", "Nets", "BKN"),
@@ -47,6 +48,10 @@ public class SearchServiceTests
         games.Add(new Game("D19b", "2026-27", "Regular Season", new DateOnly(2026, 12, 19), Cha, Nop, 99, 98));
         games.Add(new Game("D20", "2026-27", "Regular Season", new DateOnly(2026, 12, 20), Nyk, Nop, null, null));
         games.Add(new Game("D21", "2026-27", "Regular Season", new DateOnly(2026, 12, 21), Cha, Lal, null, null));
+        games.Add(new Game("CB", "2026-27", "Regular Season", new DateOnly(2026, 12, 15), Lac, Bos, 101, 99));
+        games.Add(new Game("AB1", "2026-27", "Regular Season", new DateOnly(2026, 12, 10), Atl, Bos, 101, 99));
+        games.Add(new Game("AB2", "2026-27", "Regular Season", new DateOnly(2026, 12, 12), Bos, Atl, 90, 99));
+        games.Add(new Game("LEAP", "2023-24", "Regular Season", new DateOnly(2024, 2, 29), Nyk, Bos, 90, 99));
         games.Add(new Game("J5", "2026-27", "Regular Season", new DateOnly(2026, 1, 5), Nyk, Cha, 80, 70));
         db.UpsertGames(games);
         return db;
@@ -131,6 +136,35 @@ public class SearchServiceTests
         Assert.Equal(new[] { "LB7", "LB6", "LB5", "LB4", "LB3" }, games.Select(g => g.GameId)); // newest first, none still to come
         Assert.All(games, g => Assert.Equal("Final", g.Status));
         Assert.Equal(("BOS", 90, "LAL", 107), (games[0].AwayAbbr, games[0].AwayPts, games[0].HomeAbbr, games[0].HomePts));
+    }
+
+    [Fact]
+    public void An_ambiguous_side_lists_the_meetings_of_each_pairing()
+    {
+        using var db = Seed();
+        var games = In(SearchService.Search(db, "LA bos", Today), "Games").Cast<GameResult>().ToList();
+        Assert.Equal(new[] { "CB", "LB7", "LB6", "LB5", "LB4" }, games.Select(g => g.GameId)); // Clippers and Lakers v Celtics
+    }
+
+    [Theory]
+    [InlineData("hawks at celtics")]
+    [InlineData("atlanta hawks at boston celtics")]
+    [InlineData("atlanta hawks celtics")]
+    [InlineData("ATL @ BOS")]
+    public void At_separates_teams_but_does_not_split_Atlanta(string text)
+    {
+        using var db = Seed();
+        var games = In(SearchService.Search(db, text, Today), "Games").Cast<GameResult>().ToList();
+        Assert.Equal(new[] { "AB2", "AB1" }, games.Select(g => g.GameId));
+    }
+
+    [Fact]
+    public void Leap_day_in_a_non_leap_year_finds_the_latest_leap_year()
+    {
+        using var db = Seed();
+        var day = Assert.IsType<DayResult>(In(SearchService.Search(db, "2/29", Today), "Games").Single());
+        Assert.Equal(new DateOnly(2024, 2, 29), day.Date);
+        Assert.Empty(In(SearchService.Search(db, "2/29/2026", Today), "Games"));
     }
 
     [Fact]
@@ -233,6 +267,11 @@ public class SearchServiceTests
     [InlineData("1/1/0")]
     [InlineData("0000-00-00")]
     [InlineData("!!!")]
+    [InlineData("١/١")]
+    [InlineData("１/１")]
+    [InlineData("dec １９")]
+    [InlineData("１９ dec")]
+    [InlineData("2026-１２-19")]
     public void Hostile_input_never_throws(string text)
     {
         using var db = Seed();

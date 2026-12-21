@@ -31,6 +31,8 @@
             </DataTemplate>
             <DataTemplate x:Key="SearchGameTemplate" x:DataType="local:SearchGameRow">
                 <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="&#xE7BE;" FontSize="16" Width="20"
+                              VerticalAlignment="Center" />
                     <controls:TeamLogo AutomationProperties.AccessibilityView="Raw" Size="20" TeamId="{x:Bind AwayTeamId}"
                                        Season="{x:Bind Season}" Abbreviation="{x:Bind AwayAbbr}" VerticalAlignment="Center" />
                     <controls:TeamLogo AutomationProperties.AccessibilityView="Raw" Size="20" TeamId="{x:Bind HomeTeamId}"
