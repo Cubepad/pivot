@@ -126,7 +126,7 @@ public sealed partial class Card : ContentControl
         if (e.Key == VirtualKey.Enter)
         {
             e.Handled = true;
-            PerformClick();
+            if (!e.KeyStatus.WasKeyDown) PerformClick(); // a held Enter clicks once, not on every repeat
         }
         else if (e.Key == VirtualKey.Space)
         {
