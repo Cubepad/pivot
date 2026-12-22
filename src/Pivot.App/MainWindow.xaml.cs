@@ -359,12 +359,8 @@ public sealed partial class MainWindow : Window
     {
         AiBoxLook.Visibility = AiToggleLook.Visibility = AdvancedAiIcon.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         AdvancedIcon.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        AdvancedToggle.CornerRadius = SearchBox.CornerRadius = on ? new CornerRadius(16) : (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
         SearchBox.QueryIcon = on ? new FontIcon { Glyph = "\uE72A", FontSize = 12 } : new SymbolIcon(Symbol.Find); // the AI magnifier is on the left
         if (InnerTextBox(SearchBox) is not { } inner) return;
-        // An open list has already given the inner box corners of its own, which no longer follow the search box's.
-        var radius = SearchBox.CornerRadius;
-        inner.CornerRadius = Find<Microsoft.UI.Xaml.Controls.Primitives.Popup>(SearchBox) is { IsOpen: true } ? new CornerRadius(radius.TopLeft, radius.TopRight, 0, 0) : radius;
         var usual = _boxPadding ??= inner.Padding;
         inner.Padding = on ? new Thickness(36, usual.Top, usual.Right, usual.Bottom) : usual;
     }
@@ -377,12 +373,13 @@ public sealed partial class MainWindow : Window
     {
         if (Find<Microsoft.UI.Xaml.Controls.Primitives.Popup>(SearchBox) is not { Child: FrameworkElement list } popup) return;
         popup.ShouldConstrainToRootBounds = true;
+        var corners = AiBoxLook.CornerRadius;
         popup.Opened += (_, _) =>
         {
-            AiBoxLook.CornerRadius = new CornerRadius(16, 16, 0, 0); // the box squares its corners where the list joins it
+            AiBoxLook.CornerRadius = new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0); // the box squares its corners where the list joins it
             Motion.Unroll(list);
         };
-        popup.Closed += (_, _) => AiBoxLook.CornerRadius = new CornerRadius(16);
+        popup.Closed += (_, _) => AiBoxLook.CornerRadius = corners;
     }
 
     private static TextBox? InnerTextBox(DependencyObject root) => Find<TextBox>(root);

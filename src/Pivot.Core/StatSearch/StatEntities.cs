@@ -96,8 +96,32 @@ internal sealed class StatEntities
     public string Spell(string text, ISet<string> ordinary)
     {
         var teamWords = _teams.Keys.SelectMany(k => k.Split(' ')).ToHashSet();
+        text = StatWordings.SpellTogether(text, ordinary.Contains, (a, b) => _full.Keys.Any(k => $" {k} ".Contains($" {a} {b} ", StringComparison.Ordinal)));
         return StatWordings.Spell(text, w => ordinary.Contains(w) || _single.ContainsKey(w) || teamWords.Contains(w) || PlayerAliases.ContainsKey(w) || TeamAliases.ContainsKey(w),
             _single.Where(x => x.Value.Any(p => p.ToYear >= _latestYear)).Select(x => x.Key).Concat(teamWords).Distinct());
+    }
+
+    /// <summary>What a word nobody could place may have been as part of a name: "koby" before "bryant", "step" for "steph".</summary>
+    public IEnumerable<string> MeantName(string word, string? before, string? after)
+    {
+        if (word.Length < 3) yield break;
+        var allowed = word.Length >= 7 ? 2 : 1;
+        var full = new List<(string Word, List<Player> Players)>();
+        foreach (var (key, players) in _full)
+        {
+            var names = key.Split(' ');
+            for (var i = 0; i < names.Length; i++)
+                if ((i > 0 && names[i - 1] == before || i + 1 < names.Length && names[i + 1] == after) && StatWordings.Slips(word, names[i]) <= allowed) full.Add((names[i], players));
+        }
+        if (full.Count > 0)
+        {
+            var best = Best(full.SelectMany(f => f.Players).DistinctBy(p => p.PlayerId).ToList());
+            yield return full.First(f => f.Players.Any(p => p.PlayerId == best.Id)).Word;
+        }
+        foreach (var nickname in _teams.Keys)
+            if (nickname.Length >= 5 && !nickname.Contains(' ') && StatWordings.Slips(word, nickname) == 1) yield return nickname; // "nicks"
+        foreach (var alias in PlayerAliases.Keys)
+            if (alias.Length >= 5 && !alias.Contains(' ') && alias[0] == word[0] && StatWordings.Slips(word, alias) == 1) yield return alias;
     }
 
     /// <summary>Takes full player names and well-known nicknames out of the text.</summary>

@@ -44,7 +44,7 @@ public static class StatQueryParser
         (@"\bscorers?\b", "{PTS} leaders"), (@"\brebounders?\b", "{REB} leaders"), (@"\b(?:passers?|playmakers?)\b", "{AST} leaders"),
         (@"\bshot[- ]?blockers?\b", "{BLK} leaders"),
         (@"\b(?:opponent|opposing|opp) (?:points?|pts)\b|\bpoints (?:allowed|conceded|against)\b", "{OPP_PTS}"),
-        (@"\bpoints?\b|\bpts\b", "{PTS}"), (@"\brebounds?\b|\brebs?\b|\bboards?\b|\bon the glass\b", "{REB}"),
+        (@"\bpoints?\b|\bpts?\b", "{PTS}"), (@"\brebounds?\b|\brebs?\b|\bboards?\b|\bon the glass\b", "{REB}"),
         (@"\bassists?\b|\basts?\b|\bdimes?\b", "{AST}"), (@"\bsteals?\b|\bstls?\b", "{STL}"),
         (@"\bblocks?\b|\bblocked shots\b|\bblks?\b", "{BLK}"), (@"\bturn[- ]?overs?\b|\btovs?\b", "{TOV}"),
         (@"\b(?:personal )?fouls?\b", "{PF}"), (@"\bminutes?\b|(?<=\d )mins?\b", "{MIN}"), (@"\bshots?\b", "{FGA}"),
@@ -78,7 +78,7 @@ public static class StatQueryParser
         "finish finished finishing total combined much many most more least top best highest high higher leading leader leaders biggest largest lowest fewest worst low bottom " +
         "average averages averaged averaging mean rate ratio time times during within over under so far least either both own career " +
         "sorted sort order ordered ranked rank ranking recently ones one if still ever while still vs against efficient efficiently percent percentage pct shooter shooters collected tallied notched " +
-        "take takes taking took attempting will ive im id lets us nights machine machines whos off happened happen everything keep keeps kept").Split(' '));
+        "take takes taking took attempting will ive im id lets us nights machine machines whos off happened happen everything keep keeps kept te teh hte").Split(' '));
 
     private const string Num = @"(-?\d+(?:\.\d+)?|\.\d+) ?(%)?";
     private const string Op = "<(ge|gt|le|lt|eq)>";
@@ -88,6 +88,7 @@ public static class StatQueryParser
     private static readonly Regex Between = R($@"(?:\bbetween |\bfrom )(?:{Num}) ?(?:-|to|and) ?{Num} ?{Stat}|{Num} ?(?:-|\bto\b) ?{Num} ?{Stat}");
     private static readonly Regex StatBetween = R($@"{Stat}(?: (?:is|was|of))? between {Num} (?:and|to) {Num}");
     private static readonly Regex NumOrMore = R($@"{Num} ?(?:\+|plus\b|or (?:more|better|above|higher|over)\b)");
+    private static readonly Regex StatOrMore = R($@"{Num}[- ]*{Stat}(?: games?)? ?(?:or|and|\+) ?(?:(more|better|above|higher|over|greater|up)|less|fewer|under|below|lower)\b(?! ?(?:<..> ?)?[\d{{])");
     private static readonly Regex NumOrLess = R($@"{Num} ?or (?:less|fewer|under|below|lower|worse)\b");
     private static readonly Regex OpNumStat = R($@"{Op} ?{Num}{Of}{Stat}");
     private static readonly Regex StatOpNum = R($@"{Stat}(?: (?:is|was|were|are|of|at|percentage))* ?{Op} ?{Num}");
@@ -160,6 +161,27 @@ public static class StatQueryParser
     {
         var entities = new StatEntities(db);
         var t = Prepare(entities.ExpandAbbreviations(text ?? ""));
+        var read = Read(db, entities, t, today);
+
+        // Words nobody could place may be typing slips. A correction stands only when the question reads better with it.
+        foreach (var word in read.Unread.Except(read.Impossible).Take(3).ToList())
+        {
+            if (Regex.Match(t, $@"(?:([a-z]+) )?\b{Regex.Escape(word)}\b(?: ([a-z]+))?") is not { Success: true } at) continue;
+            foreach (var meant in entities.MeantName(word, at.Groups[1].Value, at.Groups[2].Value).Concat(StatWordings.Meant(word)).Distinct())
+            {
+                var corrected = Regex.Replace(t, $@"\b{Regex.Escape(word)}\b", meant);
+                var better = Read(db, entities, corrected, today);
+                // "Qarter" is better off as a quarter: Pivot can then say why it has none.
+                if (better.Unread.Except(better.Impossible).Count() >= read.Unread.Except(read.Impossible).Count()) continue;
+                (t, read) = (corrected, better);
+                break;
+            }
+        }
+        return read;
+    }
+
+    private static StatParse Read(PivotDb db, StatEntities entities, string t, DateOnly today)
+    {
 
         // ---- Names ----
         t = entities.Spell(t, Filler);
@@ -262,6 +284,7 @@ public static class StatQueryParser
             foreach (Match stat in BareStat.Matches(m.Value)) Add(stat.Groups[1].Value, "ge", 10, false);
             return Gap;
         });
+        t = StatOrMore.Replace(t, m => $" <{(m.Groups[4].Success ? "ge" : "le")}> {m.Groups[1].Value}{m.Groups[2].Value} {{{m.Groups[3].Value}}} "); // "60 point or higher games"
         // "Three 40 point games", "10 or more triple doubles", "30 points 3 times": how often.
         t = Times.Replace(t, m => { minGames = Math.Max(1, (int)Value(m.Groups[1].Value)); return m.Groups[2].Success ? " " : Gap; }, 1);
         t = Regex.Replace(t, @"\{TD\}", _ => { Add(StatNames.Doubles, "ge", 3, false); return Gap; });
@@ -567,6 +590,7 @@ public static class StatQueryParser
         t = Regex.Replace(t, @"(?<=[a-z])'s\b|(?<=s)'(?= |$)", "");
         t = t.Replace("'", "");
         t = Regex.Replace(t, @"(?<=\d),(?=\d{3}\b)", "");
+        t = Regex.Replace(t, @"(?<=\d)(?=(?:points?|pts|reb|ast|assist|board|stl|blk|steal|block|min|game|turnover|threes?)[a-z]*\b)", " "); // "30points"
         t = Regex.Replace(t, @"(?<=\d) ?(?:percent|per cent|pct)\b", "%");
         t = Regex.Replace(t, @"(?<=\b[a-z])\.(?=[a-z]\b|\s|$)", ""); // P.J.
         t = Regex.Replace(t, @"\.(?!\d)", " ");

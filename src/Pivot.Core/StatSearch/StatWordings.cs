@@ -24,6 +24,7 @@ internal static class StatWordings
         (@"\b(?:snipers?|sharp ?shooters?)\b", " three point shooters "), (@"\bcrash(?:es|ed|ing)? the (?:boards|glass)\b", " rebounds "), (@"\bthe offensive glass\b", " offensive rebounds "),
         (@"\b(?:could|can)(?:nt| not|not) miss\b", " best field goal percentage "), (@"\b(?:could|can)(?:nt| not|not) (?:hit (?:anything|a shot)|make a shot|buy a (?:bucket|shot))\b", " worst field goal percentage "),
         (@"\bcough(?:s|ed|ing)? up the (?:ball|rock)(?! (?:the )?(?:most|least))\b", " most turnovers "),
+        (@"\bhall of fame(?:rs?)?\b", " fame "), // not a player named Hall
         (@"\bdid it all\b|\bdoing it all\b", " best performances "), (@"\bshar(?:es?|ing) the (?:ball|rock)(?: the)?(?: (?:best|most|well))?\b", " most assists "),
         (@"\bbuckets\b", " points "),
         // One stat against nothing: "without a three", "without making a three"
@@ -109,6 +110,51 @@ internal static class StatWordings
         "halves overtime straight consecutive streak streaks final finals round rounds east west eastern western conference division coach field floor stripe downtown behind beyond through until between least better worse " +
         "under above below exactly equal minus plus boards board dimes dime triples combined total totals percent true three threes legendary perfect shots shot blowout blowouts close hosted carried monster people where " +
         "there these those their which while would could should about after before since every other another really little great scoreless brick bricks bricking buckets bucket cooked cooking torched feasting hustle hustles unstoppable").Split(' '));
+
+    /// <summary>What a word nobody could place may have been meant as, the likeliest first.</summary>
+    private static readonly string[] Everyday = ("time game games this last most with points season week month year night all ever from over under than more less best worst least high higher highest low lower lowest " +
+        "three threes steals blocks assists rebounds turnovers fouls minutes shots team teams player players home away road wins losses won lost against when where which what have least only without " +
+        "scored score made make averaging average average career playoffs finals center centers guard guards forward forwards rookie rookies triple double doubles streak today tonight yesterday " +
+        "between past first record records shooting percentage free throws throw field goal goals dunks boards dimes quarter quarters half overtime clutch bench starters defenders defensive youngest oldest tallest seasons weeks months years nights").Split(' ').Distinct().ToArray();
+
+    /// <summary>Ordinary words a letter away from one of those, which are what they say.</summary>
+    private static readonly HashSet<string> NotSlips = new(("fame came name same tame lame dame gave gate gain gale case cast cost host lose loose ghost fast vast east west coast must mist just lest rest test nest pest zest belt bet tie tile tide tine dime lime mime tim " +
+        "near dear bear fear gear hear pear rear tear wear yearn weak seek meek peek hone hope hole dome come some rome toad rode tear teem term beam seam steam wine wing wind wise pins fins sins bins " +
+        "mouth moth thus thin thing think wish wash form frog even oven cover lover mat mate mare more mode male maze fight light right might sight tight knight eight paint paints joint joints prints pints reason treason " +
+        "scare store shore snore sore steels stealth deals meals clock flock black blacks trees tree soul four fool foal shoes shows slots spots moat mist worse worth word work boss toss loss carrier enter steak ripple trouble " +
+        "ream steam lead leaf slow blow flow law row now how love live lift list fist gist mast bash lash hash hall ball call fall tall wall ill old ail aim art arm are age ages ago add any ask end era few got get had has her his hot " +
+        "nice night nasty pass paste post rate race rare ride rise rose roll rule run runs sad saw say sea set she sit six ten tie tip toe ton too top toy try two use van war was way who why win yes yet you young your real deal heat meat seat beat neat " +
+        "hero heroes star stars stat start starts smart crazy wild big bigger small huge cold ice fire hard soft part park past pace peak pick king kings kill killer dunk drunk dunked never fever clever hands hand light lights nick nicks ability dominant dominate role bald bold gold hold told sold").Split(' '));
+
+    /// <summary>Two or three words that belong together, so that one slip among them is plain even when the slip is somebody's name.</summary>
+    private static readonly (string A, string B)[] Together = [.. ("all time|this season|last season|this week|last week|this month|last month|this year|last year|last night|per game|career high|season high|regular season|" +
+        "triple double|triple doubles|double double|double doubles|free throw|free throws|most points|least points|most games").Split('|').Select(p => p.Split(' ')).Select(p => (p[0], p[1]))];
+
+    /// <summary>Puts right "all ime" and "lst season". <paramref name="keep"/> says which pairs of words are part of somebody's full name.</summary>
+    public static string SpellTogether(string t, Func<string, bool> isWord, Func<string, string, bool> keep)
+    {
+        var words = t.Split(' ');
+        for (var i = 0; i + 1 < words.Length; i++)
+            foreach (var (a, b) in Together)
+            {
+                if (words[i] == a && Slipped(words[i + 1], b) && (i + 2 >= words.Length || !keep(words[i + 1], words[i + 2]))) words[i + 1] = b;
+                else if (words[i + 1] == b && Slipped(words[i], a) && (i == 0 || !keep(words[i - 1], words[i]))) words[i] = a;
+            }
+        return string.Join(' ', words);
+
+        bool Slipped(string word, string meant) => word.Length > 1 && word != meant && word.All(char.IsAsciiLetterLower)
+            && !Real.Contains(word) && !Common.Contains(word) && !NotSlips.Contains(word) && !Everyday.Contains(word) && !isWord(word) && Slips(word, meant) == 1;
+    }
+
+    /// <summary>What an unplaced word may have been meant as: everyday words a slip away, or two of them run together.</summary>
+    public static IEnumerable<string> Meant(string word)
+    {
+        if (word.Length < 3 || !word.All(char.IsAsciiLetterLower) || Real.Contains(word) || NotSlips.Contains(word)) return [];
+        var allowed = word.Length >= 8 ? 2 : 1;
+        var joined = Enumerable.Range(3, Math.Max(0, word.Length - 5)).Where(i => Everyday.Contains(word[..i]) && Everyday.Contains(word[i..])).Select(i => word[..i] + " " + word[i..]);
+        return joined.Concat(Everyday.Concat(Common).Distinct().Select((w, i) => (w, i, slips: Slips(word, w))).Where(x => x.w.Length > 3 && x.slips <= allowed || x.w.Length == 3 && x.w[0] == word[0] && x.slips == 1)
+            .OrderBy(x => x.slips).ThenBy(x => x.w[0] == word[0] ? 0 : 1).ThenBy(x => x.i).Select(x => x.w)).Take(4);
+    }
 
     /// <summary>"asists" → "assists", "leborn" → "lebron". Only words nothing knows, one slip away (two for long ones) from one that is.</summary>
     public static string Spell(string t, Func<string, bool> isKnown, IEnumerable<string> names)

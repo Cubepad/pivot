@@ -18,6 +18,7 @@ internal static class StatGaps
         ("allstar|star|stars", "Pivot doesn't know who the All-Stars were or when the break was."),
         ("36|possessions?|per100", "Pivot has stats per game, not per 36 minutes or per possession."),
         ("dunks?|dunked|layups?|midrange|paint|corner|assisted|unassisted|fastbreak|deflections?|charges?|screens?", "Box scores don't say what kind of play it was."),
+        ("fame|hof|retired", "Pivot doesn't know who is in the Hall of Fame."),
         ("salary|salaries|paid|contracts?|injur(?:ed|y|ies)|coach(?:es)?|refs?|referees?", "Pivot only has games and their stats."),
     }.Select(x => (new Regex($"^(?:{x.Item1})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), x.Item2)).ToArray();
 

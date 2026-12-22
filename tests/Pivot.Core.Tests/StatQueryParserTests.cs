@@ -147,6 +147,36 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     [InlineData("canadian players with 20 points", "canadian")]
     public void WhatCannotBeDone_IsSaid(string text, string unread) => Assert.Equal([unread], Parse(text).Unread);
 
+    /// <summary>Obvious typing slips, short words and somebody's name among them, read as what was meant.</summary>
+    [Theory]
+    [InlineData("most 60 point or higher games all ime", "most 60 point games all time")] // Ime Udoka is a player
+    [InlineData("most 50 point gmaes all tiem", "most 50 point games all time")]
+    [InlineData("most 40 point games alltime", "most 40 point games all time")]
+    [InlineData("triple doubles ths week", "triple doubles this week")]
+    [InlineData("most asists lst season", "most assists last season")]
+    [InlineData("lebron 30points gams", "lebron 30 points games")]
+    [InlineData("most stels in a game", "most steals in a game")]
+    [InlineData("lastnight top scorers", "last night top scorers")]
+    [InlineData("lakers gams at hme", "lakers games at home")]
+    [InlineData("step curry most threes in a game", "steph curry most threes in a game")]
+    [InlineData("50 point games in te playoffs", "50 point games in the playoffs")]
+    [InlineData("players with 20 points and higher", "players with at least 20 points")]
+    [InlineData("30 points or less with 10 assists", "at most 30 points with 10 assists")]
+    public void TypingSlips_ReadAsWhatWasMeant(string typed, string meant)
+    {
+        var (a, b) = (Parse(typed), Parse(meant));
+        Assert.Empty(a.Unread);
+        Assert.False(a.Puzzling);
+        Assert.Equal((b.Query.Show, b.Query.Sort, b.Query.Period, Limits(b.Query), b.Query.Home), (a.Query.Show, a.Query.Sort, a.Query.Period, Limits(a.Query), a.Query.Home));
+        Assert.Equal(b.Query.Players.Select(p => p.Name), a.Query.Players.Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("hall of fame players with 40 points", "fame")] // not "game"
+    [InlineData("most points in a qarter", "quarter")] // put right, so the reason can be given
+    [InlineData("a nice hope with 20 points", "nice, hope")]
+    public void RealWords_AreNotTakenForSlips(string text, string unread) => Assert.Equal(unread, string.Join(", ", Parse(text).Unread));
+
     /// <summary>Questions people really typed or would, each once misread.</summary>
     [Theory]
     [InlineData("players with over 2000 threes", StatShow.Totals, "FG3M", "Over 2000 threes made", "All seasons since 1996-97")]
@@ -253,7 +283,7 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     [InlineData("20-30 points", "At least 20 points & At most 30 points")]
     [InlineData("30 or more points with no turnovers", "No turnovers & At least 30 points")]
     [InlineData("20 points without a turnover", "No turnovers & At least 20 points")]
-    [InlineData("10 rebounds or fewer", "At least 10 rebounds")] // "or fewer" after the stat is reported below
+    [InlineData("10 rebounds or fewer", "At most 10 rebounds")]
     [InlineData("shooting over 50% from three with 20 points", "Over 50% three-point shooting & At least 20 points")]
     [InlineData("shot better than 60% from the field and scored 25", "Over 60% field goal shooting & At least 25 points")]
     [InlineData("scored 40", "At least 40 points")]
