@@ -101,6 +101,10 @@ public static class Mappers
         return result;
     }
 
+    /// <summary>playerindex: every player's position ("G", "F-C"). Players without one are left out.</summary>
+    public static IReadOnlyList<(int PlayerId, string Position)> FromPlayerIndex(StatsTable t) =>
+        t.Rows.Select(r => (t.Get<int>(r, "PERSON_ID"), (t.Get<string?>(r, "POSITION") ?? "").Trim())).Where(p => p.Item2.Length > 0).ToList();
+
     public static IReadOnlyList<StandingRow> FromStandings(StatsTable t, string season)
     {
         var result = new List<StandingRow>();

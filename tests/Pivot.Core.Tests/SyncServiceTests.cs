@@ -388,6 +388,28 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Equal(1, StandingsCalls("2026-27"));
     }
 
+    [Fact]
+    public async Task Positions_are_fetched_with_the_players_at_most_once_a_day_and_a_failure_is_retried()
+    {
+        int Calls() => _client.Calls.Count(c => c.Endpoint == "playerindex");
+        long Stored() { using var db = new PivotDb(_cs); return (long)db.Scalar("SELECT COUNT(*) FROM players WHERE position <> ''")!; }
+        int id;
+        await Run(); // the fake has no index yet: nothing stored, so it is due again
+        using (var db = new PivotDb(_cs)) id = Convert.ToInt32(db.Scalar("SELECT MIN(player_id) FROM players"));
+        Assert.Equal((1, 0L), (Calls(), Stored()));
+
+        var row = new[] { System.Text.Json.JsonSerializer.SerializeToElement(id), System.Text.Json.JsonSerializer.SerializeToElement("F-C") };
+        var none = new[] { System.Text.Json.JsonSerializer.SerializeToElement(id + 1), System.Text.Json.JsonSerializer.SerializeToElement((string?)null) };
+        _client.TablesWhen = c => c.Endpoint == "playerindex" ? [new StatsTable("PlayerIndex", ["PERSON_ID", "POSITION"], [row, none])] : null;
+        await Run();
+        Assert.Equal((2, 1L), (Calls(), Stored()));
+        await Run();
+        Assert.Equal(2, Calls());
+        _clock.Now += TimeSpan.FromHours(25);
+        await Run();
+        Assert.Equal((3, 1L), (Calls(), Stored()));
+    }
+
     private int ScheduleCalls() => _client.Calls.Count(c => c.Endpoint == "scheduleleaguev2");
 
     [Fact]

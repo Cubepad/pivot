@@ -30,6 +30,7 @@ public sealed partial class SettingsPage : Page
         Fill(ThemeBox, AppSettings.Themes, t => t == "System" ? "Same as Windows" : t);
         Fill(StartBox, AppSettings.StartPages, p => p);
         Fill(StandingsBox, AppSettings.StandingsViews, v => v == "League" ? "Whole league" : v);
+        Fill(RosterBox, AppSettings.RosterViews, v => v);
         Fill(SyncBox, AppSettings.SyncIntervals, m => m switch
         {
             0 => "Never",
@@ -105,6 +106,7 @@ public sealed partial class SettingsPage : Page
         Select(ThemeBox, Settings.Theme);
         Select(StartBox, Settings.StartPage);
         Select(StandingsBox, Settings.StandingsView);
+        Select(RosterBox, Settings.RosterView);
         Select(SyncBox, Settings.SyncEveryMinutes);
         _showing = false;
     }
@@ -127,6 +129,11 @@ public sealed partial class SettingsPage : Page
     private void StandingsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_showing && StandingsBox.SelectedItem is ComboBoxItem { Tag: string view }) Settings.StandingsView = view;
+    }
+
+    private void RosterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && RosterBox.SelectedItem is ComboBoxItem { Tag: string view }) Settings.RosterView = view;
     }
 
     private void SyncBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

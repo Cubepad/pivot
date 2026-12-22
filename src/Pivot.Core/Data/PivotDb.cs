@@ -129,6 +129,11 @@ public sealed class PivotDb : IDisposable
             c.Set("$id", r.PlayerId); c.Set("$name", r.Name); c.Set("$from", r.FromYear); c.Set("$to", r.ToYear);
         });
 
+    /// <summary>Sets the positions of players already stored; the others are not added.</summary>
+    public void SetPlayerPositions(IEnumerable<(int PlayerId, string Position)> rows) => Batch(
+        "UPDATE players SET position = $pos WHERE player_id = $id",
+        rows, (c, r) => { c.Set("$id", r.PlayerId); c.Set("$pos", r.Position); });
+
     public void UpsertGames(IEnumerable<Game> rows) => Batch(
         "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts) " +
         "VALUES ($id, $season, $type, $date, $home, $away, $hp, $ap) " +
@@ -893,7 +898,7 @@ public sealed class PivotDb : IDisposable
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
             "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus), " +
-            PerformanceScore.AverageSql("p") + " " +
+            PerformanceScore.AverageSql("p") + ", COALESCE(pl.position, '') " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
             "LEFT JOIN score_seasons ss ON ss.season = g.season LEFT JOIN players pl ON pl.player_id = p.player_id " +
             "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
@@ -905,7 +910,7 @@ public sealed class PivotDb : IDisposable
         while (r.Read())
             list.Add(new RosterLine(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetInt32(5),
                 r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12),
-                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.IsDBNull(17) ? null : r.GetDouble(17)));
+                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.IsDBNull(17) ? null : r.GetDouble(17), r.GetString(18)));
         return list;
     }
 

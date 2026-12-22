@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
+using Pivot.Core;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
@@ -49,10 +50,21 @@ public sealed record SplitLineItem(string Heading, Visibility HeadingVisibility,
     public override string ToString() => AutomationName;
 }
 
-/// <summary>A roster row. The name opens the Player page; "+" adds the player to Compare.</summary>
-public sealed record RosterItem(int PlayerId, string Name, string Games, string Min, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string PlusMinus, string OpenLabel, string AddLabel, string AutomationName, double Score)
+/// <summary>A player on the roster, as a card or a row. It opens the Player page; "+" adds the player to Compare.</summary>
+/// <param name="Position">"Guard-Forward"; "" when unknown.</param>
+public sealed record RosterItem(int PlayerId, int TeamId, string Season, string Name, string Position, string Games, string Min, string Pts, string Reb, string Ast,
+    string FgPct, string Fg3Pct, string PlusMinus, string AddLabel, string AutomationName, double Score)
 {
+    public Visibility PositionVisibility => Position.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>"Guard-Forward · 28 games".</summary>
+    public string PositionAndGames => (Position.Length > 0 ? Position + " \u00b7 " : "") + (Games == "1" ? "1 game" : $"{Games} games");
+
+    /// <summary>"35.0 MIN · 50.7% FG · 28.6% 3PT · +2.1 +/−"; a percentage without a shot is left out.</summary>
+    public string OtherText => string.Join(" \u00b7 ", new[] { $"{Min} MIN", Share(FgPct, "FG"), Share(Fg3Pct, "3PT"), $"{PlusMinus} +/\u2212" }.Where(s => s.Length > 0));
+
+    private static string Share(string percent, string of) => percent.EndsWith('%') ? $"{percent} {of}" : "";
+
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
 }
@@ -90,6 +102,14 @@ public sealed partial class TeamPage : Page, IPageState
     private DateOnly? _restoredMonth; // the calendar month Back/Forward asked for, used by the first render with games
     private readonly ScrollRestore _scroll;
     private PlayerSort _rosterSort = PlayerSort.Default;
+    private string _rosterView; // "Cards" or "List": the setting's, until this page's switch is used
+    private bool _syncingRoster;
+
+    private static readonly (string Key, string Label)[] RosterSorts =
+    [
+        ("SCORE", "Performance score"), ("PTS", "Points"), ("REB", "Rebounds"), ("AST", "Assists"), ("MIN", "Minutes"), ("GP", "Games"),
+        ("FG%", "Field goal %"), ("3P%", "Three-point %"), ("PM", "Plus-minus"),
+    ];
 
     public TeamViewModel ViewModel { get; }
 
@@ -101,7 +121,9 @@ public sealed partial class TeamPage : Page, IPageState
         _shell = services.GetRequiredService<ShellViewModel>();
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
+        _rosterView = services.GetRequiredService<AppSettings>().RosterView;
         InitializeComponent();
+        foreach (var (key, label) in RosterSorts) RosterSortBox.Items.Add(new ComboBoxItem { Content = label, Tag = key });
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
@@ -150,16 +172,16 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
         _restoredMonth = s.Month;
-        _rosterSort = s.RosterSort; // the roster renders when its data arrives
+        (_rosterSort, _rosterView) = (s.RosterSort, s.RosterView); // the roster renders when its data arrives
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -481,14 +503,24 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderRoster()
     {
-        var items = _rosterSort.Order(ViewModel.Roster).Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
-            r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Open {r.Name}", $"Add {r.Name} to Compare",
-            $"{r.Name}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
+        var items = _rosterSort.Order(ViewModel.Roster).Select(r => new RosterItem(r.PlayerId, ViewModel.TeamId, ViewModel.Season,
+            r.Name, Core.Players.Positions.Name(r.Line?.Position), r.Games.ToString(CultureInfo.InvariantCulture),
+            r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Add {r.Name} to Compare",
+            $"{r.Name}{(r.Line?.Position is { Length: > 0 } at ? ", " + Core.Players.Positions.Name(at) : "")}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
             $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN)).ToList();
         foreach (var heading in RosterHeader.Children.OfType<Button>())
             if (heading.Tag is string key) SortHeading.Fill(heading, _rosterSort, key, key == "PM" ? "+/\u2212" : key);
-        RosterList.ItemsSource = items;
-        RosterScroll.Visibility = Visible(items.Count > 0);
+        var cards = _rosterView != "List";
+        _syncingRoster = true;
+        RosterViewBar.SelectedItem = RosterViewBar.Items.First(i => (string)i.Tag == (cards ? "Cards" : "List"));
+        RosterSortBox.SelectedItem = RosterSortBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == _rosterSort.Key);
+        _syncingRoster = false;
+        // Only the view on screen has the players.
+        RosterCards.ItemsSource = cards ? items : null;
+        RosterList.ItemsSource = cards ? null : items;
+        RosterSortBox.Visibility = RosterCards.Visibility = Visible(cards && items.Count > 0);
+        RosterTable.Visibility = Visible(!cards && items.Count > 0);
+        RosterViewBar.Visibility = Visible(items.Count > 0);
         NoRosterText.Visibility = Visible(items.Count == 0);
     }
 
@@ -496,6 +528,22 @@ public sealed partial class TeamPage : Page, IPageState
     {
         if (sender is not Button { Tag: string key }) return;
         _rosterSort = _rosterSort.By(key);
+        RenderRoster();
+    }
+
+    private void RosterSortBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingRoster || RosterSortBox.SelectedItem is not ComboBoxItem { Tag: string key }) return;
+        _rosterSort = new PlayerSort(key, true);
+        RenderRoster();
+    }
+
+    /// <summary>For this visit; the Settings page has the view a roster opens in.</summary>
+    private void RosterViewBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_syncingRoster || sender.SelectedItem?.Tag is not string view || view == _rosterView) return;
+        _rosterView = view;
+        if (view == "Cards") _rosterSort = _rosterSort with { Descending = true }; // the picker has no other direction
         RenderRoster();
     }
 
@@ -566,16 +614,38 @@ public sealed partial class TeamPage : Page, IPageState
 
     /// <summary>The horizontal scroller measures its content with infinite width, which would make each row size its
     /// "*" name column on its own; a viewport-wide list keeps the columns aligned (MinWidth keeps them whole).</summary>
+    /// <summary>In a narrow window the star and pickers go under the name, and the roster's sort and switch under its heading.</summary>
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 700;
+        Grid.SetRow(HeaderTools, narrow ? 1 : 0);
+        Grid.SetColumn(HeaderTools, narrow ? 1 : 3);
+        Grid.SetColumnSpan(HeaderTools, narrow ? 3 : 1);
+        HeaderTools.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
+        Grid.SetRowSpan(AccentBar, narrow ? 2 : 1);
+        CompareBox.MinWidth = narrow ? 160 : 200;
+
+        Grid.SetColumnSpan(RosterHeading, narrow ? 3 : 1);
+        Grid.SetRow(RosterSortBox, narrow ? 1 : 0);
+        Grid.SetRow(RosterViewBar, narrow ? 1 : 0);
+    }
+
     private void RosterScroll_SizeChanged(object sender, SizeChangedEventArgs e) => RosterList.Width = e.NewSize.Width;
 
-    private void PlayerLink_Click(object sender, RoutedEventArgs e)
+    private void RosterList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
+        if (e.ClickedItem is RosterItem { PlayerId: not 0 } p) _navigator.Go("Player", p.PlayerId);
+    }
+
+    private void RosterCard_Open(object sender, RoutedEventArgs e)
+    {
+        if (sender is RosterCard { Player: { PlayerId: not 0 } p }) _navigator.Go("Player", p.PlayerId);
     }
 
     private void AddToCompare_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: RosterItem item } || item.PlayerId == 0) return;
+        var item = sender is RosterCard card ? card.Player : (sender as FrameworkElement)?.DataContext as RosterItem;
+        if (item is null || item.PlayerId == 0) return;
         string note;
         try { note = CompareNote.Add(_compare, item.PlayerId, item.Name); }
         catch (Exception ex)

@@ -39,7 +39,7 @@ public sealed partial class TeamSurfaceLayer : Grid
             picture.RadiusX = picture.RadiusY = (double)e.NewValue;
         }));
 
-    private enum Kind { None, Team, Game }
+    private enum Kind { None, Team, Day, Game }
     private Kind _kind;
     private int _firstId, _secondId; // the team; or the home then the away team
     private string _season = "";
@@ -59,6 +59,9 @@ public sealed partial class TeamSurfaceLayer : Grid
 
     /// <summary>A surface for one team in a season.</summary>
     public void SetTeam(int teamId, string season) => Set(Kind.Team, teamId, 0, season);
+
+    /// <summary>A surface for a day on the team calendar: the opponent's colour, nearly even.</summary>
+    public void SetDay(int teamId, string season) => Set(Kind.Day, teamId, 0, season);
 
     /// <summary>A surface for a game: away on the left, home on the right.</summary>
     public void SetGame(int homeId, int awayId, string season) => Set(Kind.Game, homeId, awayId, season);
@@ -85,9 +88,12 @@ public sealed partial class TeamSurfaceLayer : Grid
     private ImageBrush Picture(object key, bool dark)
     {
         if (Cache.TryGetValue(key, out var cached)) return cached;
-        var spec = _kind == Kind.Game
-            ? TeamSurface.ForGame(_firstId, _secondId, _season, dark)
-            : TeamSurface.ForTeam(_firstId, _season, dark);
+        var spec = _kind switch
+        {
+            Kind.Game => TeamSurface.ForGame(_firstId, _secondId, _season, dark),
+            Kind.Day => TeamSurface.ForDay(_firstId, _season, dark),
+            _ => TeamSurface.ForTeam(_firstId, _season, dark),
+        };
         var bitmap = new WriteableBitmap(PixelWidth, PixelHeight);
         using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(SurfacePixels.Render(spec, PixelWidth, PixelHeight));
         bitmap.Invalidate();

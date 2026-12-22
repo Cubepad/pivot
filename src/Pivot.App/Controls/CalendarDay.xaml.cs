@@ -44,7 +44,7 @@ public sealed partial class CalendarDay : UserControl
         Item = item;
         EmptyDay.Visibility = Visibility.Collapsed;
         GameDay.Visibility = Visibility.Visible;
-        Surface.SetTeam(item.OppTeamId, g.Season);
+        Surface.SetDay(item.OppTeamId, g.Season);
         (Logo.TeamId, Logo.Season, Logo.Abbreviation) = (item.OppTeamId, g.Season, item.OppAbbr);
         MatchupText.Text = item.Matchup;
         MainText.Text = item.Score.Length > 0 ? item.Score : g.Status;

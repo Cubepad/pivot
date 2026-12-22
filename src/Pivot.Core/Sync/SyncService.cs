@@ -14,6 +14,9 @@ public sealed class SyncService
     // leaguegamelog's season type for the NBA Cup. It lists the regular season Cup games too, not just the final.
     private const string CupLogType = "IST";
     private const string CupFinalPrefix = "006";
+    // sync_state season type for the players' positions: one request for every player there has been, at most daily.
+    private const string PositionsType = "Positions";
+    private static readonly TimeSpan PositionsAge = TimeSpan.FromDays(1);
     private const int MaxTransportFailures = 3;
     private const string Unreachable = "NBA.com unreachable — will retry next launch";
 
@@ -168,6 +171,7 @@ public sealed class SyncService
             var table = Pick(tables, "CommonAllPlayers");
             var players = table == null ? [] : Mappers.FromCommonAllPlayers(table);
             db.InTransaction(d => { d.UpsertPlayers(players); return 0; });
+            await SyncPositionsAsync(db, streak, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -178,6 +182,29 @@ public sealed class SyncService
             progress?.Report(new SyncProgress("players", "", 0, total, Describe(ex)));
             GiveUp(streak, ex); // the first unit can't reach the limit alone; it only starts the count
         }
+    }
+
+    // After the players, so the rows to fill in are stored.
+    private async Task SyncPositionsAsync(PivotDb db, Streak streak, CancellationToken ct)
+    {
+        var season = Seasons.Current(_today());
+        var now = _time.GetUtcNow();
+        if (db.GetSyncState(season, PositionsType)?.CompletedAt is { } at && now - at < PositionsAge) return;
+        var tables = await FetchAsync(streak, "playerindex", new Dictionary<string, string>
+        {
+            ["Historical"] = "1",
+            ["LeagueID"] = "00",
+            ["Season"] = season,
+            ["TeamID"] = "0",
+        }, ct);
+        var positions = Pick(tables, "PlayerIndex") is { } table ? Mappers.FromPlayerIndex(table) : [];
+        if (positions.Count == 0) return;
+        db.InTransaction(d =>
+        {
+            d.SetPlayerPositions(positions);
+            d.SetSyncState(new SeasonSyncState(season, PositionsType, now, null));
+            return 0;
+        });
     }
 
     private async Task SyncLogsAsync(PivotDb db, Streak streak, string season, string type, CancellationToken ct)

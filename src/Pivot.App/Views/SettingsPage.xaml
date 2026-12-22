@@ -94,6 +94,9 @@
                         <controls:SettingCard Glyph="&#xE8FD;" Title="Open Standings on" Description="The conference, or the whole league, you see first">
                             <ComboBox x:Name="StandingsBox" Style="{StaticResource Choice}" SelectionChanged="StandingsBox_SelectionChanged" />
                         </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE8A9;" Title="Open rosters as" Description="Cards, or a list you can sort by any column. A Roster tab can switch too">
+                            <ComboBox x:Name="RosterBox" Style="{StaticResource Choice}" SelectionChanged="RosterBox_SelectionChanged" />
+                        </controls:SettingCard>
                     </StackPanel>
 
                     <StackPanel Style="{StaticResource Section}">

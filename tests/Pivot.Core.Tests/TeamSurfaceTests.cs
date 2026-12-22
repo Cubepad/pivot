@@ -23,6 +23,7 @@ public class TeamSurfaceTests
         foreach (var (id, season) in AllTeams())
         {
             yield return TeamSurface.ForTeam(id, season, dark);
+            yield return TeamSurface.ForDay(id, season, dark);
             yield return TeamSurface.ForGame(Boston, id, season, dark);
             yield return TeamSurface.ForGame(id, Lakers, season, dark);
         }

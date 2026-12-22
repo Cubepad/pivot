@@ -35,6 +35,17 @@ public static class TeamSurface
             Base(dark), TintOpacity, Diagonal: true);
     }
 
+    /// <summary>How much of the colour is left at the far corner of a day on the team calendar.</summary>
+    const double DayEnd = 0.6;
+
+    /// <summary>A day on the team calendar: the opponent's colour over the whole card, easing off a little towards the bottom-right.</summary>
+    public static SurfaceSpec ForDay(int teamId, string season, bool dark)
+    {
+        var colour = TeamColors.Visible(teamId, season, Base(dark));
+        var alpha = EffectiveAlpha(colour, dark);
+        return new([new(0, colour, alpha), new(1, colour, alpha * DayEnd)], Base(dark), TintOpacity, Diagonal: true);
+    }
+
     /// <summary>Stops in a game surface: enough that the colour mix reads as one smooth sweep.</summary>
     public const int GameStops = 9;
 

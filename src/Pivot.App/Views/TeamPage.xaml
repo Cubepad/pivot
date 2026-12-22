@@ -127,13 +127,17 @@
 
                     <!-- Header: accent bar, name, record line, season and Compare pickers -->
                     <Border Style="{StaticResource CardStyle}" Padding="16,10">
-                        <Grid ColumnSpacing="16">
+                        <Grid ColumnSpacing="16" SizeChanged="Header_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <!-- Team colour, set from code and redrawn on a theme change. -->
                             <Border x:Name="AccentBar" Width="6" CornerRadius="3" VerticalAlignment="Stretch" MinHeight="48" />
                             <controls:TeamLogo x:Name="HeaderLogo" Grid.Column="1" Size="48" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -142,7 +146,8 @@
                                 <TextBlock x:Name="RecordLineText" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <!-- Under the name in a narrow window (Header_SizeChanged). -->
+                            <StackPanel x:Name="HeaderTools" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <!-- As tall as the pickers beside it, so all three share one line. -->
                                 <Button x:Name="StarButton" Width="40" Height="32" Padding="0" VerticalAlignment="Center"
                                         Background="Transparent" BorderThickness="0" Click="StarButton_Click" Visibility="Collapsed">
@@ -379,24 +384,58 @@
                             </Border>
 
                             <!-- Roster -->
-                            <Border x:Name="RosterPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="Roster · regular season, per game" Style="{StaticResource SectionTitleStyle}" />
-                                    <TextBlock x:Name="NoRosterText" Text="No player stats for this season"
-                                               Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
+                            <StackPanel x:Name="RosterPanel" Spacing="12" Visibility="Collapsed" VerticalAlignment="Top">
+                                <Grid ColumnSpacing="12" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="RosterHeading" Text="Regular season, per game" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <!-- The list sorts by its headings instead. -->
+                                    <ComboBox x:Name="RosterSortBox" Grid.Column="1" MinWidth="170" VerticalAlignment="Center"
+                                              SelectionChanged="RosterSortBox_SelectionChanged" AutomationProperties.Name="Sort the roster by" />
+                                    <SelectorBar x:Name="RosterViewBar" Grid.Column="2" VerticalAlignment="Center" SelectionChanged="RosterViewBar_SelectionChanged"
+                                                 AutomationProperties.Name="Roster view">
+                                        <SelectorBarItem Text="Cards" Tag="Cards">
+                                            <SelectorBarItem.Icon><FontIcon Glyph="&#xE8A9;" /></SelectorBarItem.Icon>
+                                        </SelectorBarItem>
+                                        <SelectorBarItem Text="List" Tag="List">
+                                            <SelectorBarItem.Icon><FontIcon Glyph="&#xE8FD;" /></SelectorBarItem.Icon>
+                                        </SelectorBarItem>
+                                    </SelectorBar>
+                                </Grid>
+                                <TextBlock x:Name="NoRosterText" Text="No player stats for this season"
+                                           Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
+                                <ItemsRepeater x:Name="RosterCards" AutomationProperties.Name="Roster">
+                                    <ItemsRepeater.Layout>
+                                        <controls:CardGridLayout />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="views:RosterItem">
+                                            <controls:RosterCard Player="{x:Bind}" Open="RosterCard_Open" AddClick="AddToCompare_Click" />
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <Border x:Name="RosterTable" Style="{StaticResource CardStyle}">
                                     <!-- Narrow windows scroll the table sideways (as the Game page's box score does) instead of
                                          clipping it. The list is sized to the viewport in code, never below the columns' total. -->
                                     <ScrollViewer x:Name="RosterScroll" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
                                                   SizeChanged="RosterScroll_SizeChanged">
-                                    <ListView x:Name="RosterList" SelectionMode="None" IsItemClickEnabled="False" MinWidth="800"
+                                    <ListView x:Name="RosterList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="RosterList_ItemClick" MinWidth="860"
                                               HorizontalAlignment="Left" Padding="0,0,0,12"
-                                              ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Roster">
+                                              ItemContainerStyle="{StaticResource StatResultRowStyle}" AutomationProperties.Name="Roster">
                                         <ListView.Header>
                                             <Grid x:Name="RosterHeader" Padding="12,0,12,4" ColumnSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                                                   BorderThickness="0,0,0,1">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="3*" MinWidth="180" />
+                                                    <ColumnDefinition Width="3*" MinWidth="240" />
                                                     <ColumnDefinition Width="32" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="1.1*" />
@@ -408,7 +447,7 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Player" Style="{StaticResource ColumnHeaderStyle}" />
+                                                <TextBlock Text="Player" Style="{StaticResource ColumnHeaderStyle}" Margin="52,0,0,0" />
                                                 <Button Grid.Column="2" Tag="GP" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                                 <Button Grid.Column="3" Tag="SCORE" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                                 <Button Grid.Column="4" Tag="MIN" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
@@ -424,7 +463,7 @@
                                             <DataTemplate x:DataType="views:RosterItem">
                                                 <Grid ColumnSpacing="4">
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="3*" MinWidth="180" />
+                                                        <ColumnDefinition Width="3*" MinWidth="240" />
                                                         <ColumnDefinition Width="32" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="1.1*" />
@@ -436,12 +475,24 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="*" />
                                                     </Grid.ColumnDefinitions>
-                                                    <HyperlinkButton Content="{x:Bind Name}" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
-                                                                     Padding="0" VerticalAlignment="Center" ToolTipService.ToolTip="Open player page"
-                                                                     AutomationProperties.Name="{x:Bind OpenLabel}" />
-                                                    <Button Grid.Column="1" Content="+" Click="AddToCompare_Click" Padding="0" Width="28" Height="24"
+                                                    <Grid ColumnSpacing="12" ToolTipService.ToolTip="Open player page">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <controls:Headshot Size="40" PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                            <TextBlock Text="{x:Bind Position}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind PositionVisibility}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Button Grid.Column="1" Click="AddToCompare_Click" Padding="0" Width="32" Height="32"
+                                                            Background="Transparent" BorderThickness="0"
                                                             VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
-                                                            AutomationProperties.Name="{x:Bind AddLabel}" />
+                                                            AutomationProperties.Name="{x:Bind AddLabel}">
+                                                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                                                    </Button>
                                                     <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
                                                     <controls:ScoreBadge Grid.Column="3" IsAverage="True" Score="{x:Bind Score}" HorizontalAlignment="Right" />
                                                     <TextBlock Grid.Column="4" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
@@ -456,8 +507,8 @@
                                         </ListView.ItemTemplate>
                                     </ListView>
                                     </ScrollViewer>
-                                </StackPanel>
-                            </Border>
+                                </Border>
+                            </StackPanel>
                         </Grid>
                     </controls:PageColumn>
                 </ScrollViewer>

@@ -24,6 +24,7 @@ internal static class Migrations
         (ScoreSeasons, "010_score_seasons.sql"),
         (11, "011_score_formula.sql"),
         (ScoreFormula, "012_score_impact.sql"),
+        (13, "013_player_positions.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

@@ -111,6 +111,27 @@ public class TeamQueryTests
     }
 
     [Fact]
+    public void Roster_has_positions_once_stored_and_a_later_player_sync_keeps_them()
+    {
+        using var db = Seed();
+        Assert.Equal("", db.GetRoster(Sea, "2007-08").Single(p => p.PlayerId == 9).Position);
+        db.SetPlayerPositions([(9, "G-F"), (424242, "C")]); // the second isn't stored, and stays out
+        db.UpsertPlayers([new Player(9, "Traded Guy", 2000, 2010)]);
+        var roster = db.GetRoster(Sea, "2007-08");
+        Assert.Equal("G-F", roster.Single(p => p.PlayerId == 9).Position);
+        Assert.Equal("", roster.Single(p => p.PlayerId == 3).Position); // no players row at all
+        Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM players WHERE player_id = 424242"));
+    }
+
+    [Theory]
+    [InlineData("G", "Guard")]
+    [InlineData("F-C", "Forward-Center")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    [InlineData("X", "X")]
+    public void Positions_are_spelled_out(string? stored, string shown) => Assert.Equal(shown, Pivot.Core.Players.Positions.Name(stored));
+
+    [Fact]
     public void Roster_skips_playoffs_and_not_final()
     {
         using var db = Seed();
