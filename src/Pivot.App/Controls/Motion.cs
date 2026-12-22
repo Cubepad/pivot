@@ -42,15 +42,41 @@ internal static class Motion
         visual.StartAnimation("Opacity", fade);
     }
 
+    /// <summary>Keeps a list that just opened out of sight until <see cref="Unroll"/> brings it in. A popup says it has opened only
+    /// after a frame or more, in which the whole list would show and then start again from nothing.</summary>
+    public static void HideUntilUnrolled(UIElement element)
+    {
+        if (!Enabled) return;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 0;
+    }
+
+    /// <summary>Slides an element from an offset into its place, without fading.</summary>
+    public static void Slide(UIElement element, float dx, int durationMs = 280)
+    {
+        if (!Enabled) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var slide = visual.Compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0, new Vector3(dx, 0, 0));
+        slide.InsertKeyFrame(1, Vector3.Zero, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1)));
+        slide.Duration = TimeSpan.FromMilliseconds(durationMs);
+        visual.StartAnimation("Translation", slide);
+    }
+
     /// <summary>A list unrolling downwards from the control above it, as Windows' own menus do: it slides out from under its top edge.</summary>
     public static void Unroll(FrameworkElement element)
     {
-        if (!Enabled) return;
-        element.UpdateLayout();
-        var hidden = (float)element.ActualHeight / 2;
-        if (hidden <= 0) return;
-        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
+        if (Enabled) element.UpdateLayout();
+        var hidden = (float)element.ActualHeight / 2;
+        if (!Enabled || hidden <= 0)
+        {
+            visual.Opacity = 1; // it may have been hidden as it opened
+            return;
+        }
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var compositor = visual.Compositor;
         var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(0, 1));
         var time = TimeSpan.FromMilliseconds(250);

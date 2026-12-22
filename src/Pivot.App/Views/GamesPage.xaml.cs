@@ -120,13 +120,19 @@ public sealed partial class GamesPage : Page, IPageState
     }
 
     /// <summary>One day of the strip; made once and refilled, so a clicked day keeps its focus.</summary>
-    private sealed record DayTile(ToggleButton Button, TextBlock Weekday, TextBlock Number, TextBlock Games, Border Mark);
+    private sealed record DayTile(ToggleButton Button, TextBlock Weekday, TextBlock Number, TextBlock Games);
 
     private readonly List<DayTile> _days = [];
+    private DateOnly? _weekDay; // the day the strip was last drawn for
+    private DateOnly? _gamesDay; // the day the games were last drawn for
+
+    /// <summary>1 when a later day replaces the one on screen, -1 for an earlier one, 0 when nothing should move.</summary>
+    private int Direction(DateOnly? from) => IsLoaded && from is { } day ? ViewModel.Date.CompareTo(day) : 0;
 
     private void RenderWeek()
     {
         var week = ViewModel.Week;
+        MoveMark();
         WeekPanel.Visibility = week.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         var today = DateOnly.FromDateTime(DateTime.Now);
         TodayButton.Visibility = week.Count == 0 || ViewModel.Date == today ? Visibility.Collapsed : Visibility.Visible;
@@ -139,7 +145,6 @@ public sealed partial class GamesPage : Page, IPageState
             tile.Weekday.Style = (Style)Resources[day.IsToday ? "TodayCaptionStyle" : "DayCaptionStyle"];
             tile.Number.Text = day.Date.ToString(day.Date.Day == 1 ? "d MMM" : "%d", CultureInfo.InvariantCulture);
             tile.Games.Text = games;
-            tile.Mark.Opacity = day.IsShown ? 1 : 0; // keeps its room, so the days don't change height
             tile.Button.IsChecked = day.IsShown;
             tile.Button.IsEnabled = day.Games > 0 || day.IsShown;
             ((UIElement)tile.Button.Content).Opacity = tile.Button.IsEnabled ? 1 : 0.45;
@@ -152,10 +157,9 @@ public sealed partial class GamesPage : Page, IPageState
         var weekday = new TextBlock();
         var number = new TextBlock { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
         var games = new TextBlock { Style = (Style)Resources["DayCaptionStyle"] };
-        var mark = new Border { Style = (Style)Resources["DayMarkStyle"] };
         var content = new StackPanel();
-        foreach (var part in new UIElement[] { weekday, number, games, mark }) content.Children.Add(part);
-        var button = new ToggleButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 8, 0, 4), CornerRadius = new CornerRadius(6) };
+        foreach (var part in new UIElement[] { weekday, number, games }) content.Children.Add(part);
+        var button = new ToggleButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 8, 0, 12), CornerRadius = new CornerRadius(6) };
         button.Click += (_, _) =>
         {
             if (index >= ViewModel.Week.Count) return;
@@ -166,8 +170,25 @@ public sealed partial class GamesPage : Page, IPageState
         };
         WeekDays.ColumnDefinitions.Add(new ColumnDefinition());
         Grid.SetColumn(button, index);
-        WeekDays.Children.Add(button);
-        return new DayTile(button, weekday, number, games, mark);
+        WeekDays.Children.Insert(index, button); // the mark stays on top
+        return new DayTile(button, weekday, number, games);
+    }
+
+    /// <summary>Puts the mark under the day shown: it slides there within a week, and another week comes in from its side.</summary>
+    private void MoveMark()
+    {
+        var shown = ViewModel.Week.ToList().FindIndex(d => d.IsShown);
+        DayMark.Visibility = shown < 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (shown < 0) return;
+        var (from, direction) = (_weekDay, Direction(_weekDay));
+        _weekDay = ViewModel.Date;
+        var before = Grid.GetColumn(DayMark);
+        Grid.SetColumn(DayMark, shown);
+        if (direction == 0) return;
+        if (from >= ViewModel.Week[0].Date && from <= ViewModel.Week[^1].Date)
+            Controls.Motion.Slide(DayMark, (float)((before - shown) * (WeekDays.ActualWidth + WeekDays.ColumnSpacing) / ViewModel.Week.Count));
+        else
+            Controls.Motion.Enter(WeekDays, dx: 40 * direction, dy: 0);
     }
 
     /// <summary>The list the grid shows; replaced only when the day's games change, otherwise updated in place.</summary>
@@ -196,6 +217,13 @@ public sealed partial class GamesPage : Page, IPageState
         MessageText.Text = ViewModel.Message ?? "";
         MessageText.Visibility = items.Count == 0 && !string.IsNullOrEmpty(ViewModel.Message) ? Visibility.Visible : Visibility.Collapsed;
         _scroll.TryApply();
+
+        // Another day's games come in from the side that day lies on; new scores for the same day don't move anything.
+        FrameworkElement content = items.Count > 0 ? GamesList : MessageText;
+        if (content == MessageText && MessageText.Visibility == Visibility.Collapsed) return; // its text is still to come
+        var direction = Direction(_gamesDay);
+        _gamesDay = ViewModel.Date;
+        if (direction != 0) Controls.Motion.Enter(content, dx: 56 * direction, dy: 0);
     }
 
     // ---- UI → view model ----

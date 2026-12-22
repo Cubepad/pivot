@@ -383,12 +383,14 @@ public sealed partial class MainWindow : Window
         if (Find<Microsoft.UI.Xaml.Controls.Primitives.Popup>(SearchBox) is not { Child: FrameworkElement list } popup) return;
         popup.ShouldConstrainToRootBounds = true;
         var corners = AiBoxLook.CornerRadius;
-        popup.Opened += (_, _) =>
+        // Opened comes a frame or more after the list is on screen; the property changes before anything is drawn.
+        popup.RegisterPropertyChangedCallback(Microsoft.UI.Xaml.Controls.Primitives.Popup.IsOpenProperty, (_, _) =>
         {
-            AiBoxLook.CornerRadius = new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0); // the box squares its corners where the list joins it
-            Motion.Unroll(list);
-        };
-        popup.Closed += (_, _) => AiBoxLook.CornerRadius = corners;
+            // The box squares its corners where the list joins it.
+            AiBoxLook.CornerRadius = popup.IsOpen ? new CornerRadius(corners.TopLeft, corners.TopRight, 0, 0) : corners;
+            if (popup.IsOpen) Motion.HideUntilUnrolled(list);
+        });
+        popup.Opened += (_, _) => Motion.Unroll(list);
     }
 
     private static TextBox? InnerTextBox(DependencyObject root) => Find<TextBox>(root);
