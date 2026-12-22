@@ -106,6 +106,9 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial bool NotFound { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsFavourite { get; set; }
+
     public string CurrentSeasonId => Seasons.Current(_today());
 
     public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
@@ -134,6 +137,7 @@ public partial class PlayerViewModel : ObservableObject
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
+            IsFavourite = player != null && FavouritePlayers.Load(db).Contains(playerId);
             _league = LeagueAverages.Empty;
             if (player != null && _leagues.TryGet(out var known))
             {
@@ -177,6 +181,14 @@ public partial class PlayerViewModel : ObservableObject
 
         if (player != null) _ = LoadBioQuietlyAsync();
         if (player != null && !haveLeague) _ = LoadLeagueAsync(_loadVersion);
+    }
+
+    /// <summary>Stars or unstars the player.</summary>
+    public void ToggleFavourite()
+    {
+        if (NotFound || PlayerId == 0) return;
+        using var db = _openDb();
+        IsFavourite = FavouritePlayers.Set(db, PlayerId, !IsFavourite).Contains(PlayerId);
     }
 
     /// <summary>The rTS% figures, which depend on <see cref="_league"/>: the current season's and the career rows'.</summary>

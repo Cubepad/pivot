@@ -26,6 +26,17 @@ public sealed partial class LineChart : UserControl
         nameof(YTitle), typeof(string), typeof(LineChart),
         new PropertyMetadata("", (d, _) => ((LineChart)d).Redraw()));
 
+    /// <summary>A colour per series, in the same order.</summary>
+    public IReadOnlyList<Brush>? Colors
+    {
+        get => _colors;
+        set { _colors = value; Redraw(); }
+    }
+
+    private IReadOnlyList<Brush>? _colors;
+
+    private Brush ColorOf(int i) => _colors is { } c && i < c.Count ? c[i] : TextProbe.Background ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
+
     public LineChart()
     {
         InitializeComponent();
@@ -74,7 +85,7 @@ public sealed partial class LineChart : UserControl
             var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             item.Children.Add(new Ellipse
             {
-                Width = 10, Height = 10, Fill = PlayerColors.BrushFor(i, ActualTheme), VerticalAlignment = VerticalAlignment.Center,
+                Width = 10, Height = 10, Fill = ColorOf(i), VerticalAlignment = VerticalAlignment.Center,
             });
             item.Children.Add(new TextBlock { Text = series[i].Name, VerticalAlignment = VerticalAlignment.Center });
             LegendPanel.Children.Add(item);
@@ -130,7 +141,7 @@ public sealed partial class LineChart : UserControl
         {
             var s = series[i];
             if (s.Points.Count == 0) continue;
-            var brush = PlayerColors.BrushFor(i, ActualTheme);
+            var brush = ColorOf(i);
             var px = ChartLayout.ToPixels(s.Points, xMin, xMax, yMin, yMax, plotW, plotH);
 
             var line = new Polyline { Stroke = brush, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };

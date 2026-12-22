@@ -7,7 +7,7 @@ namespace Pivot.Core.ViewModels;
 
 /// <summary>One player (or the totals) in a box score. Min reads like "34:12", Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
 public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int Reb, int Ast, int Stl, int Blk,
-    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null);
+    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null);
 
 /// <summary>One team's box score. Without known starters everyone is in <see cref="Starters"/>, by minutes.</summary>
 public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
@@ -274,7 +274,7 @@ public partial class GameViewModel : ObservableObject
     {
         var l = b.Line;
         return new BoxRow(l.PlayerId, b.Name, position, Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
-            Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score);
+            Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l);
     }
 
     private static string Minutes(double min)

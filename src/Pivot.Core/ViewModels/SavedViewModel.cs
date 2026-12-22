@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Teams;
 
@@ -14,14 +15,17 @@ public record SavedItem(long Id, string Name, string PlayersText, string Mode, D
     public override string ToString() => $"{Name}, {PlayersText}";
 }
 
-/// <summary>One player's saved game: the headline numbers, and lines of text for the rest.</summary>
+/// <summary>
+/// One player's game: the headline numbers, and lines of text for the rest. <see cref="GameId"/> is empty for a favourite
+/// player who hasn't played yet.
+/// </summary>
 public sealed record SavedPerformance(string GameId, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season,
     int Pts, int Reb, int Ast, string GameText, string DateText, string ShootingText, string OtherText, double? Score = null)
 {
-    public override string ToString() => $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
+    public override string ToString() => GameId.Length == 0 ? $"{Name}: {GameText}" : $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
 }
 
-/// <summary>What the user kept: favourite teams, games, players' performances and comparisons.</summary>
+/// <summary>What the user kept: favourite teams and players, games, players' performances and comparisons.</summary>
 public partial class SavedViewModel : ObservableObject
 {
     private readonly Func<PivotDb> _openDb;
@@ -37,6 +41,9 @@ public partial class SavedViewModel : ObservableObject
 
     /// <summary>Favourite teams, in the order they were added.</summary>
     [ObservableProperty] public partial IReadOnlyList<TeamListItem> Teams { get; set; } = [];
+
+    /// <summary>Each favourite player's latest game, in the order the players were added.</summary>
+    [ObservableProperty] public partial IReadOnlyList<SavedPerformance> Players { get; set; } = [];
 
     /// <summary>Saved games, most recently saved first.</summary>
     [ObservableProperty] public partial IReadOnlyList<GameListItem> Games { get; set; } = [];
@@ -62,8 +69,10 @@ public partial class SavedViewModel : ObservableObject
         var games = db.GetSavedGames().Select(db.GetGame).OfType<GameSummary>()
             .Select(g => Dated(GameRows.Build(db, g, TimeZoneInfo.Local, CultureInfo.CurrentCulture, DateTimeOffset.UtcNow))).ToList();
         var performances = db.GetSavedPerformances().Select(p => ReadPerformance(db, p.GameId, p.PlayerId)).OfType<SavedPerformance>().ToList();
+        var players = ReadFavouritePlayers(db);
 
         Season = season;
+        Players = players;
         Teams = groups.SelectMany(g => g.Teams).Where(t => t.IsFavourite).OrderBy(t => order.IndexOf(t.TeamId)).ToList();
         Games = games;
         Performances = performances;
@@ -76,6 +85,18 @@ public partial class SavedViewModel : ObservableObject
 
     /// <summary>A fetched flow writes a new status without the day; one that changed nothing keeps the old.</summary>
     private static GameListItem Redated(GameListItem before, GameListItem after) => after.Status == before.Status ? after : Dated(after);
+
+    /// <summary>Each favourite player's latest game, in the order added. One who hasn't played yet is listed without a game.</summary>
+    internal static IReadOnlyList<SavedPerformance> ReadFavouritePlayers(PivotDb db)
+    {
+        var list = new List<SavedPerformance>();
+        foreach (var id in FavouritePlayers.Load(db))
+        {
+            if (db.LatestPlayerGameId(id) is { } gameId && ReadPerformance(db, gameId, id) is { } latest) list.Add(latest);
+            else if (db.GetPlayer(id) is { } player) list.Add(new SavedPerformance("", id, player.Name, 0, "", "", 0, 0, 0, "No games yet", "", "", ""));
+        }
+        return list;
+    }
 
     /// <summary>Null when the game or the player's line in it is no longer in the database.</summary>
     private static SavedPerformance? ReadPerformance(PivotDb db, string gameId, int playerId)
@@ -103,6 +124,13 @@ public partial class SavedViewModel : ObservableObject
         Load();
     }
 
+    /// <summary>Stars or unstars a player, and reads the lists again.</summary>
+    public void SetFavouritePlayer(int playerId, bool favourite)
+    {
+        using (var db = _openDb()) FavouritePlayers.Set(db, playerId, favourite);
+        Load();
+    }
+
     /// <summary>Fetches a saved game's flow for its hover preview; true when the game now has one.</summary>
     public async Task<bool> RequestFlow(string gameId)
     {
@@ -114,11 +142,11 @@ public partial class SavedViewModel : ObservableObject
         return details.Flow != null;
     }
 
-    /// <summary>The saved comparisons, newest first, at most <paramref name="limit"/> of them.</summary>
-    public static IReadOnlyList<SavedItem> ReadItems(PivotDb db, int limit = int.MaxValue)
+    /// <summary>The saved comparisons, newest first.</summary>
+    private static List<SavedItem> ReadItems(PivotDb db)
     {
         var items = new List<SavedItem>();
-        foreach (var s in db.GetSavedComparisons().Take(limit))
+        foreach (var s in db.GetSavedComparisons())
         {
             var names = s.PlayerIds.Select(id => db.GetPlayer(id)?.Name).Where(n => n != null);
             items.Add(new SavedItem(s.Id, s.Name, string.Join(", ", names), s.Mode, s.CreatedAt));

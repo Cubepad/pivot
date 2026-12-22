@@ -50,55 +50,13 @@
             </Grid>
         </DataTemplate>
 
-        <!-- One performance: who, the three headline numbers, the shooting, and the game it was in. -->
-        <DataTemplate x:Key="PerformanceTemplate" x:DataType="views:PerformanceItem">
-            <controls:Card IsClickable="True" Click="Performance_Click" Tag="{x:Bind GameId}"
-                           ToolTipService.ToolTip="Open game" AutomationProperties.Name="{x:Bind AutomationName}">
-                <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Border Grid.RowSpan="3" Width="4" Background="{x:Bind Accent}" CornerRadius="2" />
-                    <controls:Headshot Grid.Column="1" PlayerId="{x:Bind Performance.PlayerId}" DisplayName="{x:Bind Performance.Name}" Size="48" />
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                        <HyperlinkButton Padding="0" Tag="{x:Bind Performance.PlayerId}" Click="Player_Click" ToolTipService.ToolTip="Open player page">
-                            <TextBlock Text="{x:Bind Performance.Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        </HyperlinkButton>
-                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap" Text="{x:Bind GameLine}" />
-                    </StackPanel>
-                    <controls:SaveToggle Grid.Column="3" GameId="{x:Bind GameId}" PlayerId="{x:Bind Performance.PlayerId}" Subject="{x:Bind SaveSubject}"
-                                         VerticalAlignment="Top" Margin="0,-8,-8,0" />
-                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
-                        <controls:ScoreBadge Score="{x:Bind Score}" Size="20" ShowLabel="True" />
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{x:Bind Pts}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{x:Bind Reb}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="{x:Bind Ast}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-                        </StackPanel>
-                    </StackPanel>
-                    <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Spacing="2">
-                        <TextBlock Text="{x:Bind Performance.ShootingText}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
-                        <TextBlock Text="{x:Bind Performance.OtherText}" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </Grid>
-            </controls:Card>
+        <DataTemplate x:Key="PerformanceTemplate" x:DataType="vm:SavedPerformance">
+            <controls:PerformanceCard Performance="{x:Bind}" />
+        </DataTemplate>
+
+        <!-- A favourite player: the same card, with a star to unpin them. -->
+        <DataTemplate x:Key="PlayerTemplate" x:DataType="vm:SavedPerformance">
+            <controls:PerformanceCard Performance="{x:Bind}" ShowStar="True" StarClick="PlayerStar_Click" />
         </DataTemplate>
 
         <DataTemplate x:Key="ComparisonTemplate" x:DataType="vm:SavedItem">
@@ -149,6 +107,17 @@
                     </StackPanel>
                     <TextBlock x:Name="TeamsHint" Style="{StaticResource HintStyle}" Text="Star a team on the Teams page to keep it here." />
                     <ItemsRepeater x:Name="TeamsList" ItemTemplate="{StaticResource TeamTemplate}" AutomationProperties.Name="Favourite teams">
+                        <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <StackPanel Spacing="{StaticResource Space12}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="Favourite players" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock x:Name="PlayersCount" Style="{StaticResource CountStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="PlayersHint" Style="{StaticResource HintStyle}" Text="Star a player on their page to see their latest game here." TextWrapping="Wrap" />
+                    <ItemsRepeater x:Name="PlayersList" ItemTemplate="{StaticResource PlayerTemplate}" AutomationProperties.Name="Favourite players, latest games">
                         <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
                     </ItemsRepeater>
                 </StackPanel>

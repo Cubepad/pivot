@@ -105,6 +105,28 @@
                     </ItemsRepeater>
                 </StackPanel>
 
+                <!-- Your players: each one's latest game -->
+                <StackPanel x:Name="YourPlayersSection" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Your players" Style="{StaticResource SectionTitleStyle}" />
+                    <controls:Card x:Name="PlayersPrompt" HorizontalAlignment="Left" Visibility="Collapsed"
+                                   AutomationProperties.Name="Your players">
+                        <StackPanel Spacing="{StaticResource Space4}">
+                            <TextBlock Text="See your favourite players' latest games here: open a player and press the star." TextWrapping="Wrap" />
+                            <HyperlinkButton Content="Browse players" Click="BrowsePlayers_Click" Padding="0,4" />
+                        </StackPanel>
+                    </controls:Card>
+                    <ItemsRepeater x:Name="YourPlayersList" AutomationProperties.Name="Your players' latest games">
+                        <ItemsRepeater.Layout>
+                            <controls:CardGridLayout />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SavedPerformance">
+                                <controls:PerformanceCard Performance="{x:Bind}" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+
                 <!-- Latest results -->
                 <StackPanel Spacing="8">
                     <Grid ColumnSpacing="8">
@@ -154,33 +176,6 @@
                         <ContentControl x:Name="SecondTable" ContentTemplate="{StaticResource StandingsCardTemplate}" IsTabStop="False"
                                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />
                     </controls:ResponsiveColumns>
-                </StackPanel>
-
-                <!-- Saved comparisons: only when there are some. -->
-                <StackPanel x:Name="SavedSection" Spacing="8" Visibility="Collapsed">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="Saved comparisons" Style="{StaticResource SectionTitleStyle}" />
-                        <HyperlinkButton Grid.Column="1" Content="See all" Click="SeeSaved_Click"
-                                         AutomationProperties.Name="See all saved comparisons" />
-                    </Grid>
-                    <controls:Card Padding="0,8">
-                        <ListView x:Name="SavedList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Saved_ItemClick"
-                                  ItemContainerStyle="{StaticResource HomeRowStyle}" AutomationProperties.Name="Saved comparisons">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SavedItem">
-                                    <StackPanel Padding="16,8" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind PlayersText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </controls:Card>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>

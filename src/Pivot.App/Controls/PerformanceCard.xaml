@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.PerformanceCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls">
+
+    <!-- Who, the three headline numbers, the shooting, and the game it was in. Filled in by Render. -->
+    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click">
+        <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Border x:Name="Accent" Grid.RowSpan="3" Width="4" CornerRadius="2" />
+            <controls:Headshot x:Name="Photo" Grid.Column="1" Size="48" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                <HyperlinkButton Padding="0" Click="Player_Click" ToolTipService.ToolTip="Open player page">
+                    <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </HyperlinkButton>
+                <TextBlock x:Name="GameLine" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-8,-8,0">
+                <controls:SaveToggle x:Name="Save" />
+                <Button x:Name="Star" Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" Click="Star_Click"
+                        ToolTipService.ToolTip="Remove from favourites" Visibility="Collapsed">
+                    <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </Button>
+            </StackPanel>
+            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
+                <controls:ScoreBadge x:Name="Badge" Size="20" ShowLabel="True" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock x:Name="Pts" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock x:Name="Reb" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock x:Name="Ast" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                </StackPanel>
+            </StackPanel>
+            <StackPanel x:Name="Details" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Spacing="2">
+                <TextBlock x:Name="Shooting" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
+                <TextBlock x:Name="Other" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </Grid>
+    </controls:Card>
+</UserControl>

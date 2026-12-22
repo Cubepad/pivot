@@ -1084,6 +1084,11 @@ public sealed class PivotDb : IDisposable
     }
 
     /// <summary>One player's line in one game, or null.</summary>
+    /// <summary>The player's newest game of any season and type with minutes played; null when there is none.</summary>
+    public string? LatestPlayerGameId(int playerId) =>
+        Query("SELECT l.game_id FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min > 0 " +
+              "ORDER BY g.date DESC, l.game_id DESC LIMIT 1", [("$p", playerId)], r => r.GetString(0)).FirstOrDefault();
+
     public PlayerGameLine? GetPlayerGameLine(string gameId, int playerId) =>
         Query("SELECT team_id, min, pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus " +
               "FROM player_game_lines WHERE game_id = $g AND player_id = $p", [("$g", gameId), ("$p", playerId)],

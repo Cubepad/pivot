@@ -32,7 +32,7 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- One stat row: the label, then a column per player with the value and its bar. The leader is bold in their colour. -->
+        <!-- One stat row: the label, then a column per player with the value and its bar. The leader is bold, the others' bars dimmed. -->
         <DataTemplate x:Key="StatRowTemplate" x:DataType="views:StatRowItem">
             <Grid MinHeight="34" ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
@@ -60,18 +60,13 @@
                                         <ColumnDefinition Width="{x:Bind RightFill}" />
                                         <ColumnDefinition Width="{x:Bind RightRest}" />
                                     </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="{x:Bind FillColumn}" Background="{x:Bind Brush}" CornerRadius="4" />
+                                    <Border Grid.Column="{x:Bind FillColumn}" Background="{x:Bind Brush}" CornerRadius="4" Opacity="{x:Bind Opacity}" />
                                     <!-- The zero line of a signed bar, in the middle of the track. -->
                                     <Rectangle Grid.ColumnSpan="4" Width="1" Height="8" HorizontalAlignment="Center"
                                                Fill="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ZeroLineVisibility}" />
                                 </Grid>
-                                <TextBlock Text="{x:Bind ValueText}" Style="{StaticResource StatNumberTextStyle}"
-                                           AutomationProperties.Name="{x:Bind AutomationName}"
-                                           Visibility="{x:Bind NormalVisibility}" />
-                                <TextBlock Text="{x:Bind ValueText}" Style="{StaticResource StatNumberTextStyle}"
-                                           FontWeight="Bold" Foreground="{x:Bind Brush}"
-                                           AutomationProperties.Name="{x:Bind AutomationName}"
-                                           Visibility="{x:Bind LeaderVisibility}" />
+                                <TextBlock Text="{x:Bind ValueText}" Style="{StaticResource StatNumberTextStyle}" FontWeight="{x:Bind Weight}"
+                                           AutomationProperties.Name="{x:Bind AutomationName}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
@@ -106,6 +101,63 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+
+        <!-- Two players: the stat in the middle, each player's number beside it, and their bars growing outwards. -->
+        <DataTemplate x:Key="DuelRowTemplate" x:DataType="views:StatRowItem">
+            <Grid MinHeight="36" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid Height="10" CornerRadius="5" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{x:Bind Left.Rest}" />
+                        <ColumnDefinition Width="{x:Bind Left.Length}" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="1" Background="{x:Bind Left.Brush}" Opacity="{x:Bind Left.Opacity}" CornerRadius="5" />
+                </Grid>
+                <TextBlock Grid.Column="1" Text="{x:Bind Left.ValueText}" Style="{StaticResource StatNumberTextStyle}"
+                           FontWeight="{x:Bind Left.Weight}" AutomationProperties.Name="{x:Bind Left.AutomationName}" />
+                <TextBlock Grid.Column="2" Text="{x:Bind Label}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Grid.Column="3" Text="{x:Bind Right.ValueText}" Style="{StaticResource StatNumberTextStyle}" HorizontalAlignment="Left"
+                           FontWeight="{x:Bind Right.Weight}" AutomationProperties.Name="{x:Bind Right.AutomationName}" />
+                <Grid Grid.Column="4" Height="10" CornerRadius="5" VerticalAlignment="Center" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{x:Bind Right.Length}" />
+                        <ColumnDefinition Width="{x:Bind Right.Rest}" />
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{x:Bind Right.Brush}" Opacity="{x:Bind Right.Opacity}" CornerRadius="5" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="DuelSectionTemplate" x:DataType="views:RowSection">
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <Grid ColumnSpacing="12" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border BorderBrush="{x:Bind Left.Brush}" BorderThickness="0,0,0,3" Padding="0,0,0,6">
+                            <TextBlock Text="{x:Bind Left.Name}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" />
+                        <Border Grid.Column="2" BorderBrush="{x:Bind Right.Brush}" BorderThickness="0,0,0,3" Padding="0,0,0,6">
+                            <TextBlock Text="{x:Bind Right.Name}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </Grid>
+                    <ItemsRepeater ItemsSource="{x:Bind Rows}" ItemTemplate="{StaticResource DuelRowTemplate}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}" RowSpacing="8">
@@ -114,108 +166,40 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!-- Title, the box that adds players, and Save -->
         <controls:PageColumn>
-            <Grid RowSpacing="10">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- Title and Save -->
-                <Grid HorizontalAlignment="Stretch">
-                    <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-                    <Button HorizontalAlignment="Right" Click="Save_Click"
-                            IsEnabled="{x:Bind Not(ViewModel.IsEmpty), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <SymbolIcon Symbol="Save" />
-                            <TextBlock Text="Save" />
-                        </StackPanel>
-                    </Button>
-                </Grid>
-
-                <!-- Player chips, wrapping onto more lines as needed, with the add box beside them. -->
-                <Grid Grid.Row="1" ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition x:Name="AddColumn" Width="260" />
-                    </Grid.ColumnDefinitions>
-                    <ItemsRepeater x:Name="ChipsRepeater" ElementPrepared="ChipsRepeater_ElementPrepared">
-                        <ItemsRepeater.Layout>
-                            <controls:WrapRepeaterLayout Spacing="8" LineSpacing="8" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="views:ChipItem">
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                                        CornerRadius="24" Padding="4,4,4,4">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Border BorderBrush="{x:Bind Brush}" BorderThickness="2" CornerRadius="20" Padding="2">
-                                            <controls:Headshot DisplayName="{x:Bind Name}" Size="32" PlayerId="{x:Bind PlayerId}" />
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <HyperlinkButton Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"
-                                                             ToolTipService.ToolTip="Open player page"
-                                                             AutomationProperties.Name="{x:Bind views:ComparePage.OpenLabel(Name)}">
-                                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                            </HyperlinkButton>
-                                            <TextBlock Text="{x:Bind Years}" Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                       Typography.NumeralAlignment="Tabular" />
-                                        </StackPanel>
-                                        <!-- Items and selection are set from code in ChipsRepeater_ElementPrepared, never bound:
-                                             a recycled element must not raise a selection for the wrong player. A player with no
-                                             Regular Season games has an empty list: the placeholder still names their season. -->
-                                        <ComboBox SelectionChanged="ChipSeason_SelectionChanged"
-                                                  MinWidth="104" VerticalAlignment="Center"
-                                                  Visibility="{x:Bind SeasonVisibility}"
-                                                  AutomationProperties.Name="{x:Bind views:ComparePage.SeasonLabel(Name)}" />
-                                        <Button Tag="{x:Bind PlayerId}" Click="RemovePlayer_Click"
-                                                Width="32" Height="32" Padding="0" CornerRadius="16"
-                                                Background="Transparent" BorderThickness="0" VerticalAlignment="Center"
-                                                ToolTipService.ToolTip="Remove"
-                                                AutomationProperties.Name="{x:Bind views:ComparePage.RemoveLabel(Name)}">
-                                            <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                        </Button>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                    <AutoSuggestBox x:Name="AddBox" Grid.Column="1" VerticalAlignment="Top" Margin="0,5,0,0"
-                                        PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
-                                        AutomationProperties.Name="Add player"
-                                        TextChanged="AddBox_TextChanged"
-                                        SuggestionChosen="AddBox_SuggestionChosen"
-                                        QuerySubmitted="AddBox_QuerySubmitted">
-                            <AutoSuggestBox.ItemTemplate>
-                                <DataTemplate x:DataType="data:Player">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <controls:Headshot DisplayName="{x:Bind Name}" Size="24" PlayerId="{x:Bind PlayerId}" />
-                                        <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}" VerticalAlignment="Center"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                   Typography.NumeralAlignment="Tabular" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </AutoSuggestBox.ItemTemplate>
-                        </AutoSuggestBox>
-                </Grid>
-
-                <!-- Mode switcher -->
-                <SelectorBar x:Name="ModeBar" Grid.Row="2" HorizontalAlignment="Stretch"
-                             SelectionChanged="ModeBar_SelectionChanged">
-                    <SelectorBarItem Text="This season" Tag="Season" />
-                    <SelectorBarItem Text="Head-to-head" Tag="HeadToHead" />
-                    <SelectorBarItem Text="Career" Tag="Career" />
-                </SelectorBar>
-
-                <StackPanel Grid.Row="3" Spacing="8">
-                    <!-- Set from code: x:Bind skips a function binding when an argument turns null. -->
-                    <InfoBar x:Name="MessageBar" Visibility="{x:Bind MessageBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
-                    <InfoBar x:Name="SavedBar" Visibility="{x:Bind SavedBar.IsOpen, Mode=OneWay}" Severity="Success" IsClosable="True" IsOpen="False" />
-                </StackPanel>
+            <Grid ColumnSpacing="12" Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
+                <AutoSuggestBox x:Name="AddBox" Grid.Column="1" Width="300" VerticalAlignment="Center"
+                                PlaceholderText="Add player" QueryIcon="Add" UpdateTextOnSelect="False"
+                                AutomationProperties.Name="Add player"
+                                TextChanged="AddBox_TextChanged"
+                                SuggestionChosen="AddBox_SuggestionChosen"
+                                QuerySubmitted="AddBox_QuerySubmitted">
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate x:DataType="data:Player">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <controls:Headshot DisplayName="{x:Bind Name}" Size="24" PlayerId="{x:Bind PlayerId}" />
+                                <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Bind views:ComparePage.Years(FromYear, ToYear)}" VerticalAlignment="Center"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+                <Button Grid.Column="2" Click="Save_Click" VerticalAlignment="Center"
+                        Visibility="{x:Bind Collapsed(ViewModel.IsEmpty), Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <SymbolIcon Symbol="Save" />
+                        <TextBlock Text="Save" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </controls:PageColumn>
 
@@ -226,7 +210,7 @@
                 <FontIcon Glyph="&#xE8AB;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <TextBlock Text="Pick players to compare" Style="{StaticResource SubtitleTextBlockStyle}"
                            HorizontalAlignment="Center" />
-                <TextBlock Text="Search for a player above. You can compare up to four."
+                <TextBlock Text="Search for one at the top right, or press + beside a player anywhere in the app. You can compare up to four."
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
             </StackPanel>
         </controls:PageColumn>
@@ -237,19 +221,40 @@
             <controls:PageColumn>
                 <StackPanel Spacing="16" Padding="0,0,0,32">
 
-                    <!-- Toolbar: season type (Career), then the stat view. Each player's season is on their chip. -->
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <SelectorBar x:Name="SeasonTypeBar" SelectionChanged="SeasonTypeBar_SelectionChanged"
-                                     Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
-                            <SelectorBarItem Text="Regular season" Tag="Regular Season" />
-                            <SelectorBarItem Text="Playoffs" Tag="Playoffs" />
+                    <!-- A card per player, in equal columns -->
+                    <ItemsRepeater x:Name="ChipsRepeater" ElementPrepared="ChipsRepeater_ElementPrepared">
+                        <ItemsRepeater.Layout>
+                            <controls:EqualColumnsLayout Spacing="12" MinColumn="280" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="views:ChipItem">
+                                <controls:ComparePlayerCard Opened="Player_Opened" Removed="Player_Removed" SeasonPicked="Player_SeasonPicked" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <!-- What is compared, then how the numbers are shown. -->
+                    <controls:WrapRow Spacing="24">
+                        <SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged" AutomationProperties.Name="What to compare">
+                            <SelectorBarItem Text="By season" Tag="Season" />
+                            <SelectorBarItem Text="Head-to-head" Tag="HeadToHead" />
+                            <SelectorBarItem Text="Career" Tag="Career" />
                         </SelectorBar>
-                        <SelectorBar x:Name="ViewBar" SelectionChanged="ViewBar_SelectionChanged">
-                            <SelectorBarItem Text="Per game" Tag="PerGame" />
-                            <SelectorBarItem Text="Per 36" Tag="Per36" />
-                            <SelectorBarItem Text="Totals" Tag="Totals" />
-                        </SelectorBar>
-                    </StackPanel>
+                        <ComboBox x:Name="SeasonTypeBox" SelectionChanged="SeasonTypeBox_SelectionChanged" MinWidth="150" AutomationProperties.Name="Games"
+                                  Visibility="{x:Bind ModeVisible(ViewModel.Mode, 'Career'), Mode=OneWay}">
+                            <ComboBoxItem Content="Regular season" Tag="Regular Season" />
+                            <ComboBoxItem Content="Playoffs" Tag="Playoffs" />
+                        </ComboBox>
+                        <ComboBox x:Name="ViewBox" SelectionChanged="ViewBox_SelectionChanged" MinWidth="150" AutomationProperties.Name="Numbers">
+                            <ComboBoxItem Content="Per game" Tag="PerGame" />
+                            <ComboBoxItem Content="Per 36 minutes" Tag="Per36" />
+                            <ComboBoxItem Content="Totals" Tag="Totals" />
+                        </ComboBox>
+                    </controls:WrapRow>
+
+                    <!-- Set from code: x:Bind skips a function binding when an argument turns null. -->
+                    <InfoBar x:Name="MessageBar" Visibility="{x:Bind MessageBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
+                    <InfoBar x:Name="SavedBar" Visibility="{x:Bind SavedBar.IsOpen, Mode=OneWay}" Severity="Success" IsClosable="True" IsOpen="False" />
 
                     <!-- Wide windows: stat rows on the left, the mode's chart (or the shared games) on the right. -->
                     <controls:ResponsiveColumns LeftFraction="0.55" ColumnSpacing="12" RowSpacing="12">
@@ -274,7 +279,7 @@
                                             <SelectorBarItem Text="AST" Tag="AST" />
                                         </SelectorBar>
                                     </Grid>
-                                    <controls:LineChart Height="260"
+                                    <controls:LineChart x:Name="SeasonChart" Height="300"
                                                         Series="{x:Bind LastTen(ViewModel.SeasonData), Mode=OneWay}"
                                                         XTitle="Game"
                                                         YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />
@@ -358,7 +363,7 @@
                                             <SelectorBarItem Text="AST" Tag="AST" />
                                         </SelectorBar>
                                     </Grid>
-                                    <controls:LineChart Height="260"
+                                    <controls:LineChart x:Name="CareerChart" Height="300"
                                                         Series="{x:Bind CareerSeries(ViewModel.CareerData), Mode=OneWay}"
                                                         XTitle="{x:Bind CareerXTitle(ViewModel.CareerData), Mode=OneWay}"
                                                         YTitle="{x:Bind ViewModel.ChartStat, Mode=OneWay}" />

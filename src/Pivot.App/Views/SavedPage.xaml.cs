@@ -11,20 +11,7 @@ using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A saved performance card; <see cref="Accent"/> is the player's team colour for the current theme.</summary>
-public sealed record PerformanceItem(SavedPerformance Performance, Brush Accent)
-{
-    public string GameId => Performance.GameId;
-    public double Score => Performance.Score ?? double.NaN;
-    public string Pts => Performance.Pts.ToString(CultureInfo.CurrentCulture);
-    public string Reb => Performance.Reb.ToString(CultureInfo.CurrentCulture);
-    public string Ast => Performance.Ast.ToString(CultureInfo.CurrentCulture);
-    public string GameLine => $"{Performance.TeamAbbr} {Performance.GameText} \u00b7 {Performance.DateText}";
-    public string SaveSubject => $"{Performance.Name}'s performance";
-    public string AutomationName => Performance + ", open game";
-}
-
-/// <summary>Everything the user kept: favourite teams, performances, games and comparisons.</summary>
+/// <summary>Everything the user kept: favourite teams and players, performances, games and comparisons.</summary>
 public sealed partial class SavedPage : Page, IPageState
 {
     private readonly Func<PivotDb> _openDb;
@@ -88,8 +75,8 @@ public sealed partial class SavedPage : Page, IPageState
     {
         Show(TeamsList, TeamsHint, TeamsCount, ViewModel.Teams.Select(t => new TeamTileItem(t.TeamId, t.Name, t.Abbr, t.RecordText,
             TeamBrushes.Visible(t.TeamId, ViewModel.Season, ActualTheme), TeamTileItem.AutomationOf(t.Name, t.RecordText, true), ViewModel.Season, true)).ToList());
-        Show(PerformancesList, PerformancesHint, PerformancesCount, ViewModel.Performances
-            .Select(p => new PerformanceItem(p, TeamBrushes.Visible(p.TeamId, p.Season, ActualTheme))).ToList());
+        Show(PlayersList, PlayersHint, PlayersCount, ViewModel.Players.ToList());
+        Show(PerformancesList, PerformancesHint, PerformancesCount, ViewModel.Performances.ToList());
         RenderGames();
         Show(ComparisonsList, ComparisonsHint, ComparisonsCount, ViewModel.Items.ToList());
     }
@@ -147,6 +134,20 @@ public sealed partial class SavedPage : Page, IPageState
         Render();
     }
 
+    private void PlayerStar_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not PerformanceCard { Performance: { } player }) return;
+        SetFavouritePlayer(player.PlayerId, false);
+        OfferUndo($"{player.Name} removed from favourites", () => SetFavouritePlayer(player.PlayerId, true));
+    }
+
+    private void SetFavouritePlayer(int playerId, bool favourite)
+    {
+        try { ViewModel.SetFavouritePlayer(playerId, favourite); }
+        catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
+        Render();
+    }
+
     private void OfferUndo(string title, Action undo)
     {
         _undo = undo;
@@ -176,16 +177,6 @@ public sealed partial class SavedPage : Page, IPageState
     }
 
     private void Game_FlowWanted(object? sender, FlowWantedEventArgs e) => e.Result = ViewModel.RequestFlow(e.GameId);
-
-    private void Performance_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string gameId }) _navigator.Go("Game", gameId);
-    }
-
-    private void Player_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: int id }) _navigator.Go("Player", id);
-    }
 
     public static string DetailLabel(string mode, DateTimeOffset createdAt) =>
         $"{mode switch { "HeadToHead" => "Head-to-head", "Career" => "Career", _ => "This season" }} \u00b7 {createdAt.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)}";

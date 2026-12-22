@@ -14,6 +14,9 @@ namespace Pivot.Core.ViewModels;
 /// <param name="Seasons">The seasons in which the player has Regular Season games, newest first; empty when there are none.</param>
 public record PlayerChip(int PlayerId, string Name, string Years, string Season, IReadOnlyList<string> Seasons);
 
+/// <summary>The team a compared player is shown with; <paramref name="TeamId"/> is 0 without any games.</summary>
+public sealed record PlayerTeam(int TeamId, string Season, string Abbreviation);
+
 /// <summary>
 /// Compares up to 4 players in three modes. Reads SQLite only; bios are fetched on demand in Career mode.
 /// Each player's games are read once (when added, on <see cref="Load"/> and on <see cref="Refresh"/>) and kept in memory,
@@ -33,6 +36,7 @@ public partial class CompareViewModel : ObservableObject
     // Ruling R17: a bio fetch is remembered only once it succeeds; a failed (null) one is dropped so the next trigger retries it.
     private readonly Dictionary<int, Task<PlayerBio?>> _bioTasks = new(); // in flight, or succeeded
     private readonly HashSet<int> _biosApplied = new(); // succeeded and applied to the cache
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(int TeamId, string Season), string> _abbreviations = new();
     private readonly Dictionary<int, ComparedPlayer?> _cache = new(); // null: the id isn't in players
     private readonly LeagueAveragesCache _leagues; // shared; the app invalidates it after a sync
     // Everything below runs on the UI thread in the app; the lock only keeps tests with an inline dispatcher safe.
@@ -41,6 +45,12 @@ public partial class CompareViewModel : ObservableObject
     private string _validMode = "Season";
 
     public ObservableCollection<PlayerChip> Players { get; } = new();
+
+    /// <summary>
+    /// Each player's team, aligned with <see cref="Players"/>: in the chosen season, in the latest shared game (head-to-head), or
+    /// the one they played most games for (career). Set before the results.
+    /// </summary>
+    public IReadOnlyList<PlayerTeam> Teams { get; private set; } = [];
 
     /// <summary>"Season", "HeadToHead" or "Career". Remembered in the <c>compare.mode</c> setting.</summary>
     [ObservableProperty]
@@ -189,8 +199,14 @@ public partial class CompareViewModel : ObservableObject
         return new PlayerChip(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}", season, seasons);
     }
 
-    private static ComparedPlayer Read(PivotDb db, Player p) =>
-        new(p.PlayerId, p.Name, p.FromYear, db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
+    private ComparedPlayer Read(PivotDb db, Player p)
+    {
+        var compared = new ComparedPlayer(p.PlayerId, p.Name, p.FromYear, db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
+        // The teams' abbreviations too, so switching mode or season later needs no database.
+        foreach (var team in compared.Games.Select(g => (g.Line.TeamId, g.Season)).Distinct())
+            if (!_abbreviations.ContainsKey(team)) _abbreviations[team] = db.GetTeamSeason(team.TeamId, team.Season)?.Abbreviation ?? "";
+        return compared;
+    }
 
     private static bool IsDbFailure(Exception ex) => ex is SqliteException or IOException or UnauthorizedAccessException;
 
@@ -254,6 +270,7 @@ public partial class CompareViewModel : ObservableObject
                     break;
             }
 
+            Teams = ReadTeams(h2h);
             SeasonData = season;
             H2HData = h2h;
             CareerData = career;
@@ -289,6 +306,25 @@ public partial class CompareViewModel : ObservableObject
         }
         var present = Players.Where(c => _cache[c.PlayerId] != null).ToList();
         return (present.Select(c => _cache[c.PlayerId]!).ToList(), present.Select(c => c.Season).ToList(), league);
+    }
+
+    private IReadOnlyList<PlayerTeam> ReadTeams(HeadToHeadResult? h2h)
+    {
+        return Players.Select((chip, i) =>
+        {
+            var games = _cache.GetValueOrDefault(chip.PlayerId)?.Games ?? [];
+            IEnumerable<PlayerGameRow> shown = Mode switch
+            {
+                "HeadToHead" when h2h is { Games.Count: > 0 } => games.Where(g => g.Line.GameId == h2h.Games[^1].GameId),
+                "Season" => games.Where(g => g.Season == chip.Season),
+                _ => games,
+            };
+            // Traded within the season: the team they played most games for, and the later one of two equals.
+            if (shown.GroupBy(g => g.Line.TeamId).OrderByDescending(t => t.Count()).ThenByDescending(t => t.Max(g => g.Date)).FirstOrDefault() is not { } team)
+                return new PlayerTeam(0, chip.Season, "");
+            var season = team.MaxBy(g => g.Date)!.Season;
+            return new PlayerTeam(team.Key, season, _abbreviations.GetValueOrDefault((team.Key, season), ""));
+        }).ToList();
     }
 
     private bool _leagueRequested;

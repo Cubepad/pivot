@@ -393,7 +393,7 @@
                                               HorizontalAlignment="Left" Padding="0,0,0,12"
                                               ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Roster">
                                         <ListView.Header>
-                                            <Grid Padding="12,0,12,4" ColumnSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                            <Grid x:Name="RosterHeader" Padding="12,0,12,4" ColumnSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                                                   BorderThickness="0,0,0,1">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="3*" MinWidth="180" />
@@ -409,15 +409,15 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="Player" Style="{StaticResource ColumnHeaderStyle}" />
-                                                <TextBlock Grid.Column="2" Text="GP" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="3" Text="SCORE" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="4" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="5" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="6" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="7" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="8" Text="FG%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="9" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="10" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
+                                                <Button Grid.Column="2" Tag="GP" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="3" Tag="SCORE" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="4" Tag="MIN" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="5" Tag="PTS" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="6" Tag="REB" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="7" Tag="AST" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="8" Tag="FG%" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="9" Tag="3P%" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                                <Button Grid.Column="10" Tag="PM" Click="RosterSort_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                             </Grid>
                                         </ListView.Header>
                                         <ListView.ItemTemplate>

@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
-using Pivot.Core.Data;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
@@ -21,8 +20,6 @@ public sealed partial class HomePage : Page
 
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
-    private readonly Func<PivotDb> _openDb;
-    private readonly CompareViewModel _compare;
     // The lists the card grids show; replaced only when their games change, otherwise updated in place.
     private List<GameListItem> _yourTeams = [];
     private List<GameListItem> _results = [];
@@ -38,8 +35,6 @@ public sealed partial class HomePage : Page
         ViewModel = services.GetRequiredService<HomeViewModel>();
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
-        _openDb = services.GetRequiredService<Func<PivotDb>>();
-        _compare = services.GetRequiredService<CompareViewModel>();
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -111,8 +106,8 @@ public sealed partial class HomePage : Page
             case nameof(HomeViewModel.StandingsEmpty):
                 RenderStandings();
                 break;
-            case nameof(HomeViewModel.Saved):
-                RenderSaved();
+            case nameof(HomeViewModel.YourPlayers):
+                RenderYourPlayers();
                 break;
             case nameof(HomeViewModel.Favourites):
                 RefreshStandingHighlights();
@@ -133,7 +128,7 @@ public sealed partial class HomePage : Page
         RenderResults();
         RenderToday();
         RenderStandings();
-        RenderSaved();
+        RenderYourPlayers();
         RenderError();
     }
 
@@ -244,10 +239,13 @@ public sealed partial class HomePage : Page
         place.Content = table;
     }
 
-    private void RenderSaved()
+    private void RenderYourPlayers()
     {
-        if (SavedList.ItemsSource is not IReadOnlyList<SavedItem> shown || !shown.SequenceEqual(ViewModel.Saved)) SavedList.ItemsSource = ViewModel.Saved;
-        SavedSection.Visibility = ViewModel.Saved.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var players = ViewModel.YourPlayers;
+        if (YourPlayersList.ItemsSource is not IReadOnlyList<SavedPerformance> shown || !shown.SequenceEqual(players)) YourPlayersList.ItemsSource = players;
+        PlayersPrompt.Visibility = players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        YourPlayersList.Visibility = players.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        YourPlayersSection.Visibility = ViewModel.IsLoaded ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void StandingRows_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -316,32 +314,11 @@ public sealed partial class HomePage : Page
         if (e.ClickedItem is StandingRowVm { TeamId: not 0 } row) _navigator.Go("Team", new TeamRef(row.TeamId, row.Season));
     }
 
-    /// <summary>Opens the comparison the way the Saved page does: loads it into Compare, then goes there.</summary>
-    private void Saved_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is not SavedItem item) return;
-        try
-        {
-            SavedComparison? saved;
-            using (var db = _openDb()) saved = db.GetSavedComparisons().FirstOrDefault(s => s.Id == item.Id);
-            if (saved == null) { StartLoad(); return; } // deleted elsewhere: refresh
-            _compare.Load(saved);
-        }
-        catch (Exception ex)
-        {
-            ErrorBar.Title = $"Couldn't open \u201c{item.Name}\u201d";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
-            return;
-        }
-        _navigator.Go("Compare");
-    }
-
     private void BrowseTeams_Click(object sender, RoutedEventArgs e) => _navigator.Go("Teams");
+
+    private void BrowsePlayers_Click(object sender, RoutedEventArgs e) => _navigator.Go("Players");
 
     private void SeeGames_Click(object sender, RoutedEventArgs e) => _navigator.Go("Games", ViewModel.ResultsDate);
 
     private void SeeStandings_Click(object sender, RoutedEventArgs e) => _navigator.Go("Standings");
-
-    private void SeeSaved_Click(object sender, RoutedEventArgs e) => _navigator.Go("Saved");
 }

@@ -112,6 +112,9 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.Team):
                 RenderHeader();
                 break;
+            case nameof(PlayerViewModel.IsFavourite):
+                RenderStar();
+                break;
             case nameof(PlayerViewModel.GameLog):
                 RenderGameLog();
                 break;
@@ -130,6 +133,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private void RenderAll()
     {
         RenderHeader();
+        RenderStar();
         RenderSeason();
         RenderCareer();
         RenderSeasonPicker();
@@ -313,6 +317,31 @@ public sealed partial class PlayerPage : Page, IPageState
         Grid.SetRow(ScorePanel, narrow ? 1 : 0);
         Grid.SetColumn(ScorePanel, narrow ? 0 : 2);
         Grid.SetColumnSpan(ScorePanel, narrow ? 4 : 1);
+    }
+
+    private void RenderStar()
+    {
+        var favourite = ViewModel.IsFavourite;
+        StarOutline.Visibility = Collapsed(favourite);
+        StarFilled.Visibility = Visible(favourite);
+        var label = favourite ? "Remove from favourites" : "Add to favourites";
+        ToolTipService.SetToolTip(StarButton, label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StarButton, label);
+    }
+
+    private void StarButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ViewModel.ToggleFavourite();
+            Controls.Motion.Pop(StarIcon);
+        }
+        catch (Exception ex)
+        {
+            ErrorBar.Title = "Couldn't change favourites";
+            ErrorBar.Message = ex.Message;
+            ErrorBar.IsOpen = true;
+        }
     }
 
     private void Compare_Click(object sender, RoutedEventArgs e)

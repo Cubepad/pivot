@@ -105,15 +105,13 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Null(vm.ResultsDate);
         Assert.Empty(vm.Results);
         Assert.Empty(vm.Today);
-        Assert.Empty(vm.Saved);
+        Assert.Empty(vm.YourPlayers);
         Assert.Empty(vm.Standings);
         Assert.Empty(vm.YourTeams);
         Assert.False(vm.HasFavourites);
         Assert.True(vm.ResultsEmpty);
-        Assert.True(vm.SavedEmpty);
         Assert.True(vm.StandingsEmpty);
         Assert.Equal("No recent games", HomeViewModel.NoResultsText);
-        Assert.Equal("No saved comparisons yet", HomeViewModel.NoSavedText);
         Assert.Equal("Standings appear after the first sync", HomeViewModel.NoStandingsText);
         Assert.Null(vm.ErrorMessage);
     }
@@ -147,16 +145,22 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Saved_is_newest_five()
+    public async Task Your_players_show_each_favourites_latest_game()
     {
+        SeedGames(G("OLD", new DateOnly(2025, 2, 5)), G("NEW", new DateOnly(2025, 2, 8)), G("DNP", new DateOnly(2025, 2, 9)));
         using (var db = Open())
-            for (var i = 1; i <= 7; i++)
-                db.SaveComparison($"C{i}", [i], ["2024-25"], "ThisSeason", new DateTimeOffset(2025, 1, i, 0, 0, 0, TimeSpan.Zero));
+        {
+            db.UpsertPlayers([new Player(1, "Ann One", 2000, 2025), new Player(2, "Bob Two", 2000, 2025), new Player(3, "Cal New", 2024, 2025)]);
+            PlayerGameLine Line(string game, int player, int pts, double min) => new(game, player, Bos, min, pts, 5, 1, 4, 3, 0, 0, 1, 1, 5, 9, 1, 2, 2, 2, 4);
+            db.UpsertPlayerGameLines([Line("OLD", 1, 30, 30), Line("NEW", 1, 22, 33), Line("DNP", 1, 0, 0), Line("OLD", 2, 11, 20)]);
+            foreach (var id in new[] { 2, 1, 3, 99 }) Pivot.Core.Players.FavouritePlayers.Set(db, id, true);
+        }
         var vm = Vm();
         await vm.Load();
 
-        Assert.Equal(["C7", "C6", "C5", "C4", "C3"], vm.Saved.Select(s => s.Name).ToArray());
-        Assert.False(vm.SavedEmpty);
+        Assert.Equal([("Bob Two", "OLD", 11), ("Ann One", "NEW", 22), ("Cal New", "", 0)], vm.YourPlayers.Select(p => (p.Name, p.GameId, p.Pts)));
+        Assert.Equal("No games yet", vm.YourPlayers[2].GameText);
+        Assert.False(vm.HasFavourites); // that is about teams
     }
 
     [Fact]

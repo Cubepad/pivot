@@ -1,33 +1,43 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Stats;
+using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
 /// <summary>
-/// A player chip in the Compare header; <see cref="Brush"/> is the player's slot colour. <see cref="Season"/> and
-/// <see cref="Seasons"/> fill the chip's season picker, shown as <see cref="SeasonVisibility"/> ("This season" mode only).
+/// A player's card at the top of Compare; <see cref="Brush"/> is their colour in the comparison. <see cref="Season"/> and
+/// <see cref="Seasons"/> fill the season picker, shown when <see cref="PickSeason"/> ("By season" mode only).
+/// <see cref="LeadsText"/> says how many of the stats below they lead.
 /// </summary>
 public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush, string Season, IReadOnlyList<string> Seasons,
-    Visibility SeasonVisibility);
+    bool PickSeason, PlayerTeam Team, double Score, string LeadsText);
 
 /// <summary>
-/// One player's bar in a stat row. Exactly one of the two value texts is visible. The track has four columns:
+/// One player's bar in a stat row: bold and in full colour for the leader, dimmed for the others. The track has four columns:
 /// <see cref="LeftRest"/>, <see cref="LeftFill"/>, <see cref="RightFill"/> and <see cref="RightRest"/>, and the bar sits in
 /// <see cref="FillColumn"/> (1 or 2). An ordinary bar fills from the left edge, using only the right two columns. A signed bar
-/// (rTS%, plus-minus) grows from a zero line at the centre, left when negative and right when positive, with the line shown.
+/// (rTS%, plus-minus) grows from a zero line at the centre, left when negative and right when positive, with the line shown. Side by side (two players) a bar is <see cref="Length"/> long out of that and <see cref="Rest"/>.
 /// </summary>
 public sealed record BarItem(string ValueText, string AutomationName, GridLength LeftRest, GridLength LeftFill, GridLength RightFill,
-    GridLength RightRest, int FillColumn, Visibility ZeroLineVisibility, Brush Brush, Visibility NormalVisibility, Visibility LeaderVisibility);
+    GridLength RightRest, int FillColumn, Visibility ZeroLineVisibility, Brush Brush, Windows.UI.Text.FontWeight Weight, double Opacity,
+    GridLength Length, GridLength Rest);
 
-public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars);
+public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars)
+{
+    public BarItem Left => Bars[0];
+    public BarItem Right => Bars[^1];
+}
 
 /// <summary>A column heading: a player over their colour.</summary>
 public sealed record ColumnHeading(string Name, Brush Brush);
 
-public sealed record RowSection(string Title, IReadOnlyList<ColumnHeading> Players, IReadOnlyList<StatRowItem> Rows);
+public sealed record RowSection(string Title, IReadOnlyList<ColumnHeading> Players, IReadOnlyList<StatRowItem> Rows)
+{
+    public ColumnHeading Left => Players[0];
+    public ColumnHeading Right => Players[^1];
+}
 
 public sealed record PointsItem(string Text, Brush Brush);
 
@@ -50,14 +60,12 @@ public static class CompareRows
     };
 
     /// <summary>
-    /// Groups rows into sections. <paramref name="names"/> are the players in slot order (for screen readers);
+    /// Groups rows into sections. <paramref name="names"/> and <paramref name="brushes"/> are the players' in slot order;
     /// <paramref name="gamesPlayed"/>, when given, becomes a "Games" row (no leader).
     /// </summary>
     public static IReadOnlyList<RowSection> Build(IReadOnlyList<StatRow> rows, StatView view, IReadOnlyList<string> names,
-        ElementTheme theme, IReadOnlyList<int>? gamesPlayed = null)
+        IReadOnlyList<Brush> brushes, IReadOnlyList<int>? gamesPlayed = null)
     {
-        var brushes = Enumerable.Range(0, Math.Max(names.Count, rows.FirstOrDefault()?.Values.Count ?? 0))
-            .Select(i => (Brush)PlayerColors.BrushFor(i, theme)).ToList();
         var headings = names.Select((n, i) => new ColumnHeading(n, brushes[i])).ToList();
         StatRowItem MakeRow(StatRow row) => Row(row, view, names, brushes);
 
@@ -103,8 +111,9 @@ public static class CompareRows
                 signed && f < 0 ? 1 : 2,
                 signed ? Visibility.Visible : Visibility.Collapsed,
                 brushes[i],
-                leader ? Visibility.Collapsed : Visibility.Visible,
-                leader ? Visibility.Visible : Visibility.Collapsed);
+                leader ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
+                leader || row.LeaderIndexes.Count == 0 ? 1 : 0.4,
+                Star(f), Star(1 - Math.Max(0, f)));
         }).ToList();
         return new StatRowItem(label, bars);
     }

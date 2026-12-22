@@ -38,7 +38,7 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- One team's box score. Rows are a flat list of headings, notes, players and the totals. The first child of each
+        <!-- One team's box score. Rows are the players in the picked order, then the totals. The first child of each
              StatRowPanel is the name; the header and the rows hide the same cells, so their columns line up. -->
         <DataTemplate x:Key="BoxTemplate" x:DataType="views:BoxTeamItem">
             <Border Style="{StaticResource CardStyle}" Padding="0,0,0,12">
@@ -68,33 +68,25 @@
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
                             <controls:StatRowPanel>
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
-                                <TextBlock Text="SCORE" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="MIN" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="FG" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="3PT" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="+/−" Style="{StaticResource StatHeaderTextStyle}" />
-                                <TextBlock Text="FT" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                <TextBlock Text="STL" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                <TextBlock Text="BLK" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                <TextBlock Text="TOV" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                <TextBlock Text="PF" Style="{StaticResource StatHeaderTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="SCORE" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="MIN" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="PTS" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="REB" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="AST" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="FG" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="3PT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="PM" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="FT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="STL" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="BLK" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="TOV" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="PF" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                             </controls:StatRowPanel>
                             </Border>
                             <ItemsRepeater ItemsSource="{x:Bind Lines}">
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="views:BoxLineItem">
-                                        <StackPanel>
-                                            <!-- "Starters" / "Bench" -->
-                                            <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind HeadingVisibility}"
-                                                       Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,12,0,4" />
-                                            <!-- "Starters not loaded" -->
-                                            <TextBlock Text="{x:Bind Heading}" Visibility="{x:Bind NoteVisibility}"
-                                                       FontStyle="Italic" Margin="0,8,0,4"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Border Visibility="{x:Bind RowVisibility}" BorderBrush="{x:Bind RowBorderBrush}" BorderThickness="{x:Bind Border}"
+                                            <Border BorderBrush="{x:Bind RowBorderBrush}" BorderThickness="{x:Bind Border}"
                                                     AutomationProperties.Name="{x:Bind AutomationName}">
                                             <controls:StatRowPanel MinHeight="38">
                                                 <Grid ColumnSpacing="6">
@@ -111,7 +103,8 @@
                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
                                                                      Visibility="{x:Bind LinkVisibility}" Padding="0" VerticalAlignment="Center"
                                                                      ToolTipService.ToolTip="{x:Bind NameTip}" AutomationProperties.Name="{x:Bind OpenLabel}">
-                                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                        <TextBlock TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"><Run Text="{x:Bind Name}" /><Run
+                                                            Text="{x:Bind StarterMark}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></TextBlock>
                                                     </HyperlinkButton>
                                                     <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -133,7 +126,6 @@
                                                 <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                             </controls:StatRowPanel>
                                             </Border>
-                                        </StackPanel>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
@@ -319,8 +311,12 @@
 
                         <!-- Box score: one card per team, away first; side by side when both fit (the breakpoint is set in code). -->
                         <StackPanel x:Name="BoxPanel" Spacing="12" Visibility="Collapsed">
-                            <ToggleButton x:Name="MoreButton" Content="More stats" HorizontalAlignment="Right" Click="MoreButton_Click"
-                                          ToolTipService.ToolTip="Free throws, steals, blocks, turnovers and fouls" />
+                            <Grid ColumnSpacing="12">
+                                <TextBlock x:Name="BoxHint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,112,0" />
+                                <ToggleButton x:Name="MoreButton" Content="More stats" HorizontalAlignment="Right" Click="MoreButton_Click"
+                                              ToolTipService.ToolTip="Free throws, steals, blocks, turnovers and fouls" />
+                            </Grid>
                             <controls:ResponsiveColumns x:Name="BoxColumns" ColumnSpacing="16">
                                 <ContentControl x:Name="AwayBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"
                                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />

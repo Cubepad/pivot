@@ -10,17 +10,15 @@ namespace Pivot.Core.ViewModels;
 public sealed record HomeStandings(string Conference, IReadOnlyList<StandingRowVm> Rows);
 
 /// <summary>
-/// The Home page: the latest day's results (sparklines filling in as flows arrive), today's games, the newest saved
-/// comparisons and a top-six standings snapshot per conference. Reads run off the calling thread, one database per
+/// The Home page: the latest day's results (sparklines filling in as flows arrive), today's games, each favourite
+/// player's latest game and a standings snapshot per conference. Reads run off the calling thread, one database per
 /// read; state changes go through <c>dispatch</c>; the newest <see cref="Load"/> wins.
 /// </summary>
 public partial class HomeViewModel : ObservableObject
 {
     public const string NoResultsText = "No recent games";
-    public const string NoSavedText = "No saved comparisons yet";
     public const string NoStandingsText = "Standings appear after the first sync";
 
-    private const int SavedCount = 5;
     private const int StandingsCount = 10;
     private const int MaxFlowFetches = 15;
     private const string DaySeparator = " · ";
@@ -54,8 +52,9 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<GameListItem> Today { get; set; } = [];
 
+    /// <summary>Each favourite player's latest game, in the order the players were added.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<SavedItem> Saved { get; set; } = [];
+    public partial IReadOnlyList<SavedPerformance> YourPlayers { get; set; } = [];
 
     /// <summary>One card per favourite's next game or latest result (a shared game once), in favourites order.</summary>
     [ObservableProperty]
@@ -82,9 +81,6 @@ public partial class HomeViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool ResultsEmpty { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool SavedEmpty { get; set; } = true;
 
     [ObservableProperty]
     public partial bool StandingsEmpty { get; set; } = true;
@@ -140,7 +136,7 @@ public partial class HomeViewModel : ObservableObject
     }
 
     private sealed record Snapshot(DateOnly? ResultsDate, IReadOnlyList<GameListItem> Results, IReadOnlyList<GameListItem> Today,
-        IReadOnlyList<SavedItem> Saved, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
+        IReadOnlyList<SavedPerformance> YourPlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
         IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets);
 
     private async Task RunAsync(int version, CancellationToken ct)
@@ -205,12 +201,12 @@ public partial class HomeViewModel : ObservableObject
         var results = resultsDate is { } d ? Rows(db, db.GetGamesOn(d), shown, favourites, nowUtc) : new List<GameListItem>();
         var todayGames = db.GetGamesOn(today);
         var todayRows = resultsDate == today ? new List<GameListItem>() : Rows(db, todayGames, shown, favourites, nowUtc);
-        var saved = SavedViewModel.ReadItems(db, SavedCount);
+        var players = SavedViewModel.ReadFavouritePlayers(db);
 
         var targets = yourTeams.Concat(results)
             .Where(r => GameRows.CanPreview(r) && r.Sparkline == null)
             .Select(r => r.GameId).Distinct().Take(MaxFlowFetches).ToList();
-        return new Snapshot(resultsDate, results, todayRows, saved, yourTeams, favourites, ReadStandings(db, favourites),
+        return new Snapshot(resultsDate, results, todayRows, players, yourTeams, favourites, ReadStandings(db, favourites),
             today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets);
     }
 
@@ -259,7 +255,7 @@ public partial class HomeViewModel : ObservableObject
         ResultsDate = s.ResultsDate;
         Results = s.Results;
         Today = s.Today;
-        Saved = s.Saved;
+        YourPlayers = s.YourPlayers;
         YourTeams = s.YourTeams;
         Favourites = s.Favourites;
         HasFavourites = s.Favourites.Count > 0;
@@ -267,7 +263,6 @@ public partial class HomeViewModel : ObservableObject
         DateText = s.DateText;
         Headline = s.Headline;
         ResultsEmpty = s.Results.Count == 0;
-        SavedEmpty = s.Saved.Count == 0;
         StandingsEmpty = s.Standings.Count == 0 || s.Standings.All(t => t.Rows.Count == 0);
         ErrorMessage = null;
         IsLoaded = true; // last, so a page showing empty texts sees the lists first

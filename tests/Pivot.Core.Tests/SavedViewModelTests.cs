@@ -85,6 +85,20 @@ public sealed class SavedViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Favourite_players_show_their_latest_game_until_removed()
+    {
+        AddGame();
+        var vm = new SavedViewModel(Open, () => new DateOnly(2026, 2, 1));
+        vm.SetFavouritePlayer(2, true);
+        vm.SetFavouritePlayer(1, true);
+        Assert.Equal([("Bob Two", ""), ("Ann One", "G1")], vm.Players.Select(p => (p.Name, p.GameId)));
+        Assert.Empty(vm.Performances); // a favourite isn't a saved performance
+        Assert.Empty(vm.Teams);
+        vm.SetFavouritePlayer(2, false);
+        Assert.Equal(["Ann One"], vm.Players.Select(p => p.Name));
+    }
+
+    [Fact]
     public void Marks_tell_a_game_from_a_performance_and_survive_a_restart()
     {
         var marks = new SavedMarks(Open);

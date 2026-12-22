@@ -12,6 +12,7 @@ using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Layout;
 using Pivot.Core.Scores;
+using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
@@ -19,12 +20,11 @@ using Windows.UI.Text;
 namespace Pivot.App.Views;
 
 /// <summary>
-/// One line of a team's box score list: a heading ("Starters", "Bench"), a note ("Starters not loaded"), a player
-/// or the totals. Exactly one of the three visibilities is Visible.
+/// One line of a team's box score list: a player or the totals. <see cref="StarterMark"/> is a starter's position after the
+/// name, like "  G"; empty for the bench.
 /// </summary>
 public sealed record BoxLineItem(
-    string Heading, Visibility HeadingVisibility, Visibility NoteVisibility, Visibility RowVisibility,
-    int PlayerId, string Name, string Position, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
+    int PlayerId, string Name, string StarterMark, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
     string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
@@ -62,6 +62,7 @@ public sealed partial class GamePage : Page, IPageState
     private readonly Navigator _navigator;
     private readonly CompareNote _note;
     private readonly ScrollRestore _scroll;
+    private PlayerSort _sort = PlayerSort.Default; // both teams' tables
 
     public GameViewModel ViewModel { get; }
 
@@ -99,20 +100,18 @@ public sealed partial class GamePage : Page, IPageState
         RenderAll();
     }
 
-    private sealed record State(bool Box, bool More, double Scroll);
+    private sealed record State(bool Box, bool More, PlayerSort Sort, double Scroll);
 
-    public object? SaveState() => new State(Tabs.SelectedItem == BoxTab, MoreButton.IsChecked == true, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem == BoxTab, MoreButton.IsChecked == true, _sort, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
-        if (s.More)
-        {
-            MoreButton.IsChecked = true;
-            SetBoxBreakpoint();
-            RenderBox();
-        }
+        _sort = s.Sort;
+        MoreButton.IsChecked = s.More;
+        SetBoxBreakpoint();
+        RenderBox();
         if (s.Box) Tabs.SelectedItem = BoxTab;
         _scroll.Request(s.Scroll);
     }
@@ -293,7 +292,8 @@ public sealed partial class GamePage : Page, IPageState
         var game = ViewModel.Game;
         var theme = ActualTheme;
         var more = Visible(MoreButton.IsChecked == true);
-        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more)).ToList();
+        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, _sort)).ToList();
+        BoxHint.Text = ViewModel.Teams.Any(t => t.StartersKnown) ? "G, F and C mark the starters. Click a heading to sort." : "Click a heading to sort.";
         foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
         {
             place.Content = i < teams.Count ? teams[i] : null;
@@ -301,7 +301,7 @@ public sealed partial class GamePage : Page, IPageState
         }
     }
 
-    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, Visibility more)
+    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, Visibility more, PlayerSort sort)
     {
         var season = game?.Season ?? "";
         // The game's colours, so the two teams stay distinct; a team that isn't in the game keeps its own.
@@ -320,48 +320,49 @@ public sealed partial class GamePage : Page, IPageState
         var bandBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, fill.R, fill.G, fill.B));
 
         var gameId = game?.GameId ?? "";
-        var lines = new List<BoxLineItem>();
-        if (team.StartersKnown)
-        {
-            lines.Add(Heading("Starters", note: false));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
-            if (team.Bench.Count > 0)
-            {
-                lines.Add(Heading("Bench", note: false));
-                lines.AddRange(team.Bench.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
-            }
-        }
-        else
-        {
-            lines.Add(Heading("Starters not loaded", note: true));
-            lines.AddRange(team.Starters.Select(r => Line(r, totals: false, accentBrush, more, gameId)));
-        }
+        var starters = team.StartersKnown ? team.Starters.Select(p => p.PlayerId).ToHashSet() : [];
+        var lines = sort.Order(team.Starters.Concat(team.Bench))
+            .Select(r => Line(r, totals: false, accentBrush, more, gameId, starters.Contains(r.PlayerId))).ToList();
         lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
         return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
             StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells));
     }
 
-    private static BoxLineItem Heading(string text, bool note) => new(
-        text, Visible(!note), Visible(note), Visibility.Collapsed,
-        0, "", "", "", "", "", "", "", "", "", "", "", "", "", "",
-        Visibility.Collapsed, Visibility.Collapsed, FontWeights.Normal, new Thickness(0), null!, "", "", text);
-
-    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId)
+    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
-        var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{r.Min} minutes, {r.Pts} points, " +
+        var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{r.Min} minutes, {r.Pts} points, " +
             $"{r.Reb} rebounds, {r.Ast} assists, {r.Stl} steals, {r.Blk} blocks, {r.Tov} turnovers, {r.Pf} fouls, " +
             $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, plus-minus {r.PlusMinus}";
         // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
         var link = !totals && r.PlayerId != 0;
-        return new BoxLineItem("", Visibility.Collapsed, Visibility.Collapsed, Visibility.Visible,
-            r.PlayerId, r.Name, r.Position, r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
+        return new BoxLineItem(r.PlayerId, r.Name, starter ? "\u2002" + (r.Position.Length > 0 ? r.Position : "Starter") : "", r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
             r.Fg, r.Fg3, r.Ft, r.PlusMinus,
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
-            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more, gameId, r.Score ?? double.NaN);
+            starter ? $"{r.Name}, started at {Place(r.Position)}" : r.Name, more, gameId, r.Score ?? double.NaN);
+    }
+
+    private static string Place(string position) => position.Length == 0 ? "tip-off" : char.ToUpperInvariant(position[0]) switch
+    {
+        'G' => "guard", 'F' => "forward", 'C' => "center", _ => position,
+    };
+
+    // ---- Sorting ----
+
+    /// <summary>A heading of either team's table; built again with the table, so it reads the current sort as it loads.</summary>
+    private void SortHeader_Loading(FrameworkElement sender, object args)
+    {
+        if (sender is Button { Tag: string key } button) SortHeading.Fill(button, _sort, key, key == "PM" ? "+/\u2212" : key);
+    }
+
+    private void SortHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string key }) return;
+        _sort = _sort.By(key);
+        RenderBox();
     }
 
     // ---- Tabs and sizes ----

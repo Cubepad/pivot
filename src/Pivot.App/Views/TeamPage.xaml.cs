@@ -9,6 +9,7 @@ using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
@@ -88,6 +89,7 @@ public sealed partial class TeamPage : Page, IPageState
     private int _surfaceTeamId; // the team the surface is painted for; 0 when none
     private DateOnly? _restoredMonth; // the calendar month Back/Forward asked for, used by the first render with games
     private readonly ScrollRestore _scroll;
+    private PlayerSort _rosterSort = PlayerSort.Default;
 
     public TeamViewModel ViewModel { get; }
 
@@ -148,15 +150,16 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
         _restoredMonth = s.Month;
+        _rosterSort = s.RosterSort; // the roster renders when its data arrives
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -477,13 +480,22 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderRoster()
     {
-        var items = ViewModel.Roster.Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
+        var items = _rosterSort.Order(ViewModel.Roster).Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
             r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Open {r.Name}", $"Add {r.Name} to Compare",
             $"{r.Name}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
             $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN)).ToList();
+        foreach (var heading in RosterHeader.Children.OfType<Button>())
+            if (heading.Tag is string key) SortHeading.Fill(heading, _rosterSort, key, key == "PM" ? "+/\u2212" : key);
         RosterList.ItemsSource = items;
         RosterScroll.Visibility = Visible(items.Count > 0);
         NoRosterText.Visibility = Visible(items.Count == 0);
+    }
+
+    private void RosterSort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string key }) return;
+        _rosterSort = _rosterSort.By(key);
+        RenderRoster();
     }
 
     /// <summary>".634", "1.000"; "—" when there are no games.</summary>
