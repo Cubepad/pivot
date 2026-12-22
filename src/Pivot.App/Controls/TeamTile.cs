@@ -12,6 +12,9 @@ public sealed partial class TeamTile : Grid
 {
     public const double Corner = 10;
 
+    /// <summary>The 76ers' logo is their own dark blue and red, so on a dark tile of either colour half of it disappears.</summary>
+    private const int Sixers = 1610612755;
+
     private int _teamId;
     private string _season = "";
 
@@ -31,6 +34,12 @@ public sealed partial class TeamTile : Grid
     private void Paint()
     {
         var light = ActualTheme == ElementTheme.Light;
+        if (_teamId == Sixers && !light && TeamSurfaceLayer.Allowed)
+        {
+            Background = new SolidColorBrush(Microsoft.UI.Colors.White) { Opacity = 0.5 };
+            return;
+        }
+
         var brush = _teamId > 0 && TeamSurfaceLayer.Allowed ? TeamBrushes.Visible(_teamId, _season, ActualTheme)
             : new SolidColorBrush(light ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White);
         brush.Opacity = _teamId > 0 && TeamSurfaceLayer.Allowed ? light ? 0.14 : 0.20 : 0.06;
