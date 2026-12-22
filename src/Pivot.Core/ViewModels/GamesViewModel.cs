@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Live;
 
 namespace Pivot.Core.ViewModels;
 
@@ -14,14 +15,26 @@ namespace Pivot.Core.ViewModels;
 /// is the favourite team to outline the card for (0 for none). <paramref name="Label"/> and
 /// <paramref name="LabelDetail"/> are the game's <see cref="GameLabel"/>, empty for an ordinary game.
 /// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown. <paramref name="Best"/> is a played game's highest performance score.
+/// <paramref name="Live"/> is the scoreboard's word on a game without a result yet; the Shown members and
+/// <see cref="Winner"/> take it into account, AwayPts, HomePts and Played never do.
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
     string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default,
-    string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null)
+    string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null, LiveGame? Live = null)
 {
-    /// <summary>The side with more points; null unless played and not level.</summary>
-    public GameSide? Winner => !Played || AwayPts is not { } a || HomePts is not { } h || a == h ? null
+    /// <summary>The score to show: the result, else the live one; null before tip-off.</summary>
+    public int? ShownAwayPts => Played ? AwayPts : Live?.AwayPts;
+    public int? ShownHomePts => Played ? HomePts : Live?.HomePts;
+
+    /// <summary>The status to show: a live game's quarter and clock instead of its stored status.</summary>
+    public string ShownStatus => !Played && Live is { } live ? live.Text : Status;
+
+    /// <summary>Being played right now, with a score to show.</summary>
+    public bool IsUnderWay => !Played && Live is { IsFinal: false };
+
+    /// <summary>The side with more points; null unless the game is over and not level.</summary>
+    public GameSide? Winner => !(Played || Live is { IsFinal: true }) || ShownAwayPts is not { } a || ShownHomePts is not { } h || a == h ? null
         : a > h ? GameSide.Away : GameSide.Home;
 }
 
@@ -38,6 +51,7 @@ public partial class GamesViewModel : ObservableObject
     private readonly GameDetailsService? _details;
     private readonly Action<Action> _dispatch;
     private readonly TimeProvider _time;
+    private readonly LiveScores? _live;
     private CancellationTokenSource _cts = new();
     private readonly object _gate = new();
     private bool _suppress;
@@ -74,9 +88,11 @@ public partial class GamesViewModel : ObservableObject
     /// <param name="culture">For tip-off times; the current culture by default.</param>
     /// <param name="details">Fetches flows on demand for <see cref="RequestFlow"/>; without it that always returns false.</param>
     /// <param name="dispatch">Runs a state change on the UI thread; runs it in place by default.</param>
+    /// <param name="live">The scores of the games being played; without it they show their stored status only.</param>
     public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today, TimeZoneInfo? zone = null, CultureInfo? culture = null,
-        GameDetailsService? details = null, Action<Action>? dispatch = null, TimeProvider? time = null)
+        GameDetailsService? details = null, Action<Action>? dispatch = null, TimeProvider? time = null, LiveScores? live = null)
     {
+        _live = live;
         _details = details;
         _dispatch = dispatch ?? (a => a());
         _time = time ?? TimeProvider.System;
@@ -205,6 +221,14 @@ public partial class GamesViewModel : ObservableObject
         catch (OperationCanceledException) { return false; }
     }
 
+    /// <summary>Puts the current live scores on the day's cards; the page calls this when they change.</summary>
+    public void ShowLive()
+    {
+        if (_live is null) return;
+        var next = GameRows.WithLive(Games, _live.Games);
+        if (!ReferenceEquals(next, Games)) Games = next;
+    }
+
     private void Reload()
     {
         lock (_gate)
@@ -228,7 +252,7 @@ public partial class GamesViewModel : ObservableObject
             .Select(d => new WeekDay(d, counts.GetValueOrDefault(d), d == today, d == date)).ToList();
         HasPreviousWeek = hasPreviousWeek;
         HasNextWeek = hasNextWeek;
-        Games = items;
+        Games = _live is null ? items : GameRows.WithLive(items, _live.Games);
         HasPrevious = hasPrevious;
         HasNext = hasNext;
         Message = items.Count > 0 ? null : hasPrevious || hasNext ? "No games on this day" : "No games synced yet";

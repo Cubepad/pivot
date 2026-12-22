@@ -544,6 +544,21 @@ public sealed class PivotDb : IDisposable
         return r.Read() ? ReadGame(r) : null;
     }
 
+    /// <summary>Games that tipped off (by the schedule) in the span and have no result stored, except postponed ones: being
+    /// played now, or just over.</summary>
+    public IReadOnlyList<(string GameId, DateOnly Date)> GetGamesAwaitingResult(DateTimeOffset from, DateTimeOffset to)
+    {
+        using var cmd = Cmd("SELECT game_id, date FROM games WHERE start_time_utc >= $from AND start_time_utc <= $to " +
+            "AND NOT (home_pts IS NOT NULL AND away_pts IS NOT NULL) AND COALESCE(status, 0) <> $postponed ORDER BY start_time_utc, game_id");
+        cmd.Set("$from", from.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        cmd.Set("$to", to.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        cmd.Set("$postponed", GameStatus.Postponed);
+        using var r = cmd.ExecuteReader();
+        var list = new List<(string, DateOnly)>();
+        while (r.Read()) list.Add((r.GetString(0), ParseDate(r.GetString(1))));
+        return list;
+    }
+
     public IReadOnlyList<GameSummary> GetGamesOn(DateOnly date)
     {
         using var cmd = Cmd(GameSelect + "WHERE g.date = $date ORDER BY g.game_id");

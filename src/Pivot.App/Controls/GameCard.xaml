@@ -30,6 +30,14 @@
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <Style x:Key="StatusStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="LiveStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource StatusStyle}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+        </Style>
     </UserControl.Resources>
 
     <controls:Card x:Name="CardRoot" IsClickable="True" Padding="16,12" MinHeight="140" Click="Card_Click">
@@ -57,8 +65,12 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock x:Name="HomeScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                        <!-- The game is being played now. -->
+                        <Ellipse x:Name="LiveDot" Width="7" Height="7" VerticalAlignment="Center" Visibility="Collapsed"
+                                 Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="StatusText" Style="{StaticResource StatusStyle}" />
+                    </StackPanel>
                 </StackPanel>
                 <controls:TeamLogo x:Name="HomeLogo" Grid.Column="2" Size="56" />
             </Grid>

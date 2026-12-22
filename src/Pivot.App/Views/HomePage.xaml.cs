@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Teams;
+using Pivot.Core.Live;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -19,6 +20,7 @@ public sealed partial class HomePage : Page
     private const double FavouriteTintOpacity = 0.12;
 
     private readonly ShellViewModel _shell;
+    private readonly LiveScores _live;
     private readonly Navigator _navigator;
     // The lists the card grids show; replaced only when their games change, otherwise updated in place.
     private List<GameListItem> _yourTeams = [];
@@ -34,6 +36,7 @@ public sealed partial class HomePage : Page
         // Transient and owned by this page.
         ViewModel = services.GetRequiredService<HomeViewModel>();
         _shell = services.GetRequiredService<ShellViewModel>();
+        _live = services.GetRequiredService<LiveScores>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -45,11 +48,14 @@ public sealed partial class HomePage : Page
             RefreshStandingHighlights();
         };
 
-        // The shell outlives this page: listen for finished syncs only while loaded.
+        // The shell outlives this page: listen for finished syncs and live scores only while loaded.
         Loaded += (_, _) =>
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
+            _live.Changed += OnLiveChanged;
+            ViewModel.ShowLive(); // what changed while the page was away
             if (_stopped) // unloaded and shown again: the pass was cancelled
             {
                 _stopped = false;
@@ -59,6 +65,7 @@ public sealed partial class HomePage : Page
         Unloaded += (_, _) =>
         {
             _shell.SyncCompleted -= OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
             _stopped = true;
             ViewModel.Cancel();
         };
@@ -73,6 +80,8 @@ public sealed partial class HomePage : Page
 
     /// <summary>Raised on the UI thread (ShellViewModel dispatches it).</summary>
     private void OnSyncCompleted(object? sender, EventArgs e) => StartLoad();
+
+    private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
 
     private void StartLoad() => _ = ViewModel.Load(); // never faults: failures land in ErrorMessage
 

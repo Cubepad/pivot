@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
+using Pivot.Core.Live;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -13,6 +14,7 @@ namespace Pivot.App.Views;
 public sealed partial class GamesPage : Page, IPageState
 {
     private readonly ShellViewModel _shell;
+    private readonly LiveScores _live;
     private readonly Navigator _navigator;
     private bool _syncingDate;
     private readonly ScrollRestore _scroll;
@@ -25,19 +27,27 @@ public sealed partial class GamesPage : Page, IPageState
         // Transient and owned by this page, so this subscription dies with it.
         ViewModel = services.GetRequiredService<GamesViewModel>();
         _shell = services.GetRequiredService<ShellViewModel>();
+        _live = services.GetRequiredService<LiveScores>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => GamesScroll);
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        // The shell outlives this page: listen for finished syncs only while loaded.
+        // The shell outlives this page: listen for finished syncs and live scores only while loaded.
         Loaded += (_, _) =>
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
+            _live.Changed += OnLiveChanged;
+            ViewModel.ShowLive(); // what changed while the page was away
             _scroll.TryApply();
         };
-        Unloaded += (_, _) => _shell.SyncCompleted -= OnSyncCompleted;
+        Unloaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
+        };
 
         RenderDate();
     }
@@ -79,6 +89,8 @@ public sealed partial class GamesPage : Page, IPageState
         try { ViewModel.Refresh(); }
         catch (Exception ex) { ShowError("Couldn't refresh the games", ex); }
     }
+
+    private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
 
     // ---- View model → UI ----
 

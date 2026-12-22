@@ -11,6 +11,7 @@ using Pivot.App.Controls;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Layout;
+using Pivot.Core.Live;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
@@ -60,6 +61,8 @@ public sealed partial class GamePage : Page, IPageState
 
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
+    private readonly ShellViewModel _shell;
+    private readonly LiveScores _live;
     private readonly CompareNote _note;
     private readonly ScrollRestore _scroll;
     private PlayerSort _sort = PlayerSort.Default; // both teams' tables
@@ -73,14 +76,30 @@ public sealed partial class GamePage : Page, IPageState
         ViewModel = services.GetRequiredService<GameViewModel>();
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
+        _shell = services.GetRequiredService<ShellViewModel>();
+        _live = services.GetRequiredService<LiveScores>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
         SetBoxBreakpoint();
-        Loaded += (_, _) => { if (!ViewModel.FlowLoading) _scroll.TryApply(); };
+        // The shell and the live scores outlive this page: listen to them only while loaded.
+        Loaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
+            _shell.SyncCompleted += OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
+            _live.Changed += OnLiveChanged;
+            ViewModel.ShowLive();
+            if (!ViewModel.FlowLoading) _scroll.TryApply();
+        };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Unloaded += (_, _) => _note.Stop();
+        Unloaded += (_, _) =>
+        {
+            _shell.SyncCompleted -= OnSyncCompleted;
+            _live.Changed -= OnLiveChanged;
+            _note.Stop();
+        };
         // The bands and accents are built for one theme: build them again when it changes.
         ActualThemeChanged += (_, _) => RenderBox();
     }
@@ -116,6 +135,15 @@ public sealed partial class GamePage : Page, IPageState
         _scroll.Request(s.Scroll);
     }
 
+    private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
+
+    /// <summary>A game that was live may have its result now.</summary>
+    private void OnSyncCompleted(object? sender, EventArgs e)
+    {
+        try { ViewModel.Refresh(); }
+        catch (Exception ex) { ShowError("Couldn't refresh the game", ex); }
+    }
+
     // ---- View model → UI ----
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -124,6 +152,7 @@ public sealed partial class GamePage : Page, IPageState
         {
             case nameof(GameViewModel.Game):
             case nameof(GameViewModel.NotFound):
+            case nameof(GameViewModel.Live):
             case nameof(GameViewModel.SubText):
             case nameof(GameViewModel.LabelText):
             case nameof(GameViewModel.Arena):
@@ -180,7 +209,10 @@ public sealed partial class GamePage : Page, IPageState
         }
 
         SaveGameToggle.GameId = game.GameId;
-        var final = game.HomePts != null && game.AwayPts != null;
+        var live = ViewModel.Live; // only for a game without a result
+        var (awayPts, homePts) = (game.AwayPts ?? live?.AwayPts, game.HomePts ?? live?.HomePts);
+        var final = game.HomePts != null && game.AwayPts != null || live is { IsFinal: true };
+        LiveDot.Visibility = Visible(live is { IsFinal: false });
         AwayLogo.TeamId = game.AwayTeamId;
         AwayLogo.Season = game.Season;
         AwayLogo.Abbreviation = game.AwayAbbr;
@@ -188,14 +220,14 @@ public sealed partial class GamePage : Page, IPageState
         HomeLogo.Season = game.Season;
         HomeLogo.Abbreviation = game.HomeAbbr;
         AwayNameText.Text = game.AwayName;
-        AwayScoreText.Text = game.AwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        AwayScoreText.Text = awayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         HomeNameText.Text = game.HomeName;
         AutomationProperties.SetName(AwayNameLink, $"{game.AwayName}, team page");
         AutomationProperties.SetName(HomeNameLink, $"{game.HomeName}, team page");
-        HomeScoreText.Text = game.HomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HomeScoreText.Text = homePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         SeparatorText.Text = "–";
         // As on the game card: the winner's score and name are primary and SemiBold, the loser's secondary and Normal.
-        GameSide? winner = !final || game.HomePts == game.AwayPts ? null : game.HomePts > game.AwayPts ? GameSide.Home : GameSide.Away;
+        GameSide? winner = !final || homePts == awayPts ? null : homePts > awayPts ? GameSide.Home : GameSide.Away;
         AwayScoreText.Style = (Style)Resources[winner == GameSide.Home ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
         HomeScoreText.Style = (Style)Resources[winner == GameSide.Away ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
         AwayNameText.Style = (Style)Resources[winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle"];

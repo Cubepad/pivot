@@ -84,7 +84,7 @@ public partial class App : Application
         }
 
         _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
-            Services.GetRequiredService<AppSettings>());
+            Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>());
         _window.Activate();
 
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.

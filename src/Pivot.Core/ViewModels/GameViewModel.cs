@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Live;
 
 namespace Pivot.Core.ViewModels;
 
@@ -33,10 +34,15 @@ public partial class GameViewModel : ObservableObject
     private readonly CultureInfo _culture;
     private IReadOnlyList<BoxLine> _box = [];
     private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
+    private readonly LiveScores? _live;
     private int _loadVersion;
 
     [ObservableProperty]
     public partial GameSummary? Game { get; set; }
+
+    /// <summary>The live score of a game without a result; null otherwise. Set before <see cref="SubText"/>.</summary>
+    [ObservableProperty]
+    public partial LiveGame? Live { get; set; }
 
     [ObservableProperty]
     public partial bool NotFound { get; set; }
@@ -82,8 +88,9 @@ public partial class GameViewModel : ObservableObject
     public Task? LastLoad { get; private set; }
 
     public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null,
-        TimeZoneInfo? zone = null, CultureInfo? culture = null)
+        TimeZoneInfo? zone = null, CultureInfo? culture = null, LiveScores? live = null)
     {
+        _live = live;
         _openDb = openDb;
         _details = details;
         _dispatch = dispatch ?? (a => a());
@@ -118,6 +125,7 @@ public partial class GameViewModel : ObservableObject
 
         LabelText = label?.Text ?? "";
         Arena = ArenaText.For(game?.Arena, game?.ArenaCity);
+        Live = FindLive(game);
         Game = game;
         TopPlayers = game == null || !IsFinal(game) ? []
             : [GameLeaders.Top(box, game.AwayTeamId, TopCount), GameLeaders.Top(box, game.HomeTeamId, TopCount)];
@@ -150,6 +158,24 @@ public partial class GameViewModel : ObservableObject
         Teams = BuildTeams(game, []);
         FlowLoading = true;
         LastLoad = LoadDetailsAsync(game, version);
+    }
+
+    private LiveGame? FindLive(GameSummary? game) =>
+        game == null || IsFinal(game) ? null : _live?.Games.GetValueOrDefault(game.GameId);
+
+    /// <summary>Takes over the current live score; the page calls this when they change.</summary>
+    public void ShowLive()
+    {
+        if (Game is not { } game || IsFinal(game)) return;
+        Live = FindLive(game);
+        HeaderText = Header(game);
+        SubText = Sub(game, null);
+    }
+
+    /// <summary>After a sync: loads the game again if it had no result, so a finished one gets its box score.</summary>
+    public void Refresh()
+    {
+        if (Game is { } game && !IsFinal(game)) Load(game.GameId);
     }
 
     private async Task LoadDetailsAsync(GameSummary game, int version)
@@ -197,14 +223,15 @@ public partial class GameViewModel : ObservableObject
 
     private static bool IsFinal(GameSummary g) => GameStatusText.Played(g);
 
-    private static string Header(GameSummary g) =>
-        IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}" : $"{g.AwayAbbr} \u2013 {g.HomeAbbr}";
+    private string Header(GameSummary g) =>
+        IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}"
+        : Live is { } live ? $"{g.AwayAbbr} {live.AwayPts} \u2013 {g.HomeAbbr} {live.HomePts}" : $"{g.AwayAbbr} \u2013 {g.HomeAbbr}";
 
     private string Sub(GameSummary g, GameFlow? flow)
     {
         var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)}";
         if (g.SeasonType != SeasonTypes.Cup) text += $" \u00b7 {g.SeasonType}"; // the label above already names the Cup
-        if (!IsFinal(g)) return text + " \u00b7 " + GameStatusText.Unplayed(g, _zone, _culture);
+        if (!IsFinal(g)) return text + " \u00b7 " + (Live?.Text ?? GameStatusText.Unplayed(g, _zone, _culture));
         if (flow is { Periods: > 4 })
             return text + (flow.Periods == 5 ? " \u00b7 Final/OT" : $" \u00b7 Final/{flow.Periods - 4}OT");
         return text + " \u00b7 Final";

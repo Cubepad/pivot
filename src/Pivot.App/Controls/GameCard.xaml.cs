@@ -91,16 +91,17 @@ public sealed partial class GameCard : UserControl
         AwayName.Text = string.IsNullOrEmpty(g.AwayName) ? g.AwayAbbr : g.AwayName;
         HomeName.Text = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
 
-        // An unplayed game shows no scores, only the dash.
-        var played = g.Played && g.AwayPts != null && g.HomePts != null;
-        AwayScore.Text = played ? g.AwayPts!.Value.ToString(CultureInfo.InvariantCulture) : "";
-        HomeScore.Text = played ? g.HomePts!.Value.ToString(CultureInfo.InvariantCulture) : "";
+        // A game that hasn't started shows no scores, only the dash.
+        AwayScore.Text = g.ShownAwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
+        HomeScore.Text = g.ShownHomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         var winner = g.Winner;
         AwayScore.Style = Resource(winner == GameSide.Home ? "LoserScoreStyle" : "WinnerScoreStyle");
         HomeScore.Style = Resource(winner == GameSide.Away ? "LoserScoreStyle" : "WinnerScoreStyle");
         AwayName.Style = Resource(winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle");
         HomeName.Style = Resource(winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle");
-        StatusText.Text = g.Status;
+        StatusText.Text = g.ShownStatus;
+        StatusText.Style = Resource(g.IsUnderWay ? "LiveStatusStyle" : "StatusStyle");
+        LiveDot.Visibility = g.IsUnderWay ? Visibility.Visible : Visibility.Collapsed;
         LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
         LabelText.Visibility = g.Label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         BestPanel.Visibility = g.Best != null ? Visibility.Visible : Visibility.Collapsed;

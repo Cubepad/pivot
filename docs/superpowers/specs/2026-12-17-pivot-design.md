@@ -21,7 +21,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 - Fast: pages open instantly from local data, and the app works offline for anything already synced.
 
 **Non-goals (for now)**
-- Live scores during games. The free live feeds exist and could be added later, but they're not part of this design.
+- Live box scores and play-by-play during games. Live scores were added later (row 17).
 - Seasons before 1996–97.
 - Mobile, web, accounts or cloud sync.
 - Publishing to the Microsoft Store (possible later, but nothing is designed around it).
@@ -155,6 +155,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 14 | Players page, above Compare: a season's top 20 by performance score or another stat, per game or in total, regular season or playoffs; expands to 200. Averages need half of the busiest player's games, percentages also a minimum of attempts. A remembered option hides players with under 70% of their team's games | Done |
 | 15 | Favourite players: a star on the Player page; Home and Saved show each one's latest game (saved comparisons are only on Saved). Box scores and rosters sort by any heading, by performance score at first. Compare: a card per player in the colours of the team they are shown with (that season's; the other team colour or a spare one when two would look alike), two players side by side with bars growing outwards. Search reads many more everyday wordings and small typing slips, and names what it can't do. Games still being played stay out of results and averages | Done |
 | 16 | Games: a Monday to Sunday strip above the cards with each day's number of games. A click shows that day, days without games can't be picked, and the arrows at its ends move a week, skipping weeks without games | Done |
+| 17 | Live scores on the game cards (Games, Home) and the Game page: score, quarter and clock from NBA.com's scoreboardv3. One request for the whole day every 30 seconds, only while the window is on screen and a stored game has tipped off without a result; failures back off. They are never stored: when a game ends the normal sync fetches its result. Measured on 21 Dec 2026, that scoreboard changed only about every five minutes and was at least three minutes behind | Done |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
 

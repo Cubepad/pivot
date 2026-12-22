@@ -207,9 +207,17 @@
                                     </StackPanel>
                                 </Grid>
                                 <!-- Full width under the logos and score, so a long date line wraps instead of widening the centre. -->
-                                <TextBlock x:Name="SubTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
-                                           HorizontalAlignment="Center" TextAlignment="Center" />
+                                <Grid ColumnSpacing="8" HorizontalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- The game is being played now. -->
+                                    <Ellipse x:Name="LiveDot" Width="8" Height="8" VerticalAlignment="Center" Visibility="Collapsed"
+                                             Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock x:Name="SubTextBlock" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" TextAlignment="Center" />
+                                </Grid>
                                 <StackPanel x:Name="ArenaPanel" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Visibility="Collapsed">
                                     <FontIcon Glyph="&#xE707;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                               AutomationProperties.AccessibilityView="Raw" />

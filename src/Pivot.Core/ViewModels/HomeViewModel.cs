@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Live;
 using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
@@ -37,6 +38,7 @@ public partial class HomeViewModel : ObservableObject
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
     private readonly TimeProvider _time;
+    private readonly LiveScores? _live;
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
     private int _version;
@@ -94,8 +96,10 @@ public partial class HomeViewModel : ObservableObject
     public partial string? ErrorMessage { get; set; }
 
     public HomeViewModel(Func<PivotDb> openDb, Action<Action>? dispatch, GameDetailsService details, Func<DateOnly> today,
-        TimeZoneInfo? zone = null, CultureInfo? culture = null, TimeProvider? time = null)
+        TimeZoneInfo? zone = null, CultureInfo? culture = null, TimeProvider? time = null,
+        LiveScores? live = null)
     {
+        _live = live;
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
         _details = details;
@@ -253,10 +257,10 @@ public partial class HomeViewModel : ObservableObject
     private void Apply(Snapshot s)
     {
         ResultsDate = s.ResultsDate;
-        Results = s.Results;
-        Today = s.Today;
+        Results = Live(s.Results);
+        Today = Live(s.Today);
         YourPlayers = s.YourPlayers;
-        YourTeams = s.YourTeams;
+        YourTeams = Live(s.YourTeams);
         Favourites = s.Favourites;
         HasFavourites = s.Favourites.Count > 0;
         Standings = s.Standings;
@@ -266,6 +270,17 @@ public partial class HomeViewModel : ObservableObject
         StandingsEmpty = s.Standings.Count == 0 || s.Standings.All(t => t.Rows.Count == 0);
         ErrorMessage = null;
         IsLoaded = true; // last, so a page showing empty texts sees the lists first
+    }
+
+    private IReadOnlyList<GameListItem> Live(IReadOnlyList<GameListItem> rows) => _live is null ? rows : GameRows.WithLive(rows, _live.Games);
+
+    /// <summary>Puts the current live scores on the cards; the page calls this when they change.</summary>
+    public void ShowLive()
+    {
+        // The same list comes back when nothing in it changed, and setting it again raises nothing.
+        Results = Live(Results);
+        Today = Live(Today);
+        YourTeams = Live(YourTeams);
     }
 
     /// <summary>

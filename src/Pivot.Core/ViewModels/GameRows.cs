@@ -1,6 +1,7 @@
 using System.Globalization;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Live;
 using Pivot.Core.Scores;
 
 namespace Pivot.Core.ViewModels;
@@ -29,6 +30,20 @@ public static class GameRows
             ArenaText.For(g.Arena, g.ArenaCity), played ? db.GetTopScore(g.GameId) : null);
     }
 
+    /// <summary>The rows with the live scores of those without a result; the same list when that changes none of them.</summary>
+    public static IReadOnlyList<GameListItem> WithLive(IReadOnlyList<GameListItem> rows, IReadOnlyDictionary<string, LiveGame> live)
+    {
+        List<GameListItem>? changed = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var now = rows[i].Played ? null : live.GetValueOrDefault(rows[i].GameId);
+            if (now == rows[i].Live) continue;
+            changed ??= rows.ToList();
+            changed[i] = rows[i] with { Live = now };
+        }
+        return changed ?? rows;
+    }
+
     /// <summary>True when hovering the game can show its flow: it was played and NBA.com is not known to lack one.</summary>
     public static bool CanPreview(GameListItem g) => g.Played && !g.FlowUnavailable;
 
@@ -39,8 +54,8 @@ public static class GameRows
         var home = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
         var label = (g.Label.Length > 0 ? ", " + g.Label : "") + (g.LabelDetail.Length > 0 ? ", " + g.LabelDetail : "");
         if (g.Best is { } best) label += $", best {best.Name}, {PerformanceScore.Spoken(best.Score)}";
-        if (!g.Played) return $"{away} at {home}, {g.Status}{label}";
-        var text = $"{away} {g.AwayPts} at {home} {g.HomePts}, {g.Status}";
+        if (g.ShownAwayPts is null || g.ShownHomePts is null) return $"{away} at {home}, {g.ShownStatus}{label}";
+        var text = $"{away} {g.ShownAwayPts} at {home} {g.ShownHomePts}, {(g.IsUnderWay ? "live, " : "")}{g.ShownStatus}";
         return g.Winner switch
         {
             GameSide.Away => $"{text}, {away} won{label}",

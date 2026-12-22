@@ -11,6 +11,7 @@ using Pivot.App.Controls;
 using Pivot.App.Views;
 using Pivot.Core;
 using Pivot.Core.Data;
+using Pivot.Core.Live;
 using Pivot.Core.Search;
 using Pivot.Core.StatSearch;
 using Pivot.Core.ViewModels;
@@ -21,11 +22,11 @@ public sealed partial class MainWindow : Window
 {
     private readonly Navigator _navigator;
     private readonly Func<PivotDb> _openDb;
-    private readonly DispatcherQueueTimer _lastUpdatedTimer;
+    private readonly DispatcherQueueTimer _lastUpdatedTimer, _liveTimer;
 
     public ShellViewModel ViewModel { get; }
 
-    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb, AppSettings settings)
+    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb, AppSettings settings, LiveScores live)
     {
         ViewModel = viewModel;
         _navigator = navigator;
@@ -89,7 +90,20 @@ public sealed partial class MainWindow : Window
             _ = ViewModel.SyncIfDue(settings.SyncEveryMinutes);
         };
         _lastUpdatedTimer.Start();
-        Closed += (_, _) => _lastUpdatedTimer.Stop();
+
+        // Live scores only while the window is on screen: minimised, nothing is asked for; back again, at once.
+        _liveTimer = DispatcherQueue.CreateTimer();
+        _liveTimer.Interval = LiveScores.Interval;
+        _liveTimer.Tick += (_, _) => { if (Visible) _ = live.TickAsync(); };
+        _liveTimer.Start();
+        VisibilityChanged += (_, e) => { if (e.Visible) _ = live.TickAsync(); };
+        _ = live.TickAsync();
+
+        Closed += (_, _) =>
+        {
+            _lastUpdatedTimer.Stop();
+            _liveTimer.Stop();
+        };
     }
 
     private void Apply(AppSettings settings)

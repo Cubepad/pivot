@@ -6,6 +6,7 @@ using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Images;
+using Pivot.Core.Live;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
 using Pivot.Core.Stats;
@@ -64,6 +65,13 @@ internal static class AppServices
                 sp.GetRequiredService<Func<PivotDb>>(),
                 TimeProvider.System);
         });
+
+        // One instance: every page shows the same scores, from one request.
+        services.AddSingleton(sp => new LiveScores(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => sp.GetRequiredService<ShellViewModel>().StartSyncAsync(),
+            a => ui.TryEnqueue(() => a())));
 
         services.AddTransient(sp => new StandingsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -138,7 +146,8 @@ internal static class AppServices
         services.AddTransient(sp => new GameViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<GameDetailsService>(),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            live: sp.GetRequiredService<LiveScores>()));
 
         services.AddTransient(sp => new TeamViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -158,13 +167,15 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<GameDetailsService>(),
-            () => DateOnly.FromDateTime(DateTime.Now)));
+            () => DateOnly.FromDateTime(DateTime.Now),
+            live: sp.GetRequiredService<LiveScores>()));
 
         services.AddTransient(sp => new GamesViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             details: sp.GetRequiredService<GameDetailsService>(),
-            dispatch: a => ui.TryEnqueue(() => a())));
+            dispatch: a => ui.TryEnqueue(() => a()),
+            live: sp.GetRequiredService<LiveScores>()));
 
         return services.BuildServiceProvider();
     }
