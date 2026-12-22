@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Pivot.Core.Stats;
+using Pivot.Core.Scores;
 
 namespace Pivot.Core.Data;
 
@@ -44,6 +45,7 @@ public sealed class PivotDb : IDisposable
         Exec("PRAGMA journal_mode=WAL");
         Exec(Migrations.ReadResource("Pivot.Core.Data.Schema.sql"));
         Exec("INSERT INTO schema_version (version) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version)");
+        var before = SchemaVersion;
         foreach (var step in steps.OrderBy(s => s.Version))
         {
             if (step.Version <= SchemaVersion) continue;
@@ -56,6 +58,9 @@ public sealed class PivotDb : IDisposable
                 return 0;
             });
         }
+        // The games stored before scores existed.
+        if (before < Migrations.ScoreSeasons && SchemaVersion >= Migrations.ScoreSeasons)
+            Atomic(() => RefreshScores(Query("SELECT DISTINCT season FROM games WHERE home_pts IS NOT NULL ORDER BY season", [], r => r.GetString(0))));
     }
 
     public int SchemaVersion
@@ -214,7 +219,66 @@ public sealed class PivotDb : IDisposable
         return stale.Count;
     }
 
-    public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows) => Batch(
+    public void UpsertPlayerGameLines(IEnumerable<PlayerGameLine> rows)
+    {
+        var lines = rows as IReadOnlyCollection<PlayerGameLine> ?? rows.ToList();
+        Atomic(() =>
+        {
+            UpsertPlayerLines(lines);
+            if (SchemaVersion < Migrations.ScoreSeasons) return; // an old database on its way up: Migrate fills the scores in
+            var seasons = new SortedSet<string>(StringComparer.Ordinal);
+            using var cmd = Cmd("SELECT season FROM games WHERE game_id = $id");
+            foreach (var id in lines.Select(l => l.GameId).Distinct())
+            {
+                cmd.Set("$id", id);
+                if (cmd.ExecuteScalar() is string season) seasons.Add(season);
+            }
+            RefreshScores(seasons);
+        });
+    }
+
+    /// <summary>
+    /// Works out what the box score numbers are worth in each season, oldest first. A season with too few games yet uses the
+    /// one before it. Every season with player lines has a row, so a score is only ever missing for lack of minutes.
+    /// </summary>
+    private void RefreshScores(IEnumerable<string> seasons)
+    {
+        foreach (var season in seasons)
+        {
+            var totals = Query("SELECT COUNT(DISTINCT l.game_id), " + string.Join(", ", ScoreColumns.Select(c => $"TOTAL(l.{c})")) +
+                " FROM games g JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s AND g.season_type = 'Regular Season'",
+                [("$s", season)], r => new ScoreTotals(r.GetInt32(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5),
+                    r.GetDouble(6), r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12)))[0];
+            var w = ScoreWeights.From(totals)
+                ?? Query($"SELECT {string.Join(", ", ScoreColumns)} FROM score_seasons WHERE season < $s ORDER BY season DESC LIMIT 1", [("$s", season)],
+                    r => new ScoreWeights(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6),
+                        r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11))).FirstOrDefault()
+                ?? ScoreWeights.Default;
+            using var cmd = Cmd($"INSERT OR REPLACE INTO score_seasons (season, {string.Join(", ", ScoreColumns)}) VALUES ($season, {string.Join(", ", ScoreColumns.Select(c => "$" + c))})");
+            cmd.Set("$season", season);
+            var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta };
+            for (var i = 0; i < values.Length; i++) cmd.Set("$" + ScoreColumns[i], values[i]);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    private static readonly string[] ScoreColumns = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
+
+    /// <summary>The best performance score of a game; null when nobody has one.</summary>
+    public TopScore? GetTopScore(string gameId) =>
+        Query($"SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), p.team_id, {PerformanceScore.Sql("p")} AS score " +
+              "FROM player_game_lines p JOIN games g ON g.game_id = p.game_id JOIN score_seasons ss ON ss.season = g.season " +
+              $"LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $g AND p.min >= {PerformanceScore.MinMinutes} " +
+              "ORDER BY score DESC, p.pts DESC, p.player_id LIMIT 1", [("$g", gameId)],
+            r => new TopScore(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3))).FirstOrDefault();
+
+    /// <summary>One player's performance score in one game; null when they have none.</summary>
+    public double? GetScore(string gameId, int playerId) =>
+        Query($"SELECT {PerformanceScore.Sql("p")} FROM player_game_lines p JOIN games g ON g.game_id = p.game_id " +
+              "JOIN score_seasons ss ON ss.season = g.season WHERE p.game_id = $g AND p.player_id = $p", [("$g", gameId), ("$p", playerId)],
+            r => r.IsDBNull(0) ? (double?)null : r.GetDouble(0)).FirstOrDefault();
+
+    private void UpsertPlayerLines(IEnumerable<PlayerGameLine> rows) => Batch(
         $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
         $"VALUES ($game, $player, $team, $min, {StatParams}) " +
         $"ON CONFLICT(game_id, player_id) DO UPDATE SET team_id=excluded.team_id, min=excluded.min, {StatUpdate}",
@@ -395,9 +459,11 @@ public sealed class PivotDb : IDisposable
         var cols = string.Join(", ", new[] { "pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus" }.Select(c => "p." + c));
         using var cmd = Cmd(
             $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, g.season, g.season_type, g.date, opp.team_id, tl.is_home, tl.won, " +
-            "tl.fga, tl.fta, tl.tov, (SELECT SUM(m.min) FROM player_game_lines m WHERE m.game_id = p.game_id AND m.team_id = p.team_id) " +
+            "tl.fga, tl.fta, tl.tov, (SELECT SUM(m.min) FROM player_game_lines m WHERE m.game_id = p.game_id AND m.team_id = p.team_id), " +
+            PerformanceScore.Sql("p") + " " +
             "FROM player_game_lines p " +
             "JOIN games g ON g.game_id = p.game_id " +
+            "LEFT JOIN score_seasons ss ON ss.season = g.season " +
             "JOIN team_game_lines tl ON tl.game_id = p.game_id AND tl.team_id = p.team_id " +
             "JOIN team_game_lines opp ON opp.game_id = p.game_id AND opp.team_id <> p.team_id " +
             $"WHERE p.player_id IN ({inList}){shared} ORDER BY g.date, p.game_id, p.player_id");
@@ -412,7 +478,8 @@ public sealed class PivotDb : IDisposable
                 r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
             list.Add(new PlayerGameRow(line, r.GetString(20), r.GetString(21),
                 DateOnly.ParseExact(r.GetString(22), "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                r.GetInt32(23), r.GetInt32(24) != 0, r.GetInt32(25) != 0, r.GetInt32(26), r.GetInt32(27), r.GetInt32(28), r.GetDouble(29)));
+                r.GetInt32(23), r.GetInt32(24) != 0, r.GetInt32(25) != 0, r.GetInt32(26), r.GetInt32(27), r.GetInt32(28), r.GetDouble(29),
+                r.IsDBNull(30) ? null : r.GetDouble(30)));
         }
         return list;
     }
@@ -553,7 +620,8 @@ public sealed class PivotDb : IDisposable
         var cols = string.Join(", ", StatCols.Split(", ").Select(c => "p." + c));
         using var cmd = Cmd(
             $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, " +
-            "COALESCE(pl.name, CAST(p.player_id AS TEXT)) FROM player_game_lines p " +
+            $"COALESCE(pl.name, CAST(p.player_id AS TEXT)), {PerformanceScore.Sql("p")} FROM player_game_lines p " +
+            "LEFT JOIN games g ON g.game_id = p.game_id LEFT JOIN score_seasons ss ON ss.season = g.season " +
             "LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $id " +
             "ORDER BY p.team_id, p.min DESC, p.player_id");
         cmd.Set("$id", gameId);
@@ -565,7 +633,7 @@ public sealed class PivotDb : IDisposable
                 r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
                 r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16),
                 r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
-            list.Add(new BoxLine(line, r.GetString(20)));
+            list.Add(new BoxLine(line, r.GetString(20), r.IsDBNull(21) ? null : r.GetDouble(21)));
         }
         return list;
     }
@@ -794,9 +862,10 @@ public sealed class PivotDb : IDisposable
     {
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
-            "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus) " +
+            "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus), " +
+            $"AVG({PerformanceScore.Sql("p")}) " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
-            "LEFT JOIN players pl ON pl.player_id = p.player_id " +
+            "LEFT JOIN score_seasons ss ON ss.season = g.season LEFT JOIN players pl ON pl.player_id = p.player_id " +
             "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
             "AND p.team_id = $team GROUP BY p.player_id ORDER BY SUM(p.min) DESC, p.player_id");
         cmd.Set("$season", season);
@@ -806,7 +875,7 @@ public sealed class PivotDb : IDisposable
         while (r.Read())
             list.Add(new RosterLine(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetInt32(5),
                 r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12),
-                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16)));
+                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.IsDBNull(17) ? null : r.GetDouble(17)));
         return list;
     }
 

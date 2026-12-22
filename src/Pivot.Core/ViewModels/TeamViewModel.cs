@@ -17,7 +17,7 @@ public record UpcomingItem(string GameId, DateOnly Date, bool IsHome, int OppTea
     int HomeTeamId, int AwayTeamId);
 
 public record RosterRow(int PlayerId, string Name, int Games, string Min, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string PlusMinus);
+    string FgPct, string Fg3Pct, string PlusMinus, double? Score = null);
 
 /// <summary>A team's page for one season. Everything is read and calculated on the thread pool, then applied in one dispatch.</summary>
 public partial class TeamViewModel : ObservableObject
@@ -267,6 +267,6 @@ public partial class TeamViewModel : ObservableObject
         string Avg(double total) => (total / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         string Pct(int made, int att) => att == 0 ? StatFormat.Missing : TeamStatText.Percent((double)made / att);
         return new RosterRow(r.PlayerId, r.Name, r.Games, Avg(r.Min), Avg(r.Pts), Avg(r.Reb), Avg(r.Ast),
-            Pct(r.Fgm, r.Fga), Pct(r.Fg3m, r.Fg3a), TeamStatText.Signed((double)r.PlusMinus / n));
+            Pct(r.Fgm, r.Fga), Pct(r.Fg3m, r.Fg3a), TeamStatText.Signed((double)r.PlusMinus / n), r.Score);
     }
 }

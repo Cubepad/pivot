@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.Core.Data;
+using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
 
@@ -13,7 +14,7 @@ namespace Pivot.App.Views;
 
 /// <summary>A career table row, formatted for display.</summary>
 public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string FtPct, string TsPct, string RtsPct, string AutomationName)
+    string FgPct, string Fg3Pct, string FtPct, string TsPct, string RtsPct, string AutomationName, double Score)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -24,7 +25,7 @@ public sealed record SeasonTile(string Label, string Value);
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
-    string PlusMinus, string AutomationName, string GameId)
+    string PlusMinus, string AutomationName, string GameId, double Score)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -150,6 +151,13 @@ public sealed partial class PlayerPage : Page, IPageState
         // "Age 41" or "Born 1978": the first word is the label.
         if (ViewModel.AgeText.Split(' ', 2) is [var label, var value]) Add(label, value);
         Add("Draft", Draft(bio));
+        ScorePanel.Visibility = Visible(ViewModel.Score != null);
+        if (ViewModel.Score is { } score)
+        {
+            SeasonBadge.Score = score.Average;
+            BestBadge.Score = score.Best;
+            SeasonScoreText.Text = $"{score.Season} average · {score.Games} {(score.Games == 1 ? "game" : "games")}";
+        }
         DetailsRepeater.ItemsSource = rows;
         DetailsCard.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -194,10 +202,10 @@ public sealed partial class PlayerPage : Page, IPageState
         {
             string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
             var item = new CareerItem(r.Season, r.Teams, r.Games.ToString(CultureInfo.InvariantCulture),
-                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "");
+                F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "", r.Score ?? double.NaN);
             return item with
             {
-                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
+                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {PerformanceScore.Spoken(r.Score)}, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
                     $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}, relative TS {item.RtsPct}",
             };
         }).ToList();
@@ -228,8 +236,8 @@ public sealed partial class PlayerPage : Page, IPageState
             return new GameLogItem(date, g.Matchup, g.Result, min,
                 g.Pts.ToString(CultureInfo.InvariantCulture), g.Reb.ToString(CultureInfo.InvariantCulture),
                 g.Ast.ToString(CultureInfo.InvariantCulture), pm,
-                $"{date}, {g.Matchup}, {result}: {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}",
-                g.GameId);
+                $"{date}, {g.Matchup}, {result}: {PerformanceScore.Spoken(g.Score)}, {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}",
+                g.GameId, g.Score ?? double.NaN);
         }).ToList();
 
     private void RenderRecent()
@@ -293,6 +301,18 @@ public sealed partial class PlayerPage : Page, IPageState
     private void LogList_ItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is GameLogItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
+    }
+
+    /// <summary>The score sits in the middle of the header while there is room beside the name, and on a line of its own when there isn't.</summary>
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 1040;
+        NameColumn.Width = narrow ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        ScoreColumn.Width = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        ScorePanel.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        Grid.SetRow(ScorePanel, narrow ? 1 : 0);
+        Grid.SetColumn(ScorePanel, narrow ? 0 : 2);
+        Grid.SetColumnSpan(ScorePanel, narrow ? 4 : 1);
     }
 
     private void Compare_Click(object sender, RoutedEventArgs e)

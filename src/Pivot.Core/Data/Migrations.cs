@@ -4,6 +4,9 @@ namespace Pivot.Core.Data;
 
 internal static class Migrations
 {
+    /// <summary>The step that adds the performance score table.</summary>
+    public const int ScoreSeasons = 10;
+
     // Steps after version 1 (Schema.sql). Each is an embedded SQL resource under Data/Migrations.
     public static readonly (int Version, string ResourceName)[] All =
     {
@@ -15,6 +18,7 @@ internal static class Migrations
         (7, "007_neutral_games.sql"),
         (8, "008_arenas.sql"),
         (9, "009_saved_games.sql"),
+        (ScoreSeasons, "010_score_seasons.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

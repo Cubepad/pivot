@@ -73,6 +73,6 @@ public class StatsTests
         foreach (var k in StatKeys.Basic) Assert.NotNull(t.Value(k, StatView.PerGame));
         Assert.True(StatKeys.LowerIsBetter("TOV"));
         Assert.False(StatKeys.LowerIsBetter("PTS"));
-        Assert.Equal(["TS%", "rTS%", "EFG%", "USG%", "AST/TO"], StatKeys.Advanced);
+        Assert.Equal(["SCORE", "TS%", "rTS%", "EFG%", "USG%", "AST/TO"], StatKeys.Advanced);
     }
 }

@@ -11,6 +11,7 @@ using Pivot.App.Controls;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Layout;
+using Pivot.Core.Scores;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 using Windows.UI.Text;
@@ -27,7 +28,7 @@ public sealed record BoxLineItem(
     string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
-    string GameId = "")
+    string GameId = "", double Score = double.NaN)
 {
     public string SaveSubject => $"{Name}'s performance";
 }
@@ -38,7 +39,7 @@ public sealed record BoxTeamItem(
     Visibility MoreVisibility, double MinWidth);
 
 /// <summary>One of a team's top scorers.</summary>
-public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId)
+public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId, double Score)
 {
     public string SaveSubject => $"{Name}'s performance";
 }
@@ -48,8 +49,8 @@ public sealed record LeadersItem(int TeamId, string Season, string Abbr, string 
 
 public sealed partial class GamePage : Page, IPageState
 {
-    private const int MainCells = 7;
-    private const int AllCells = 12;
+    private const int MainCells = 8;
+    private const int AllCells = 13;
     // A box score card's own padding and border around its columns.
     private const double BoxPadding = 34;
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
@@ -235,7 +236,7 @@ public sealed partial class GamePage : Page, IPageState
     private static LeadersItem Leaders(string gameId, int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
         new(teamId, season, abbr, string.IsNullOrEmpty(name) ? abbr : name, players.Select(p => new LeaderItem(p.PlayerId, p.Name,
             p.Pts.ToString(CultureInfo.InvariantCulture), p.Reb.ToString(CultureInfo.InvariantCulture), p.Ast.ToString(CultureInfo.InvariantCulture),
-            $"Open {p.Name}", $"{p.Name}: {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists", gameId)).ToList());
+            $"Open {p.Name}", $"{p.Name}: {PerformanceScore.Spoken(p.Score)}, {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists", gameId, p.Score ?? double.NaN)).ToList());
 
     /// <summary>The tabs and the chosen one's content. An unplayed game has no tabs, only the overview's note.</summary>
     private void RenderTabs()
@@ -349,7 +350,7 @@ public sealed partial class GamePage : Page, IPageState
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
-        var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {r.Min} minutes, {r.Pts} points, " +
+        var automation = $"{r.Name}{(r.Position.Length > 0 ? ", " + r.Position : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{r.Min} minutes, {r.Pts} points, " +
             $"{r.Reb} rebounds, {r.Ast} assists, {r.Stl} steals, {r.Blk} blocks, {r.Tov} turnovers, {r.Pf} fouls, " +
             $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, plus-minus {r.PlusMinus}";
         // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
@@ -360,7 +361,7 @@ public sealed partial class GamePage : Page, IPageState
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
-            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more, gameId);
+            r.Position.Length > 0 ? $"{r.Name}, {r.Position}" : r.Name, more, gameId, r.Score ?? double.NaN);
     }
 
     // ---- Tabs and sizes ----

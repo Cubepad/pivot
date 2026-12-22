@@ -39,13 +39,13 @@ public sealed partial class GamePreviewPanel : UserControl
                 new LineScoreTeam(g.HomeTeamId, g.HomeAbbr, g.HomeName, g.HomePts), g.Season, summary.LineScore);
         Quarters.Visibility = preview.Summary != null ? Visibility.Visible : Visibility.Collapsed;
 
-        ShowTop(preview.Away, AwayTop, AwayShot, AwayTopName, AwayTopLine);
-        ShowTop(preview.Home, HomeTop, HomeShot, HomeTopName, HomeTopLine);
+        ShowTop(preview.Away, AwayTop, AwayShot, AwayTopName, AwayTopLine, AwayTopScore);
+        ShowTop(preview.Home, HomeTop, HomeShot, HomeTopName, HomeTopLine, HomeTopScore);
     }
 
     public static string StatLine(TopPlayer p) => $"{p.Pts} PTS \u00b7 {p.Reb} REB \u00b7 {p.Ast} AST";
 
-    private static void ShowTop(TopPlayer? player, UIElement block, Headshot shot, TextBlock name, TextBlock line)
+    private static void ShowTop(TopPlayer? player, UIElement block, Headshot shot, TextBlock name, TextBlock line, ScoreBadge score)
     {
         block.Visibility = player != null ? Visibility.Visible : Visibility.Collapsed;
         if (player == null) return;
@@ -53,5 +53,6 @@ public sealed partial class GamePreviewPanel : UserControl
         shot.PlayerId = player.PlayerId;
         name.Text = player.Name;
         line.Text = StatLine(player);
+        score.Score = player.Score ?? double.NaN;
     }
 }

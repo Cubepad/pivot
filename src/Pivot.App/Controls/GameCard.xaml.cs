@@ -103,7 +103,9 @@ public sealed partial class GameCard : UserControl
         StatusText.Text = g.Status;
         LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
         LabelText.Visibility = g.Label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
+        BestPanel.Visibility = g.Best != null ? Visibility.Visible : Visibility.Collapsed;
+        BestName.Text = g.Best?.Name ?? "";
+        BestBadge.Score = g.Best?.Score ?? double.NaN;
 
         AutomationProperties.SetName(CardRoot, GameRows.AccessibleName(g));
         ApplySurface();

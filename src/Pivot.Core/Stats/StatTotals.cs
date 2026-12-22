@@ -70,7 +70,7 @@ public static class StatKeys
     public static IReadOnlyList<string> Basic { get; } =
         ["PTS", "REB", "AST", "STL", "BLK", "TOV", "MIN", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA", "OREB", "DREB", "PF", "PLUS_MINUS"];
 
-    public static IReadOnlyList<string> Advanced { get; } = ["TS%", "rTS%", "EFG%", "USG%", "AST/TO"];
+    public static IReadOnlyList<string> Advanced { get; } = ["SCORE", "TS%", "rTS%", "EFG%", "USG%", "AST/TO"];
 
     public static bool LowerIsBetter(string key) => key is "TOV" or "PF";
 }

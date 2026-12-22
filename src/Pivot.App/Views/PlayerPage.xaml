@@ -53,6 +53,7 @@
                     <ColumnDefinition Width="1.6*" />
                     <ColumnDefinition Width="2*" />
                     <ColumnDefinition Width="0.7*" />
+                    <ColumnDefinition Width="1.1*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
@@ -62,11 +63,12 @@
                 <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Matchup}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" Text="{x:Bind Result}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
-                <TextBlock Grid.Column="4" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
-                <TextBlock Grid.Column="5" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
-                <TextBlock Grid.Column="6" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
-                <TextBlock Grid.Column="7" Text="{x:Bind PlusMinus}" Style="{StaticResource NumberStyle}" />
+                <controls:ScoreBadge Grid.Column="3" Score="{x:Bind Score}" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
+                <TextBlock Grid.Column="5" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
+                <TextBlock Grid.Column="6" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
+                <TextBlock Grid.Column="7" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
+                <TextBlock Grid.Column="8" Text="{x:Bind PlusMinus}" Style="{StaticResource NumberStyle}" />
             </Grid>
         </DataTemplate>
     </Page.Resources>
@@ -96,12 +98,17 @@
 
                     <!-- Header: name, career span and Compare, full width -->
                     <Border Style="{StaticResource CardStyle}">
-                        <Grid ColumnSpacing="16">
+                        <Grid ColumnSpacing="16" RowSpacing="12" SizeChanged="Header_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="NameColumn" Width="*" />
+                                <ColumnDefinition x:Name="ScoreColumn" Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <controls:Headshot DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Size="72" PlayerId="{x:Bind ViewModel.PlayerId, Mode=OneWay}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}"
@@ -110,7 +117,22 @@
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" />
                             </StackPanel>
-                            <Button Grid.Column="2" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
+                            <!-- The season's average performance score. Under the name in a narrow window (Header_SizeChanged). -->
+                            <StackPanel x:Name="ScorePanel" Grid.Column="2" Orientation="Horizontal" Spacing="16"
+                                        VerticalAlignment="Center" Visibility="Collapsed">
+                                <controls:ScoreBadge x:Name="SeasonBadge" Size="40" />
+                                <StackPanel VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="Performance score" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="SeasonScoreText" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Best game" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <controls:ScoreBadge x:Name="BestBadge" Size="12" ShowLabel="True" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                            <Button Grid.Column="3" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
                                     Click="Compare_Click" AutomationProperties.Name="{x:Bind CompareLabel(ViewModel.Name), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <SymbolIcon Symbol="Switch" />
@@ -196,6 +218,7 @@
                                                         <ColumnDefinition Width="1.6*" />
                                                         <ColumnDefinition Width="2*" />
                                                         <ColumnDefinition Width="0.7*" />
+                                                        <ColumnDefinition Width="1.1*" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="*" />
@@ -205,11 +228,12 @@
                                                     <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
                                                     <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
                                                     <TextBlock Grid.Column="2" Text="W/L" Style="{StaticResource ColumnHeaderStyle}" />
-                                                    <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
-                                                    <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                    <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                    <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                    <TextBlock Grid.Column="7" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="3" Text="SCORE" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="4" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="5" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="6" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="7" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
+                                                    <TextBlock Grid.Column="8" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
                                                 </Grid>
                                             
                                             </ListView.Header>
@@ -233,7 +257,7 @@
                                 <ScrollViewer x:Name="CareerScroll" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto"
                                               VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
                                               SizeChanged="CareerScroll_SizeChanged">
-                                    <ListView x:Name="CareerList" SelectionMode="None" IsItemClickEnabled="False" MinWidth="740"
+                                    <ListView x:Name="CareerList" SelectionMode="None" IsItemClickEnabled="False" MinWidth="800"
                                               HorizontalAlignment="Left" Padding="0,0,0,12"
                                               ItemContainerStyle="{StaticResource TableRowStyle}"
                                               AutomationProperties.Name="Career stats by season">
@@ -243,6 +267,7 @@
                                                     <ColumnDefinition Width="1.2*" />
                                                     <ColumnDefinition Width="1.6*" />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="1.1*" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
@@ -255,14 +280,15 @@
                                                 <TextBlock Text="Season" Style="{StaticResource ColumnHeaderStyle}" />
                                                 <TextBlock Grid.Column="1" Text="Team" Style="{StaticResource ColumnHeaderStyle}" />
                                                 <TextBlock Grid.Column="2" Text="GP" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="3" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="4" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="5" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="6" Text="FG%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="7" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="8" Text="FT%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="9" Text="TS%" Style="{StaticResource NumberHeaderStyle}" />
-                                                <TextBlock Grid.Column="10" Text="rTS%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="3" Text="SCORE" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="7" Text="FG%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="8" Text="3P%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="9" Text="FT%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="10" Text="TS%" Style="{StaticResource NumberHeaderStyle}" />
+                                                <TextBlock Grid.Column="11" Text="rTS%" Style="{StaticResource NumberHeaderStyle}" />
                                             </Grid>
                                         </ListView.Header>
                                         <ListView.ItemTemplate>
@@ -272,6 +298,7 @@
                                                         <ColumnDefinition Width="1.2*" />
                                                         <ColumnDefinition Width="1.6*" />
                                                         <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="1.1*" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="*" />
@@ -284,14 +311,15 @@
                                                     <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                                                     <TextBlock Grid.Column="1" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="3" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="4" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="5" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="6" Text="{x:Bind FgPct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="7" Text="{x:Bind Fg3Pct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="8" Text="{x:Bind FtPct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="9" Text="{x:Bind TsPct}" Style="{StaticResource NumberStyle}" />
-                                                    <TextBlock Grid.Column="10" Text="{x:Bind RtsPct}" Style="{StaticResource NumberStyle}" />
+                                                    <controls:ScoreBadge Grid.Column="3" Score="{x:Bind Score}" HorizontalAlignment="Right" />
+                                                    <TextBlock Grid.Column="4" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="5" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="6" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="7" Text="{x:Bind FgPct}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="8" Text="{x:Bind Fg3Pct}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="9" Text="{x:Bind FtPct}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="10" Text="{x:Bind TsPct}" Style="{StaticResource NumberStyle}" />
+                                                    <TextBlock Grid.Column="11" Text="{x:Bind RtsPct}" Style="{StaticResource NumberStyle}" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
@@ -320,6 +348,7 @@
                                                 <ColumnDefinition Width="1.6*" />
                                                 <ColumnDefinition Width="2*" />
                                                 <ColumnDefinition Width="0.7*" />
+                                                <ColumnDefinition Width="1.1*" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
@@ -329,11 +358,12 @@
                                             <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
                                             <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
                                             <TextBlock Grid.Column="2" Text="W/L" Style="{StaticResource ColumnHeaderStyle}" />
-                                            <TextBlock Grid.Column="3" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
-                                            <TextBlock Grid.Column="4" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
-                                            <TextBlock Grid.Column="5" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
-                                            <TextBlock Grid.Column="6" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
-                                            <TextBlock Grid.Column="7" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="3" Text="SCORE" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="4" Text="MIN" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="5" Text="PTS" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="6" Text="REB" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="7" Text="AST" Style="{StaticResource NumberHeaderStyle}" />
+                                            <TextBlock Grid.Column="8" Text="+/−" Style="{StaticResource NumberHeaderStyle}" />
                                         </Grid>
                                     </ListView.Header>
                                 </ListView>

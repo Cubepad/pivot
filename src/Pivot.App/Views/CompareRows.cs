@@ -44,7 +44,7 @@ public static class CompareRows
 {
     private static readonly (string Title, string[] Keys)[] Sections =
     {
-        ("Box score", ["GP", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "MIN", "PLUS_MINUS"]),
+        ("Box score", ["GP", "SCORE", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "MIN", "PLUS_MINUS"]),
         ("Shooting", ["FG%", "FGM", "FGA", "3P%", "FG3M", "FG3A", "FT%", "FTM", "FTA"]),
         ("Advanced", ["TS%", "rTS%", "EFG%", "USG%", "AST/TO"]),
     };

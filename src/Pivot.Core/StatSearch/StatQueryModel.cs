@@ -40,7 +40,7 @@ public static class StatQueryModel
         ["free_throws_attempted"] = "free throw attempts", ["shots_made"] = "field goals made", ["shots_attempted"] = "field goal attempts",
         ["field_goal_percent"] = "field goal percentage", ["three_point_percent"] = "three point percentage", ["free_throw_percent"] = "free throw percentage",
         ["true_shooting_percent"] = "true shooting", ["effective_field_goal_percent"] = "effective field goal percentage",
-        ["plus_minus"] = "plus minus", ["points_allowed"] = "points allowed",
+        ["plus_minus"] = "plus minus", ["points_allowed"] = "points allowed", ["performance_score"] = "performance score",
     };
 
     private static readonly HashSet<string> PlaceWords = ["host", "hosting", "hosted", "arena", "crowd", "building", "visiting", "visitors", "travelling", "traveling", "trip", "hostile"];

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pivot.Core.Scores;
 
 namespace Pivot.Core.StatSearch;
 
@@ -8,6 +9,8 @@ public static class StatNames
     public const string Doubles = "DOUBLES";
     public const string OppPts = "OPP_PTS";
     public const string Games = "GAMES";
+    /// <summary>The performance score; players only, and its SQL needs the season's score_seasons row (ss).</summary>
+    public const string Score = "SCORE";
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -33,6 +36,7 @@ public static class StatNames
         ["FT%"] = ("free throw shooting", "FT%"), ["TS%"] = ("true shooting", "TS%"), ["EFG%"] = ("effective shooting", "eFG%"),
         ["AST/TO"] = ("assists per turnover", "AST/TO"), [Doubles] = ("double-figure categories", "10+"),
         [OppPts] = ("points allowed", "OPP"), [Games] = ("games", "GAMES"),
+        [Score] = ("performance score", "SCORE"),
     };
 
     public static IEnumerable<string> All => Text.Keys;
@@ -42,7 +46,7 @@ public static class StatNames
     public static bool IsPercent(string stat) => stat.EndsWith('%');
 
     /// <summary>A rate, for which adding games up makes no sense.</summary>
-    public static bool IsRate(string stat) => IsPercent(stat) || stat == "AST/TO";
+    public static bool IsRate(string stat) => IsPercent(stat) || stat is "AST/TO" or Score;
 
     public static string Plural(string stat) => Text[stat].Plural;
 
@@ -65,6 +69,7 @@ public static class StatNames
         "AST/TO" => "l.ast * 1.0 / l.tov",
         Doubles => "((l.pts >= 10) + (l.reb >= 10) + (l.ast >= 10) + (l.stl >= 10) + (l.blk >= 10))",
         OppPts => "(CASE WHEN g.home_team_id = l.team_id THEN g.away_pts ELSE g.home_pts END)",
+        Score => PerformanceScore.Sql("l"),
         _ => "l." + Columns[stat],
     };
 
@@ -78,6 +83,7 @@ public static class StatNames
         if (value is not { } v) return "—";
         if (IsPercent(stat)) return (v * 100).ToString("0.0", Invariant) + "%";
         if (stat == "AST/TO") return v.ToString("0.0", Invariant);
+        if (stat == Score) return PerformanceScore.Text(v);
         if (stat == Games) return v.ToString("0", Invariant);
         var text = show == StatShow.Averages ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
         if (stat != "PLUS_MINUS") return text;
@@ -90,6 +96,7 @@ public static class StatNames
     {
         if (c is { Stat: Doubles, Op: StatOp.AtLeast, Value: 2 or 3 })
             return c.Value == 3 ? "Triple-double" : "Double-double";
+        if (c is { Stat: Score, Op: StatOp.AtLeast, Value: PerformanceScore.Legendary }) return "Legendary performances (10+)";
         var words = c.Op switch
         {
             StatOp.AtLeast => "At least", StatOp.Over => "Over", StatOp.AtMost => "At most", StatOp.Under => "Under", _ => "Exactly",

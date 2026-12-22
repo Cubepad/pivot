@@ -2,16 +2,20 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Players;
+using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
 
 /// <summary>One Regular Season row of the career table. Per-game values; percentages are fractions. Teams reads like "BKN/PHI".</summary>
 public record CareerSeasonRow(string Season, string Teams, int Games, double? Pts, double? Reb, double? Ast,
-    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct, double? RtsPct);
+    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct, double? RtsPct, double? Score = null);
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
-public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId);
+public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId, double? Score = null);
+
+/// <summary>A season's average performance score over the games that have one, with the best of them.</summary>
+public sealed record SeasonScore(string Season, double Average, int Games, double Best);
 
 /// <summary>A player's page: header, current season, career by season and a game log. Reads SQLite; only the bio is fetched.</summary>
 public partial class PlayerViewModel : ObservableObject
@@ -70,6 +74,13 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Current season rTS% (a fraction): TS% minus the league's; null without a current season or league figure.</summary>
     [ObservableProperty]
     public partial double? CurrentRts { get; set; }
+
+    /// <summary>
+    /// The regular season score shown at the top of the page: this season's, or the last season with one for a player who isn't
+    /// playing. Null when no game has a score.
+    /// </summary>
+    [ObservableProperty]
+    public partial SeasonScore? Score { get; set; }
 
     /// <summary>The newest ten games of any season and type, newest first.</summary>
     [ObservableProperty]
@@ -149,6 +160,9 @@ public partial class PlayerViewModel : ObservableObject
         var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
         var totals = StatTotals.From(current);
         CurrentSeason = totals.Games == 0 ? null : totals;
+        Score = _games.Where(g => g.SeasonType == RegularSeason && g.Score is not null).GroupBy(g => g.Season)
+            .OrderByDescending(s => s.Key, StringComparer.Ordinal)
+            .Select(s => new SeasonScore(s.Key, s.Average(g => g.Score!.Value), s.Count(), s.Max(g => g.Score!.Value))).FirstOrDefault();
         ApplyLeague();
 
         _suppress = true;
@@ -216,7 +230,7 @@ public partial class PlayerViewModel : ObservableObject
         var teams = string.Join("/", season.Select(g => g.Line.TeamId).Distinct().Select(id => Abbreviation(id, season.Key)));
         return new CareerSeasonRow(season.Key, teams, t.Games,
             t.Value("PTS", StatView.PerGame), t.Value("REB", StatView.PerGame), t.Value("AST", StatView.PerGame),
-            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(season));
+            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(season), PerformanceScore.Average(season.Select(g => g.Score)));
     }
 
     partial void OnLogSeasonChanged(string value)
@@ -234,7 +248,7 @@ public partial class PlayerViewModel : ObservableObject
             .Select(g => new GameLogRow(g.Date,
                 (g.IsHome ? "vs " : "@ ") + Abbreviation(g.OpponentTeamId, g.Season),
                 g.Won ? "W" : "L",
-                g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus, g.Line.GameId))
+                g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus, g.Line.GameId, g.Score))
             .ToList();
 
     /// <summary>

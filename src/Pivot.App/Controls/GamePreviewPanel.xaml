@@ -62,6 +62,7 @@
                                 <TextBlock x:Name="AwayTopName" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="AwayTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
+                            <controls:ScoreBadge x:Name="AwayTopScore" Size="16" />
                         </StackPanel>
                         <StackPanel x:Name="HomeTop" Grid.Column="1" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
                             <controls:Headshot x:Name="HomeShot" Size="44" />
@@ -69,6 +70,7 @@
                                 <TextBlock x:Name="HomeTopName" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <TextBlock x:Name="HomeTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
+                            <controls:ScoreBadge x:Name="HomeTopScore" Size="16" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

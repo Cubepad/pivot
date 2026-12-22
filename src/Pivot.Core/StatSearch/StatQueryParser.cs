@@ -20,6 +20,8 @@ public static class StatQueryParser
     private static readonly (Regex Pattern, string Token)[] StatWords = new (string, string)[]
     {
         (@"triple[- ]doubles?", "{TD}"), (@"double[- ]doubles?", "{DD}"),
+        (@"\blegendary\b", "<ge> 12 {SCORE}"), (@"\bperfect (?:10s?|tens?|scores?)\b", "<ge> 10 {SCORE}"),
+        (@"\b(?:performance|pivot) (?:scores?|ratings?)\b|\bratings?\b|(?<=\b(?:highest|best|top|worst|lowest))[- ]rated\b", " {SCORE} "),
         (@"true[- ]shooting(?: (?:percentages?|pct|%))?|\bts ?%|\bts\b", "{TS%}"),
         (@"effective (?:field goals?|fg|shooting)(?: (?:percentages?|pct|%))?|\befg ?%?", "{EFG%}"),
         (@"assists?[- ]to[- ]turnovers?(?: ratio)?|\bast/to\b|assists per turnover", "{AST/TO}"),
@@ -308,6 +310,8 @@ public static class StatQueryParser
         if (period is { From: not null } && period.From == period.To) show = StatShow.Games;
 
         // ---- Defaults ----
+        // Tens are so rare that "legendary performances" means ever, not this season.
+        if (conditions.Any(c => c is { Stat: StatNames.Score, Op: StatOp.AtLeast, Value: >= 10 })) period ??= StatPeriod.AllTime;
         period ??= DefaultPeriod(db, today, type, players);
         if (period is { LastGames: not null, FirstSeason: null } && DefaultPeriod(db, today, type, players) is { FirstSeason: { } only })
             period = period with { FirstSeason = only, LastSeason = only };

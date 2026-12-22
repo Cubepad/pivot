@@ -17,6 +17,7 @@ public static class StatFormat
         ["FG3A"] = "3PA", ["FTM"] = "FTM", ["FTA"] = "FTA", ["OREB"] = "Off. rebounds", ["DREB"] = "Def. rebounds",
         ["PF"] = "Fouls", ["PLUS_MINUS"] = "+/−", ["FG%"] = "FG%", ["3P%"] = "3P%", ["FT%"] = "FT%",
         ["TS%"] = "TS%", ["rTS%"] = "rTS%", ["EFG%"] = "eFG%", ["USG%"] = "USG%", ["AST/TO"] = "AST/TO",
+        ["SCORE"] = "Performance score",
     };
 
     /// <summary>
@@ -29,6 +30,7 @@ public static class StatFormat
         if (value is not { } v) return Missing;
         return key switch
         {
+            "SCORE" => Scores.PerformanceScore.Text(v),
             "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
             "rTS%" => Signed(v * 100),
             "USG%" => v.ToString("0.0", Invariant) + "%",

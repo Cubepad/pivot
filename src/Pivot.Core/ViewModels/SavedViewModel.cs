@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Scores;
 using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
@@ -15,9 +16,9 @@ public record SavedItem(long Id, string Name, string PlayersText, string Mode, D
 
 /// <summary>One player's saved game: the headline numbers, and lines of text for the rest.</summary>
 public sealed record SavedPerformance(string GameId, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season,
-    int Pts, int Reb, int Ast, string GameText, string DateText, string ShootingText, string OtherText)
+    int Pts, int Reb, int Ast, string GameText, string DateText, string ShootingText, string OtherText, double? Score = null)
 {
-    public override string ToString() => $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {GameText}, {DateText}";
+    public override string ToString() => $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
 }
 
 /// <summary>What the user kept: favourite teams, games, players' performances and comparisons.</summary>
@@ -92,7 +93,7 @@ public partial class SavedViewModel : ObservableObject
         other.Add(Math.Round(l.Min).ToString("0", CultureInfo.InvariantCulture) + " MIN");
         return new SavedPerformance(gameId, playerId, db.GetPlayer(playerId)?.Name ?? $"Player {playerId}", l.TeamId,
             home ? g.HomeAbbr : g.AwayAbbr, g.Season, l.Pts, l.Reb, l.Ast, $"{(home ? "vs" : "at")} {(home ? g.AwayAbbr : g.HomeAbbr)}{result}",
-            g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture), shooting, string.Join(" \u00b7 ", other));
+            g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture), shooting, string.Join(" \u00b7 ", other), db.GetScore(gameId, playerId));
     }
 
     /// <summary>Stars or unstars a team, and reads the lists again.</summary>

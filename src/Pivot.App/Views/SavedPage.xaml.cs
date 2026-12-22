@@ -15,6 +15,7 @@ namespace Pivot.App.Views;
 public sealed record PerformanceItem(SavedPerformance Performance, Brush Accent)
 {
     public string GameId => Performance.GameId;
+    public double Score => Performance.Score ?? double.NaN;
     public string Pts => Performance.Pts.ToString(CultureInfo.CurrentCulture);
     public string Reb => Performance.Reb.ToString(CultureInfo.CurrentCulture);
     public string Ast => Performance.Ast.ToString(CultureInfo.CurrentCulture);

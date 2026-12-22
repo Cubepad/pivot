@@ -13,12 +13,12 @@ namespace Pivot.Core.ViewModels;
 /// unknown. <paramref name="FlowUnavailable"/> means NBA.com has no play-by-play for it; <paramref name="HighlightTeamId"/>
 /// is the favourite team to outline the card for (0 for none). <paramref name="Label"/> and
 /// <paramref name="LabelDetail"/> are the game's <see cref="GameLabel"/>, empty for an ordinary game.
-/// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown.
+/// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown. <paramref name="Best"/> is a played game's highest performance score.
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
     string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default,
-    string Label = "", string LabelDetail = "", string Arena = "")
+    string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null)
 {
     /// <summary>The side with more points; null unless played and not level.</summary>
     public GameSide? Winner => !Played || AwayPts is not { } a || HomePts is not { } h || a == h ? null

@@ -46,7 +46,8 @@ public sealed partial class StatResultRow : UserControl
     private readonly TextBlock _name = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock _context = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
     private readonly SaveToggle _save = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly List<TextBlock> _cells = new();
+    // Each cell holds the text of a stat or, in the score's column, a badge.
+    private readonly List<(Grid Cell, TextBlock Text, ScoreBadge Badge)> _cells = new();
 
     public StatResultRow()
     {
@@ -100,19 +101,26 @@ public sealed partial class StatResultRow : UserControl
 
         while (_cells.Count < item.Columns.Count)
         {
-            var cell = new TextBlock { Style = (Style)Application.Current.Resources["StatNumberTextStyle"] };
-            _cells.Add(cell);
+            var text = new TextBlock { Style = (Style)Application.Current.Resources["StatNumberTextStyle"] };
+            var badge = new ScoreBadge { HorizontalAlignment = HorizontalAlignment.Right };
+            var cell = new Grid { Children = { text, badge } };
+            _cells.Add((cell, text, badge));
             _panel.Children.Add(cell);
         }
         for (var i = 0; i < _cells.Count; i++)
         {
             var used = i < item.Columns.Count;
-            _cells[i].Visibility = used ? Visibility.Visible : Visibility.Collapsed;
+            var (cell, text, badge) = _cells[i];
+            cell.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
             if (!used) continue;
             var stat = item.Columns[i];
-            _cells[i].Text = StatNames.Cell(stat, row.Values.GetValueOrDefault(stat), item.Query.Show);
-            _cells[i].FontWeight = item.Asked.Contains(stat) ? FontWeights.Bold : FontWeights.Normal;
-            _cells[i].Opacity = item.Asked.Count == 0 || item.Asked.Contains(stat) ? 1 : 0.72;
+            var score = stat == StatNames.Score;
+            badge.Visibility = score ? Visibility.Visible : Visibility.Collapsed;
+            text.Visibility = score ? Visibility.Collapsed : Visibility.Visible;
+            if (score) badge.Score = row.Values.GetValueOrDefault(stat) ?? double.NaN;
+            text.Text = StatNames.Cell(stat, row.Values.GetValueOrDefault(stat), item.Query.Show);
+            text.FontWeight = item.Asked.Contains(stat) ? FontWeights.Bold : FontWeights.Normal;
+            text.Opacity = item.Asked.Count == 0 || item.Asked.Contains(stat) ? 1 : 0.72;
         }
     }
 

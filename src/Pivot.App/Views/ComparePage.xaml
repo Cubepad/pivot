@@ -36,7 +36,7 @@
         <DataTemplate x:Key="StatRowTemplate" x:DataType="views:StatRowItem">
             <Grid MinHeight="34" ColumnSpacing="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="128" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Label}" VerticalAlignment="Center"
@@ -84,7 +84,7 @@
                 <StackPanel>
                     <Grid ColumnSpacing="16" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="128" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />

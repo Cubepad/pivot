@@ -50,7 +50,7 @@ public sealed record SplitLineItem(string Heading, Visibility HeadingVisibility,
 
 /// <summary>A roster row. The name opens the Player page; "+" adds the player to Compare.</summary>
 public sealed record RosterItem(int PlayerId, string Name, string Games, string Min, string Pts, string Reb, string Ast,
-    string FgPct, string Fg3Pct, string PlusMinus, string OpenLabel, string AddLabel, string AutomationName)
+    string FgPct, string Fg3Pct, string PlusMinus, string OpenLabel, string AddLabel, string AutomationName, double Score)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -479,8 +479,8 @@ public sealed partial class TeamPage : Page, IPageState
     {
         var items = ViewModel.Roster.Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
             r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Open {r.Name}", $"Add {r.Name} to Compare",
-            $"{r.Name}: {r.Games} games, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
-            $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}")).ToList();
+            $"{r.Name}: {r.Games} games, {Core.Scores.PerformanceScore.Spoken(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
+            $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN)).ToList();
         RosterList.ItemsSource = items;
         RosterScroll.Visibility = Visible(items.Count > 0);
         NoRosterText.Visibility = Visible(items.Count == 0);

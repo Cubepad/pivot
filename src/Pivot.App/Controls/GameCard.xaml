@@ -72,6 +72,17 @@
                 <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
                 <TextBlock x:Name="HomeName" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource WinnerNameStyle}" />
             </Grid>
+
+            <!-- The game's best performance. -->
+            <Grid x:Name="BestPanel" ColumnSpacing="8" HorizontalAlignment="Center" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="BestName" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <controls:ScoreBadge x:Name="BestBadge" Grid.Column="1" Size="13" ShowLabel="True" />
+            </Grid>
         </StackPanel>
     </controls:Card>
 </UserControl>

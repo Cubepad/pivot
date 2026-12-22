@@ -3,7 +3,7 @@ using Pivot.Core.Data;
 namespace Pivot.Core.Games;
 
 /// <summary>A player's headline line in one game.</summary>
-public sealed record TopPlayer(int PlayerId, string Name, int TeamId, int Pts, int Reb, int Ast);
+public sealed record TopPlayer(int PlayerId, string Name, int TeamId, int Pts, int Reb, int Ast, double? Score = null);
 
 public static class GameLeaders
 {
@@ -14,7 +14,7 @@ public static class GameLeaders
         .ThenByDescending(b => b.Line.Reb + b.Line.Ast)
         .ThenBy(b => b.Name, StringComparer.Ordinal)
         .Take(count)
-        .Select(b => new TopPlayer(b.Line.PlayerId, b.Name, teamId, b.Line.Pts, b.Line.Reb, b.Line.Ast))
+        .Select(b => new TopPlayer(b.Line.PlayerId, b.Name, teamId, b.Line.Pts, b.Line.Reb, b.Line.Ast, b.Score))
         .ToList();
 }
 

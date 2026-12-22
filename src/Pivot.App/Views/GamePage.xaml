@@ -68,6 +68,7 @@
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
                             <controls:StatRowPanel>
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
+                                <TextBlock Text="SCORE" Style="{StaticResource StatHeaderTextStyle}" />
                                 <TextBlock Text="MIN" Style="{StaticResource StatHeaderTextStyle}" />
                                 <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" />
                                 <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" />
@@ -114,6 +115,9 @@
                                                     </HyperlinkButton>
                                                     <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <Grid>
+                                                    <controls:ScoreBadge Score="{x:Bind Score}" HorizontalAlignment="Right" Visibility="{x:Bind LinkVisibility}" />
                                                 </Grid>
                                                 <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
                                                 <TextBlock Text="{x:Bind Pts}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
@@ -273,12 +277,14 @@
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
                                                                         <ColumnDefinition Width="48" />
                                                                         <ColumnDefinition Width="40" />
                                                                         <ColumnDefinition Width="40" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
-                                                                    <controls:SaveToggle Grid.Column="5" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
+                                                                    <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Size="16" />
+                                                                    <controls:SaveToggle Grid.Column="6" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
                                                                                          Subject="{x:Bind SaveSubject}" VerticalAlignment="Center" />
                                                                     <controls:Headshot PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" Size="44"
                                                                                        VerticalAlignment="Center" />
@@ -287,15 +293,15 @@
                                                                                      AutomationProperties.Name="{x:Bind OpenLabel}">
                                                                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                                     </HyperlinkButton>
-                                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
                                                                         <TextBlock Text="{x:Bind Pts}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" FontWeight="SemiBold" />
                                                                         <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" />
                                                                     </StackPanel>
-                                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                                                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
                                                                         <TextBlock Text="{x:Bind Reb}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" />
                                                                         <TextBlock Text="REB" Style="{StaticResource StatHeaderTextStyle}" />
                                                                     </StackPanel>
-                                                                    <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                                    <StackPanel Grid.Column="5" VerticalAlignment="Center">
                                                                         <TextBlock Text="{x:Bind Ast}" Style="{StaticResource StatNumberTextStyle}" FontSize="22" />
                                                                         <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" />
                                                                     </StackPanel>

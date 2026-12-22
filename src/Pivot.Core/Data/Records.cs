@@ -19,7 +19,7 @@ public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, stri
 /// <param name="Seasons">Each player's season, aligned with <paramref name="PlayerIds"/>; null means "use the player's default".</param>
 public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, IReadOnlyList<string?> Seasons, string Mode, DateTimeOffset CreatedAt);
 
-public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin);
+public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin, double? Score = null);
 
 /// <param name="StartUtc">Scheduled tip-off, from the league schedule; null when unknown.</param>
 /// <param name="Status">League schedule status (see <see cref="GameStatus"/>); null for games only seen in a game log.</param>
@@ -47,7 +47,10 @@ public static class GameStatus
     public const int Postponed = 4;
 }
 
-public record BoxLine(PlayerGameLine Line, string Name);
+public record BoxLine(PlayerGameLine Line, string Name, double? Score = null);
+
+/// <summary>A game's highest performance score.</summary>
+public sealed record TopScore(int PlayerId, string Name, int TeamId, double Score);
 
 public record StarterInfo(int PlayerId, int TeamId, bool Starter, string Position);
 
@@ -58,6 +61,6 @@ public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUn
 /// <param name="TeamMinutes">Sum of the team's player minutes in the game, at least 240.</param>
 public record TeamGameRow(int TeamId, string GameId, string Season, string SeasonType, DateOnly Date, bool IsHome, int OppTeamId, string OppAbbr, int? Pts, int? OppPts, TeamGameLine? Line, TeamGameLine? OppLine, double TeamMinutes);
 
-public record RosterLine(int PlayerId, string Name, int Games, double Min, int Pts, int Reb, int Ast, int Stl, int Blk, int Tov, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
+public record RosterLine(int PlayerId, string Name, int Games, double Min, int Pts, int Reb, int Ast, int Stl, int Blk, int Tov, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus, double? Score = null);
 
 public record FranchiseSpan(string City, string Name, string Abbreviation, string FirstSeason, string LastSeason);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Scores;
 
 namespace Pivot.Core.ViewModels;
 
@@ -25,7 +26,7 @@ public static class GameRows
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,
             g.AwayName, g.HomeName, unavailable, 0, g.Date, label?.Title ?? "", label?.Detail ?? "",
-            ArenaText.For(g.Arena, g.ArenaCity));
+            ArenaText.For(g.Arena, g.ArenaCity), played ? db.GetTopScore(g.GameId) : null);
     }
 
     /// <summary>True when hovering the game can show its flow: it was played and NBA.com is not known to lack one.</summary>
@@ -37,6 +38,7 @@ public static class GameRows
         var away = string.IsNullOrEmpty(g.AwayName) ? g.AwayAbbr : g.AwayName;
         var home = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
         var label = (g.Label.Length > 0 ? ", " + g.Label : "") + (g.LabelDetail.Length > 0 ? ", " + g.LabelDetail : "");
+        if (g.Best is { } best) label += $", best {best.Name}, {PerformanceScore.Spoken(best.Score)}";
         if (!g.Played) return $"{away} at {home}, {g.Status}{label}";
         var text = $"{away} {g.AwayPts} at {home} {g.HomePts}, {g.Status}";
         return g.Winner switch

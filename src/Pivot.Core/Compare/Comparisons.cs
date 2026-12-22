@@ -109,6 +109,7 @@ public static class Comparisons
             "FG%" => t.FgPct,
             "3P%" => t.Fg3Pct,
             "FT%" => t.FtPct,
+            "SCORE" => Scores.PerformanceScore.Average(rows.Select(r => r.Score)),
             "TS%" => t.TsPct,
             "rTS%" => league.RelativeTs(rows),
             "EFG%" => t.EfgPct,
