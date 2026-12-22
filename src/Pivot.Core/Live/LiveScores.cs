@@ -1,13 +1,11 @@
-using System.Globalization;
 using Pivot.Core.Data;
-using Pivot.Core.Nba;
 
 namespace Pivot.Core.Live;
 
 /// <summary>
 /// The scores of the games being played now. The window calls <see cref="TickAsync"/> every <see cref="Interval"/> while it
-/// is on screen; a tick asks NBA.com only when a stored game has tipped off and has no result yet, and one request covers
-/// the whole day. Failures back off. When a game ends, the normal sync is asked for its result, again at growing gaps until
+/// is on screen; a tick asks the scoreboard only when a stored game has tipped off and has no result yet, and one request covers
+/// the whole day. Failures back off. When a game ends, the normal NBA.com sync is asked for its result, again at growing gaps until
 /// it is stored. Nothing here is written to the database.
 /// </summary>
 public sealed class LiveScores
@@ -20,10 +18,10 @@ public sealed class LiveScores
     private static readonly TimeSpan RefusedBackoff = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan LongestBackoff = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(3);    // a frozen score is worse than none
-    private static readonly TimeSpan FirstSyncGap = TimeSpan.FromMinutes(2);  // the game logs follow the scoreboard by a little
+    private static readonly TimeSpan FirstSyncGap = TimeSpan.FromMinutes(2);  // NBA.com's game logs follow by minutes
     private static readonly TimeSpan LongestSyncGap = TimeSpan.FromMinutes(30);
 
-    private readonly INbaStatsClient _client;
+    private readonly Func<DateOnly, CancellationToken, Task<IReadOnlyList<ScoreboardGame>>> _scoreboard;
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
     private readonly Func<Task> _syncResults;
@@ -39,12 +37,13 @@ public sealed class LiveScores
     /// <summary>Raised through the dispatcher after <see cref="Games"/> changed.</summary>
     public event EventHandler? Changed;
 
+    /// <param name="scoreboard">One day's games, see <see cref="EspnScoreboard.GetAsync"/>.</param>
     /// <param name="dispatch">Runs an action on the UI thread; in place by default.</param>
     /// <param name="syncResults">Starts the normal sync, on the UI thread. It may do nothing (one already runs): it is asked again.</param>
-    public LiveScores(INbaStatsClient client, Func<PivotDb> openDb, Func<Task> syncResults,
+    public LiveScores(Func<DateOnly, CancellationToken, Task<IReadOnlyList<ScoreboardGame>>> scoreboard, Func<PivotDb> openDb, Func<Task> syncResults,
         Action<Action>? dispatch = null, TimeProvider? time = null)
     {
-        _client = client;
+        _scoreboard = scoreboard;
         _openDb = openDb;
         _syncResults = syncResults;
         _dispatch = dispatch ?? (a => a());
@@ -63,7 +62,7 @@ public sealed class LiveScores
     private async Task LookAsync(CancellationToken ct)
     {
         var now = _time.GetUtcNow();
-        IReadOnlyList<(string GameId, DateOnly Date)> on;
+        IReadOnlyList<AwaitedGame> on;
         using (var db = _openDb()) on = db.GetGamesAwaitingResult(now - LongestGame, now);
         if (on.Count == 0)
         {
@@ -77,22 +76,19 @@ public sealed class LiveScores
             try
             {
                 var found = new List<LiveGame>();
-                foreach (var day in on.Select(g => g.Date).Distinct()) // two only around a long night
-                    found.AddRange(LiveScoreboard.Parse(await _client.GetJsonAsync("scoreboardv3", new Dictionary<string, string>
-                    {
-                        ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                        ["LeagueID"] = "00",
-                    }, ct, RequestOptions.OnDemand).ConfigureAwait(false)));
+                foreach (var day in on.GroupBy(g => g.Date)) // two only around a long night
+                {
+                    var board = await _scoreboard(day.Key, ct).ConfigureAwait(false);
+                    found.AddRange(day.Select(g => Match(g, board)).OfType<LiveGame>());
+                }
                 now = _time.GetUtcNow();
                 (_lastAnswer, _backoff, _notBefore) = (now, TimeSpan.Zero, now + MinGap);
-                var waiting = on.Select(g => g.GameId).ToHashSet();
-                Show(found.Where(g => waiting.Contains(g.GameId)));
+                Show(found);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 now = _time.GetUtcNow();
-                // 403 and 429 are NBA.com asking for fewer requests: wait longer from the start.
-                var first = ex is NbaApiException { StatusCode: 403 or 429 } ? RefusedBackoff : FirstBackoff;
+                var first = EspnScoreboard.IsRefusal(ex) ? RefusedBackoff : FirstBackoff;
                 _backoff = Min(_backoff == TimeSpan.Zero ? first : _backoff * 2, LongestBackoff);
                 _notBefore = now + _backoff;
             }
@@ -101,6 +97,18 @@ public sealed class LiveScores
 
         var ended = on.Where(g => Games.TryGetValue(g.GameId, out var live) && live.IsFinal).Select(g => g.GameId).ToList();
         if (ended.Count > 0) AskForResults(ended, now);
+    }
+
+    /// <summary>The day's scoreboard game between the same two teams, which meet once a day at most. On a neutral court the two
+    /// sources can disagree on who is at home, so the points go by team.</summary>
+    private static LiveGame? Match(AwaitedGame g, IReadOnlyList<ScoreboardGame> board)
+    {
+        foreach (var b in board)
+        {
+            if (b.AwayTeamId == g.AwayTeamId && b.HomeTeamId == g.HomeTeamId) return new LiveGame(g.GameId, b.IsFinal, b.AwayPts, b.HomePts, b.Text);
+            if (b.AwayTeamId == g.HomeTeamId && b.HomeTeamId == g.AwayTeamId) return new LiveGame(g.GameId, b.IsFinal, b.HomePts, b.AwayPts, b.Text);
+        }
+        return null;
     }
 
     private void AskForResults(List<string> ended, DateTimeOffset now)
@@ -116,7 +124,7 @@ public sealed class LiveScores
 
     private void Show(IEnumerable<LiveGame> games)
     {
-        var next = games.GroupBy(g => g.GameId).ToDictionary(g => g.Key, g => g.First());
+        var next = games.ToDictionary(g => g.GameId);
         if (next.Count == Games.Count && next.All(g => Games.TryGetValue(g.Key, out var before) && before == g.Value)) return;
         Games = next;
         _dispatch(() => Changed?.Invoke(this, EventArgs.Empty));

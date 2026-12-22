@@ -29,6 +29,9 @@ public record GameSummary(string GameId, string Season, string SeasonType, DateO
     DateTimeOffset? StartUtc = null, int? Status = null, string? Label = null, string? SubLabel = null,
     string? Arena = null, string? ArenaCity = null);
 
+/// <summary>A game that has tipped off and has no result stored yet.</summary>
+public sealed record AwaitedGame(string GameId, DateOnly Date, int HomeTeamId, int AwayTeamId);
+
 /// <summary>A game from the league schedule (scheduleleaguev2): played or not, without points.</summary>
 /// <param name="Date">The game's day in Eastern time, as in the game logs.</param>
 /// <param name="StartUtc">Tip-off; null when unknown or TBD.</param>

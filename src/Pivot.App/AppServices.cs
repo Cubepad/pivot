@@ -68,7 +68,7 @@ internal static class AppServices
 
         // One instance: every page shows the same scores, from one request.
         services.AddSingleton(sp => new LiveScores(
-            sp.GetRequiredService<INbaStatsClient>(),
+            (day, ct) => EspnScoreboard.GetAsync(sp.GetRequiredService<HttpClient>(), day, ct),
             sp.GetRequiredService<Func<PivotDb>>(),
             () => sp.GetRequiredService<ShellViewModel>().StartSyncAsync(),
             a => ui.TryEnqueue(() => a())));

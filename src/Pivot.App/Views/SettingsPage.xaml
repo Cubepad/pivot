@@ -142,7 +142,7 @@
                     <StackPanel Style="{StaticResource Section}">
                         <TextBlock Text="About" Style="{StaticResource SectionTitle}" />
                         <controls:SettingCard Glyph="&#xE946;" Title="{x:Bind VersionText}"
-                                              Description="Stats, logos and photos come from NBA.com. Pivot isn't affiliated with the NBA." />
+                                              Description="Stats, logos and photos come from NBA.com, live scores from ESPN. Pivot isn't affiliated with either." />
                         <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="Keyboard and mouse">
                             <Expander.Header>
                                 <controls:SettingCard Style="{StaticResource HeaderCard}" Glyph="&#xE765;" Title="Keyboard and mouse"

@@ -1,9 +1,9 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
-using Pivot.Core.Nba;
 using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
 
@@ -19,6 +19,9 @@ public sealed class LiveScoresTests : IDisposable
     private readonly FakeStatsClient _client = new();
     private readonly MovingTime _clock = new() { Now = Tip.AddHours(1) };
     private int _syncs, _changes;
+    private readonly List<DateOnly> _asked = [];
+    private IReadOnlyList<ScoreboardGame> _board = [];
+    private Exception? _fails;
 
     private sealed class MovingTime : TimeProvider
     {
@@ -57,18 +60,21 @@ public sealed class LiveScoresTests : IDisposable
 
     private LiveScores Live()
     {
-        var live = new LiveScores(_client, Open, () => { _syncs++; return Task.CompletedTask; }, time: _clock);
+        var live = new LiveScores((day, _) =>
+        {
+            _asked.Add(day);
+            return _fails is null ? Task.FromResult(_board) : Task.FromException<IReadOnlyList<ScoreboardGame>>(_fails);
+        }, Open, () => { _syncs++; return Task.CompletedTask; }, time: _clock);
         live.Changed += (_, _) => _changes++;
         return live;
     }
 
-    private static string G(string id, int status, int period, string clock, int away, int home, string text = "") =>
-        $$"""{"gameId":"{{id}}","gameStatus":{{status}},"gameStatusText":"{{text}}","period":{{period}},"gameClock":"{{clock}}","awayTeam":{"score":{{away}} },"homeTeam":{"score":{{home}} } }""";
+    private static ScoreboardGame G(bool final, string text, int away, int home, int awayTeam = Lal, int homeTeam = Bos) =>
+        new(awayTeam, homeTeam, away, home, final, text);
 
-    private void Board(params string[] games) =>
-        _client.MapJsonText("scoreboardv3", $$"""{"scoreboard":{"games":[{{string.Join(",", games)}}] } }""");
+    private void Board(params ScoreboardGame[] games) => _board = games;
 
-    private int Requests => _client.JsonCallCount("scoreboardv3");
+    private int Requests => _asked.Count;
 
     private async Task Tick(LiveScores live, TimeSpan after)
     {
@@ -76,37 +82,82 @@ public sealed class LiveScoresTests : IDisposable
         await live.TickAsync();
     }
 
-    // ---- Reading the scoreboard ----
+    // ---- Reading ESPN's scoreboard ----
 
-    [Theory]
-    [InlineData(2, 3, "PT04M21.00S", "Q3 4:21", "Q3 4:21")]
-    [InlineData(2, 1, "PT12M00.00S", "", "Q1 12:00")]
-    [InlineData(2, 4, "PT00M05.30S", "", "Q4 0:05")]
-    [InlineData(2, 5, "PT02M11.00S", "", "OT1 2:11")]
-    [InlineData(2, 2, "", "Half", "Half-time")]
-    [InlineData(2, 2, "PT00M00.00S", "", "Half-time")]
-    [InlineData(2, 3, "PT12M00.00S", "Halftime  ", "Half-time")]
-    [InlineData(2, 1, "", "End of 1st Qtr", "End of Q1")]
-    [InlineData(2, 2, "nonsense", "", "Q2")]
-    [InlineData(3, 4, "", "Final", "Final")]
-    [InlineData(3, 6, "", "Final/OT2", "Final/OT")]
-    public void Says_where_a_game_stands(int status, int period, string clock, string text, string expected)
+    private static string Event(string state, bool completed, int period, string clock, string away = "66", string home = "68",
+        string name = "STATUS_IN_PROGRESS", string homeId = "13") =>
+        $$"""
+        {"status":{"clock":{{clock}},"period":{{period}},"type":{"name":"{{name}}","state":"{{state}}","completed":{{(completed ? "true" : "false")}} } },
+         "competitions":[{"competitors":[{"id":"{{homeId}}","homeAway":"home","score":"{{home}}"},{"id":"11","homeAway":"away","score":"{{away}}"}]}]}
+        """;
+
+    private static IReadOnlyList<ScoreboardGame> Read(string events)
     {
-        using var doc = JsonDocument.Parse($$"""{"scoreboard":{"games":[{{G("A", status, period, clock, 50, 48, text)}}] } }""");
-        var game = Assert.Single(LiveScoreboard.Parse(doc.RootElement));
-        Assert.Equal(new LiveGame("A", status == 3, 50, 48, expected), game);
+        using var doc = JsonDocument.Parse("{\"events\":[" + events + "]}");
+        return EspnScoreboard.Parse(doc.RootElement);
     }
 
     [Theory]
-    [InlineData("[]")]
-    [InlineData("{}")]
-    [InlineData("""{"scoreboard":null}""")]
-    [InlineData("""{"scoreboard":{"games":[1,{},{"gameId":"A","gameStatus":2,"period":1},{"gameId":"B","gameStatus":2,"period":1,"awayTeam":null,"homeTeam":{"score":"x"}}]}}""")]
-    [InlineData("""{"scoreboard":{"games":[{"gameId":"A","gameStatus":1,"period":0,"awayTeam":{"score":0},"homeTeam":{"score":0}}]}}""")]
-    public void Odd_answers_and_games_not_started_give_nothing(string json)
+    [InlineData("in", false, 3, "396.0", "STATUS_IN_PROGRESS", "Q3 6:36")]
+    [InlineData("in", false, 1, "720", "STATUS_IN_PROGRESS", "Q1 12:00")]
+    [InlineData("in", false, 4, "5.3", "STATUS_IN_PROGRESS", "Q4 0:05")]
+    [InlineData("in", false, 5, "131.0", "STATUS_IN_PROGRESS", "OT1 2:11")]
+    [InlineData("in", false, 2, "0.0", "STATUS_HALFTIME", "Half-time")]
+    [InlineData("in", false, 2, "0.0", "STATUS_END_PERIOD", "Half-time")]
+    [InlineData("in", false, 1, "0.0", "STATUS_END_PERIOD", "End of Q1")]
+    [InlineData("in", false, 2, "null", "STATUS_IN_PROGRESS", "Q2")]
+    [InlineData("post", true, 4, "0.0", "STATUS_FINAL", "Final")]
+    [InlineData("post", true, 6, "0.0", "STATUS_FINAL", "Final/OT")]
+    public void Says_where_a_game_stands(string state, bool completed, int period, string clock, string name, string expected) =>
+        Assert.Equal(new ScoreboardGame(1610612754, Lal, 66, 68, completed, expected),
+            Assert.Single(Read(Event(state, completed, period, clock, name: name))));
+
+    [Fact]
+    public void Games_not_started_postponed_or_unreadable_are_left_out()
     {
-        using var doc = JsonDocument.Parse(json);
-        Assert.Empty(LiveScoreboard.Parse(doc.RootElement));
+        Assert.Empty(Read(Event("pre", false, 0, "0.0", "0", "0", "STATUS_SCHEDULED")));
+        Assert.Empty(Read(Event("post", false, 0, "0.0", "0", "0", "STATUS_POSTPONED")));
+        Assert.Empty(Read(Event("in", false, 1, "60.0", homeId: "132374"))); // not an NBA team (an All-Star side)
+        Assert.Empty(Read(Event("in", false, 1, "60.0", home: "")));
+        Assert.Empty(Read("""1,{},{"status":null},{"status":{"period":1,"type":{"state":"in"}},"competitions":[]}"""));
+        foreach (var json in new[] { "[]", "{}", """{"events":null}""" })
+        {
+            using var doc = JsonDocument.Parse(json);
+            Assert.Empty(EspnScoreboard.Parse(doc.RootElement));
+        }
+    }
+
+    [Fact]
+    public void Knows_all_thirty_teams()
+    {
+        var events = string.Join(",", Enumerable.Range(1, 30).Where(i => i != 11).Select(i => Event("in", false, 1, "60.0", homeId: $"{i}")));
+        var teams = Read(events).Select(g => g.HomeTeamId).Append(1610612754).Order();
+        Assert.Equal(Enumerable.Range(1610612737, 30), teams);
+    }
+
+    private sealed class Answers(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        public Uri? Asked { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        }
+    }
+
+    [Fact]
+    public async Task Asks_for_one_day_and_fails_on_a_refusal_or_a_page_that_is_not_json()
+    {
+        var good = new Answers(HttpStatusCode.OK, "{\"events\":[" + Event("in", false, 3, "396.0") + "]}");
+        Assert.Single(await EspnScoreboard.GetAsync(new HttpClient(good), Day, default));
+        Assert.EndsWith("/nba/scoreboard?dates=20250208", good.Asked!.ToString());
+
+        var refused = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            EspnScoreboard.GetAsync(new HttpClient(new Answers(HttpStatusCode.Forbidden, "")), Day, default));
+        Assert.True(EspnScoreboard.IsRefusal(refused));
+        await Assert.ThrowsAnyAsync<JsonException>(() =>
+            EspnScoreboard.GetAsync(new HttpClient(new Answers(HttpStatusCode.OK, "<html>")), Day, default));
     }
 
     // ---- When it asks ----
@@ -114,15 +165,25 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task One_request_covers_the_days_games()
     {
-        _clock.Now = Tip.AddHours(3.5); // both have tipped off
-        Board(G("G1", 2, 4, "PT01M00.00S", 90, 88), G("G2", 2, 1, "PT06M00.00S", 12, 10), G("Other", 2, 1, "PT06M00.00S", 1, 2));
+        const int Den = 1610612743, Lac = 1610612746;
+        using (var db = Open())
+            db.UpsertSchedule([new ScheduledGame("G3", "2024-25", "Regular Season", Day, Lac, Den, Tip.AddHours(0.5), GameStatus.Scheduled)]);
+        Board(G(false, "Q1 6:00", 12, 10, Den, Lac), G(false, "Q4 1:00", 90, 88), G(false, "Q1 6:00", 1, 2, 1610612754, 1610612740));
         var live = Live();
         await live.TickAsync();
-        Assert.Equal(1, Requests);
-        Assert.Equal("2025-02-08", _client.Calls.Single().Parameters["GameDate"]);
-        Assert.Equal(1, _client.Calls.Single().Options!.MaxAttempts);
-        Assert.Equal(["G1", "G2"], live.Games.Keys.Order());
+        Assert.Equal([Day], _asked);
+        Assert.Equal([new LiveGame("G1", false, 90, 88, "Q4 1:00"), new LiveGame("G3", false, 12, 10, "Q1 6:00")],
+            live.Games.Values.OrderBy(g => g.GameId));
         Assert.Equal(1, _changes);
+    }
+
+    [Fact]
+    public async Task Points_go_by_team_when_the_sources_disagree_on_the_home_side()
+    {
+        Board(G(false, "Q1 6:00", away: 12, home: 10, awayTeam: Bos, homeTeam: Lal));
+        var live = Live();
+        await live.TickAsync();
+        Assert.Equal(new LiveGame("G1", false, 10, 12, "Q1 6:00"), live.Games["G1"]);
     }
 
     [Fact]
@@ -150,7 +211,7 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task Ticks_close_together_ask_once_and_an_unchanged_score_raises_nothing()
     {
-        Board(G("G1", 2, 1, "PT06M00.00S", 12, 10));
+        Board(G(false, "Q1 6:00", 12, 10));
         var live = Live();
         await live.TickAsync();
         await Tick(live, TimeSpan.FromSeconds(5));
@@ -166,7 +227,7 @@ public sealed class LiveScoresTests : IDisposable
     [InlineData(403, 300, 600)]
     public async Task Failures_wait_longer_each_time(int status, int first, int second)
     {
-        _client.AlwaysThrow = new NbaApiException("no", status);
+        _fails = new HttpRequestException("no", null, (HttpStatusCode)status);
         var live = Live();
         await live.TickAsync();
         await Tick(live, TimeSpan.FromSeconds(first - 1));
@@ -182,10 +243,10 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task A_score_that_can_no_longer_be_refreshed_goes_after_three_minutes()
     {
-        Board(G("G1", 2, 1, "PT06M00.00S", 12, 10));
+        Board(G(false, "Q1 6:00", 12, 10));
         var live = Live();
         await live.TickAsync();
-        _client.AlwaysThrow = new NbaApiException("offline");
+        _fails = new HttpRequestException("offline");
         await Tick(live, TimeSpan.FromMinutes(1));
         Assert.Single(live.Games);
         await Tick(live, TimeSpan.FromMinutes(2.5));
@@ -198,12 +259,12 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task A_finished_game_asks_for_its_result_at_growing_gaps_until_it_is_stored()
     {
-        Board(G("G1", 2, 4, "PT00M10.00S", 90, 88));
+        Board(G(false, "Q4 0:10", 90, 88));
         var live = Live();
         await live.TickAsync();
         Assert.Equal(0, _syncs);
 
-        Board(G("G1", 3, 4, "", 92, 88));
+        Board(G(true, "Final", 92, 88));
         await Tick(live, LiveScores.Interval);
         Assert.Equal(1, _syncs);
         Assert.True(live.Games["G1"].IsFinal);
@@ -227,7 +288,7 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task Live_scores_are_never_stored()
     {
-        Board(G("G1", 3, 4, "", 92, 88));
+        Board(G(true, "Final", 92, 88));
         await Live().TickAsync();
         using var db = Open();
         var game = db.GetGame("G1")!;
@@ -240,7 +301,7 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task The_games_page_shows_live_scores_and_then_the_result()
     {
-        Board(G("G1", 2, 3, "PT04M21.00S", 70, 65));
+        Board(G(false, "Q3 4:21", 70, 65));
         var live = Live();
         var vm = new GamesViewModel(Open, () => Day, TimeZoneInfo.Utc, CultureInfo.InvariantCulture, time: _clock, live: live);
         vm.Load();
@@ -263,7 +324,7 @@ public sealed class LiveScoresTests : IDisposable
         vm.ShowLive();
         Assert.Same(same, vm.Games);
 
-        Board(G("G1", 3, 4, "", 101, 99));
+        Board(G(true, "Final", 101, 99));
         await Tick(live, LiveScores.Interval);
         vm.ShowLive();
         Assert.Equal((GameSide.Away, "Final", false), (vm.Games[0].Winner, vm.Games[0].ShownStatus, vm.Games[0].IsUnderWay));
@@ -277,7 +338,7 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task Home_shows_live_scores()
     {
-        Board(G("G1", 2, 2, "", 50, 48, "Half"));
+        Board(G(false, "Half-time", 50, 48));
         var live = Live();
         await live.TickAsync();
         var vm = new HomeViewModel(Open, null, new GameDetailsService(_client, Open, _clock), () => Day, TimeZoneInfo.Utc,
@@ -285,7 +346,7 @@ public sealed class LiveScoresTests : IDisposable
         await vm.Load();
         Assert.Equal((50, "Half-time"), (vm.Today[0].ShownAwayPts, vm.Today[0].ShownStatus));
 
-        Board(G("G1", 2, 3, "PT11M00.00S", 52, 48));
+        Board(G(false, "Q3 11:00", 52, 48));
         await Tick(live, LiveScores.Interval);
         vm.ShowLive();
         Assert.Equal((52, "Q3 11:00"), (vm.Today[0].ShownAwayPts, vm.Today[0].ShownStatus));
@@ -294,7 +355,7 @@ public sealed class LiveScoresTests : IDisposable
     [Fact]
     public async Task The_game_page_shows_the_live_score_and_loads_the_result_after_a_sync()
     {
-        Board(G("G1", 2, 3, "PT04M21.00S", 70, 65));
+        Board(G(false, "Q3 4:21", 70, 65));
         var live = Live();
         var vm = new GameViewModel(Open, new GameDetailsService(_client, Open, _clock), zone: TimeZoneInfo.Utc,
             culture: CultureInfo.InvariantCulture, live: live);
