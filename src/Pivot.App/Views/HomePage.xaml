@@ -105,7 +105,7 @@
                     </ItemsRepeater>
                 </StackPanel>
 
-                <!-- Your players: each one's latest game -->
+                <!-- Your players: what each did in the past three days. Hidden when none of them played. -->
                 <StackPanel x:Name="YourPlayersSection" Spacing="8" Visibility="Collapsed">
                     <TextBlock Text="Your players" Style="{StaticResource SectionTitleStyle}" />
                     <controls:Card x:Name="PlayersPrompt" HorizontalAlignment="Left" Visibility="Collapsed"

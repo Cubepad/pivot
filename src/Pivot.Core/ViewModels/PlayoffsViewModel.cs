@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Playoffs;
 using Pivot.Core.StatSearch;
+using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
@@ -14,6 +15,13 @@ public sealed record ChampionRow(string Season, PlayoffTeam Winner, PlayoffTeam 
 {
     /// <summary>"2012-13", or "2013-14 · 4th title since 1996-97" when it isn't the franchise's first of those.</summary>
     public string SeasonText => Title == 1 ? Season : $"{Season} \u00b7 {Teams.TeamStatText.Ordinal(Title)} title since 1996-97";
+}
+
+/// <summary>An NBA Cup final. The Cup is played during the regular season, so it is only a footnote to the champions.</summary>
+public sealed record CupRow(string GameId, string Season, int WinnerId, string WinnerAbbr, string WinnerName, string LoserName, string Score)
+{
+    /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
+    public override string ToString() => $"{Season}: {WinnerName} beat the {LoserName} {Score}";
 }
 
 /// <summary>The Playoffs screen: a season's bracket with one series opened, the playoff leaders and every champion.</summary>
@@ -46,6 +54,8 @@ public partial class PlayoffsViewModel : ObservableObject
     [ObservableProperty] public partial StatResult? Leaders { get; set; }
     [ObservableProperty] public partial bool LeadersLoading { get; set; }
     [ObservableProperty] public partial IReadOnlyList<ChampionRow> Champions { get; set; } = [];
+    /// <summary>Every NBA Cup final, newest first; read with <see cref="Champions"/>.</summary>
+    [ObservableProperty] public partial IReadOnlyList<CupRow> CupWinners { get; set; } = [];
     [ObservableProperty] public partial string? Error { get; set; }
 
     /// <summary>
@@ -126,8 +136,23 @@ public partial class PlayoffsViewModel : ObservableObject
         });
     }
 
-    /// <summary>Every finished season's champion, newest first, off the calling thread. Never faults.</summary>
-    public Task LoadChampions() => Work(ReadChampions, rows => Champions = rows ?? Champions);
+    /// <summary>Every finished season's champion and the NBA Cup winners, newest first, off the calling thread. Never faults.</summary>
+    public Task LoadChampions() => Work(db => new Winners(ReadChampions(db), ReadCupWinners(db)), rows =>
+    {
+        CupWinners = rows?.Cup ?? CupWinners;
+        Champions = rows?.Champions ?? Champions;
+    });
+
+    private sealed record Winners(IReadOnlyList<ChampionRow> Champions, IReadOnlyList<CupRow> Cup);
+
+    private static List<CupRow> ReadCupWinners(PivotDb db) => db.GetCupFinals().Select(g =>
+    {
+        var home = g.HomePts > g.AwayPts;
+        string Name(int id, string name) => db.GetTeamSeason(id, g.Season) is { } t ? TeamNames.Display(t) : name;
+        var (homeName, awayName) = (Name(g.HomeTeamId, g.HomeName), Name(g.AwayTeamId, g.AwayName));
+        return new CupRow(g.GameId, g.Season, home ? g.HomeTeamId : g.AwayTeamId, home ? g.HomeAbbr : g.AwayAbbr, home ? homeName : awayName,
+            home ? awayName : homeName, home ? $"{g.HomePts}\u2013{g.AwayPts}" : $"{g.AwayPts}\u2013{g.HomePts}");
+    }).ToList();
 
     private static IReadOnlyList<ChampionRow> ReadChampions(PivotDb db)
     {

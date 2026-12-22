@@ -6,7 +6,7 @@
     xmlns:controls="using:Pivot.App.Controls"
     IsTabStop="False">
 
-    <!-- A player on a team: photo, name and position, then the season's averages. Filled in by Render. -->
+    <!-- A player: photo, name and position, then the season's averages. Filled in by Render. -->
     <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" ToolTipService.ToolTip="Open player page">
         <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
             <Grid.ColumnDefinitions>
@@ -31,7 +31,11 @@
                     Background="Transparent" BorderThickness="0" Click="Add_Click" ToolTipService.ToolTip="Add to Compare">
                 <FontIcon Glyph="&#xE710;" FontSize="14" />
             </Button>
-            <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="18">
+            <Button x:Name="Star" Grid.Column="2" Width="32" Height="32" Padding="0" Margin="0,-8,-8,0" VerticalAlignment="Top" Visibility="Collapsed"
+                    Background="Transparent" BorderThickness="0" Click="Star_Click" ToolTipService.ToolTip="Remove from favourites">
+                <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+            </Button>
+            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="18">
                 <controls:ScoreBadge x:Name="Badge" Size="18" IsAverage="True" />
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <TextBlock x:Name="Pts" FontSize="24" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />

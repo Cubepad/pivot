@@ -252,9 +252,9 @@ public sealed partial class HomePage : Page
     {
         var players = ViewModel.YourPlayers;
         if (YourPlayersList.ItemsSource is not IReadOnlyList<SavedPerformance> shown || !shown.SequenceEqual(players)) YourPlayersList.ItemsSource = players;
-        PlayersPrompt.Visibility = players.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlayersPrompt.Visibility = !ViewModel.HasFavouritePlayers ? Visibility.Visible : Visibility.Collapsed;
         YourPlayersList.Visibility = players.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        YourPlayersSection.Visibility = ViewModel.IsLoaded ? Visibility.Visible : Visibility.Collapsed;
+        YourPlayersSection.Visibility = ViewModel.IsLoaded && (players.Count > 0 || !ViewModel.HasFavouritePlayers) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void StandingRows_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

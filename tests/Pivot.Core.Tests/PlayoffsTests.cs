@@ -149,6 +149,14 @@ public sealed class PlayoffsTests : IDisposable
         var champion = Assert.Single(vm.Champions);
         Assert.Equal(("2024-25", 11, 1, "4\u20133", 1), (champion.Season, champion.Winner.TeamId, champion.Loser.TeamId, champion.Score, champion.Title));
 
+        Assert.Empty(vm.CupWinners);
+        using (var db = Open())
+            db.UpsertGames([new Game("C1", "2024-25", SeasonTypes.Cup, new(2024, 12, 17), 1, 2, 81, 97), new Game("C2", "2025-26", SeasonTypes.Cup, new(2025, 12, 16), 1, 3, 124, 113),
+                new Game("C3", "2026-27", SeasonTypes.Cup, new(2026, 12, 15), 1, 3, null, null)]);
+        await vm.LoadChampions();
+        Assert.Equal(["2025-26: Team 1 beat the Team 3 124\u2013113", "2024-25: Team 2 beat the Team 1 97\u201381"], vm.CupWinners.Select(c => c.ToString()));
+        Assert.Equal(("C1", 2, "T2"), (vm.CupWinners[1].GameId, vm.CupWinners[1].WinnerId, vm.CupWinners[1].WinnerAbbr));
+
         vm.Load("2024-25");
         await vm.LoadLeaders();
         Assert.Null(vm.Error);

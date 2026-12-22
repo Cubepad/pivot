@@ -631,6 +631,11 @@ public sealed class PivotDb : IDisposable
         Query(GameSelect + "WHERE g.season = $season AND g.season_type = $type ORDER BY g.date, g.game_id",
             [("$type", SeasonTypes.Playoffs), ("$season", season)], ReadGame);
 
+    /// <summary>Every NBA Cup final with a score, newest first.</summary>
+    public IReadOnlyList<GameSummary> GetCupFinals() =>
+        Query(GameSelect + "WHERE g.season_type = $type AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL ORDER BY g.date DESC",
+            [("$type", SeasonTypes.Cup)], ReadGame);
+
     /// <summary>Seasons with playoff games, newest first.</summary>
     public IReadOnlyList<string> GetPlayoffSeasons() =>
         Query("SELECT DISTINCT season FROM games WHERE season_type = $type ORDER BY season DESC", [("$type", SeasonTypes.Playoffs)], r => r.GetString(0));
@@ -902,7 +907,12 @@ public sealed class PivotDb : IDisposable
         return ReadTeamGames(cmd);
     }
 
-    public IReadOnlyList<RosterLine> GetRoster(int teamId, string season)
+    public IReadOnlyList<RosterLine> GetRoster(int teamId, string season) => ReadRoster(season, "p.team_id", teamId);
+
+    /// <summary>One player's regular season with every team they had; null without a game.</summary>
+    public RosterLine? GetPlayerSeason(int playerId, string season) => ReadRoster(season, "p.player_id", playerId).FirstOrDefault();
+
+    private List<RosterLine> ReadRoster(string season, string column, int id)
     {
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
@@ -911,9 +921,9 @@ public sealed class PivotDb : IDisposable
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
             "LEFT JOIN score_seasons ss ON ss.season = g.season LEFT JOIN players pl ON pl.player_id = p.player_id " +
             "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
-            "AND p.team_id = $team GROUP BY p.player_id ORDER BY SUM(p.min) DESC, p.player_id");
+            $"AND {column} = $id GROUP BY p.player_id ORDER BY SUM(p.min) DESC, p.player_id");
         cmd.Set("$season", season);
-        cmd.Set("$team", teamId);
+        cmd.Set("$id", id);
         using var r = cmd.ExecuteReader();
         var list = new List<RosterLine>();
         while (r.Read())

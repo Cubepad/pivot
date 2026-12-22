@@ -11,8 +11,8 @@ namespace Pivot.Core.ViewModels;
 public sealed record HomeStandings(string Conference, IReadOnlyList<StandingRowVm> Rows);
 
 /// <summary>
-/// The Home page: the latest day's results (sparklines filling in as flows arrive), today's games, each favourite
-/// player's latest game and a standings snapshot per conference. Reads run off the calling thread, one database per
+/// The Home page: the latest day's results (sparklines filling in as flows arrive), today's games, what favourite
+/// players did in the past few days and a standings snapshot per conference. Reads run off the calling thread, one database per
 /// read; state changes go through <c>dispatch</c>; the newest <see cref="Load"/> wins.
 /// </summary>
 public partial class HomeViewModel : ObservableObject
@@ -22,6 +22,8 @@ public partial class HomeViewModel : ObservableObject
 
     private const int StandingsCount = 10;
     private const int MaxFlowFetches = 15;
+    /// <summary>A player's latest game older than this isn't news: they are injured, resting or between seasons.</summary>
+    private const int PlayerGameDays = 3;
     private const string DaySeparator = " · ";
     private const string GameWord = "game";
     private const string GamesWord = "games";
@@ -54,9 +56,13 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<GameListItem> Today { get; set; } = [];
 
-    /// <summary>Each favourite player's latest game, in the order the players were added.</summary>
+    /// <summary>The latest game of each favourite player who has played in the past three days, in the order the players were added.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<SavedPerformance> YourPlayers { get; set; } = [];
+
+    /// <summary>True with any favourite player, also when none of them has played lately.</summary>
+    [ObservableProperty]
+    public partial bool HasFavouritePlayers { get; set; }
 
     /// <summary>One card per favourite's next game or latest result (a shared game once), in favourites order.</summary>
     [ObservableProperty]
@@ -140,7 +146,7 @@ public partial class HomeViewModel : ObservableObject
     }
 
     private sealed record Snapshot(DateOnly? ResultsDate, IReadOnlyList<GameListItem> Results, IReadOnlyList<GameListItem> Today,
-        IReadOnlyList<SavedPerformance> YourPlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
+        IReadOnlyList<SavedPerformance> YourPlayers, bool HasFavouritePlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
         IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets);
 
     private async Task RunAsync(int version, CancellationToken ct)
@@ -205,12 +211,12 @@ public partial class HomeViewModel : ObservableObject
         var results = resultsDate is { } d ? Rows(db, db.GetGamesOn(d), shown, favourites, nowUtc) : new List<GameListItem>();
         var todayGames = db.GetGamesOn(today);
         var todayRows = resultsDate == today ? new List<GameListItem>() : Rows(db, todayGames, shown, favourites, nowUtc);
-        var players = SavedViewModel.ReadFavouritePlayers(db);
+        var players = SavedViewModel.ReadLatestGames(db, today.AddDays(-PlayerGameDays));
 
         var targets = yourTeams.Concat(results)
             .Where(r => GameRows.CanPreview(r) && r.Sparkline == null)
             .Select(r => r.GameId).Distinct().Take(MaxFlowFetches).ToList();
-        return new Snapshot(resultsDate, results, todayRows, players, yourTeams, favourites, ReadStandings(db, favourites),
+        return new Snapshot(resultsDate, results, todayRows, players, Players.FavouritePlayers.Load(db).Count > 0, yourTeams, favourites, ReadStandings(db, favourites),
             today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets);
     }
 
@@ -259,6 +265,7 @@ public partial class HomeViewModel : ObservableObject
         ResultsDate = s.ResultsDate;
         Results = Live(s.Results);
         Today = Live(s.Today);
+        HasFavouritePlayers = s.HasFavouritePlayers;
         YourPlayers = s.YourPlayers;
         YourTeams = Live(s.YourTeams);
         Favourites = s.Favourites;

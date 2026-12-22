@@ -106,6 +106,7 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Empty(vm.Results);
         Assert.Empty(vm.Today);
         Assert.Empty(vm.YourPlayers);
+        Assert.False(vm.HasFavouritePlayers);
         Assert.Empty(vm.Standings);
         Assert.Empty(vm.YourTeams);
         Assert.False(vm.HasFavourites);
@@ -145,22 +146,27 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Your_players_show_each_favourites_latest_game()
+    public async Task Your_players_show_latest_games_of_the_past_three_days()
     {
-        SeedGames(G("OLD", new DateOnly(2025, 2, 5)), G("NEW", new DateOnly(2025, 2, 8)), G("DNP", new DateOnly(2025, 2, 9)));
+        SeedGames(G("GONE", new DateOnly(2025, 2, 6)), G("OLD", new DateOnly(2025, 2, 7)), G("NEW", new DateOnly(2025, 2, 8)), G("DNP", new DateOnly(2025, 2, 9)));
         using (var db = Open())
         {
-            db.UpsertPlayers([new Player(1, "Ann One", 2000, 2025), new Player(2, "Bob Two", 2000, 2025), new Player(3, "Cal New", 2024, 2025)]);
+            db.UpsertPlayers([new Player(1, "Ann One", 2000, 2025), new Player(2, "Bob Two", 2000, 2025), new Player(3, "Cal New", 2024, 2025), new Player(4, "Dee Hurt", 2000, 2025)]);
             PlayerGameLine Line(string game, int player, int pts, double min) => new(game, player, Bos, min, pts, 5, 1, 4, 3, 0, 0, 1, 1, 5, 9, 1, 2, 2, 2, 4);
-            db.UpsertPlayerGameLines([Line("OLD", 1, 30, 30), Line("NEW", 1, 22, 33), Line("DNP", 1, 0, 0), Line("OLD", 2, 11, 20)]);
-            foreach (var id in new[] { 2, 1, 3, 99 }) Pivot.Core.Players.FavouritePlayers.Set(db, id, true);
+            db.UpsertPlayerGameLines([Line("OLD", 1, 30, 30), Line("NEW", 1, 22, 33), Line("DNP", 1, 0, 0), Line("OLD", 2, 11, 20), Line("GONE", 4, 40, 40), Line("DNP", 4, 0, 0)]);
+            foreach (var id in new[] { 2, 4, 1, 3, 99 }) Pivot.Core.Players.FavouritePlayers.Set(db, id, true);
         }
         var vm = Vm();
         await vm.Load();
 
-        Assert.Equal([("Bob Two", "OLD", 11), ("Ann One", "NEW", 22), ("Cal New", "", 0)], vm.YourPlayers.Select(p => (p.Name, p.GameId, p.Pts)));
-        Assert.Equal("No games yet", vm.YourPlayers[2].GameText);
+        Assert.Equal([("Bob Two", "OLD", 11), ("Ann One", "NEW", 22)], vm.YourPlayers.Select(p => (p.Name, p.GameId, p.Pts)));
+        Assert.True(vm.HasFavouritePlayers);
         Assert.False(vm.HasFavourites); // that is about teams
+
+        using (var db = Open())
+            foreach (var id in new[] { 1, 2 }) Pivot.Core.Players.FavouritePlayers.Set(db, id, false);
+        await vm.Load();
+        Assert.Equal((0, true), (vm.YourPlayers.Count, vm.HasFavouritePlayers)); // nobody lately: not the same as no favourites
     }
 
     [Fact]

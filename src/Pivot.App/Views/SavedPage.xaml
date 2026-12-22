@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
+    xmlns:views="using:Pivot.App.Views"
     xmlns:vm="using:Pivot.Core.ViewModels"
     NavigationCacheMode="Enabled">
 
@@ -32,9 +33,9 @@
             <controls:PerformanceCard Performance="{x:Bind}" />
         </DataTemplate>
 
-        <!-- A favourite player: the same card, with a star to unpin them. -->
-        <DataTemplate x:Key="PlayerTemplate" x:DataType="vm:SavedPerformance">
-            <controls:PerformanceCard Performance="{x:Bind}" ShowStar="True" StarClick="PlayerStar_Click" />
+        <!-- A favourite player: the card rosters use, with a star to unpin them. -->
+        <DataTemplate x:Key="PlayerTemplate" x:DataType="views:RosterItem">
+            <controls:RosterCard Player="{x:Bind}" ShowStar="True" Open="Player_Open" StarClick="PlayerStar_Click" />
         </DataTemplate>
 
         <DataTemplate x:Key="ComparisonTemplate" x:DataType="vm:SavedItem">
@@ -75,8 +76,8 @@
                         <TextBlock Text="Favourite players" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <TextBlock x:Name="PlayersCount" Style="{StaticResource CountStyle}" />
                     </StackPanel>
-                    <TextBlock x:Name="PlayersHint" Style="{StaticResource HintStyle}" Text="Star a player on their page to see their latest game here." TextWrapping="Wrap" />
-                    <ItemsRepeater x:Name="PlayersList" ItemTemplate="{StaticResource PlayerTemplate}" AutomationProperties.Name="Favourite players, latest games">
+                    <TextBlock x:Name="PlayersHint" Style="{StaticResource HintStyle}" Text="Star a player on their page to keep them here." TextWrapping="Wrap" />
+                    <ItemsRepeater x:Name="PlayersList" ItemTemplate="{StaticResource PlayerTemplate}" AutomationProperties.Name="Favourite players">
                         <ItemsRepeater.Layout><controls:CardGridLayout /></ItemsRepeater.Layout>
                     </ItemsRepeater>
                 </StackPanel>

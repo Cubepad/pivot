@@ -58,7 +58,8 @@ public sealed partial class PlayoffsPage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
-            _scroll.TryApply();
+            // The leaders and champions arrive later; an empty tab would use up the offset. Each applies it on arrival.
+            if (Tabs.SelectedItem == BracketTab || (Tabs.SelectedItem == LeadersTab ? ViewModel.Leaders is not null : ViewModel.Champions.Count > 0)) _scroll.TryApply();
         };
         Unloaded += (_, _) => _shell.SyncCompleted -= OnSyncCompleted;
     }
@@ -70,10 +71,10 @@ public sealed partial class PlayoffsPage : Page, IPageState
         ShowTab();
     }
 
-    private sealed record State(string? Tab, string Season, int Round, string Conference, int Slot, int Ranking, double Scroll);
+    private sealed record State(string? Tab, string Season, int Round, string Conference, int Slot, int Ranking, bool CupOpen, double Scroll);
 
     public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.Season, ViewModel.Selected?.Round ?? -1, ViewModel.Selected?.Conference ?? "",
-        ViewModel.Selected?.Slot ?? 0, RankingBox.SelectedIndex, _scroll.Offset);
+        ViewModel.Selected?.Slot ?? 0, RankingBox.SelectedIndex, CupExpander.IsExpanded, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous.</summary>
     public void RestoreState(object state)
@@ -86,6 +87,7 @@ public sealed partial class PlayoffsPage : Page, IPageState
         if (s.Ranking >= 0) RankingBox.SelectedIndex = s.Ranking;
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         _filling = false;
+        CupExpander.IsExpanded = s.CupOpen;
         if (s.Ranking >= 0) ViewModel.LeaderRanking = PlayersViewModel.Rankings[s.Ranking];
         ShowTab();
         _scroll.Request(s.Scroll);
@@ -137,6 +139,8 @@ public sealed partial class PlayoffsPage : Page, IPageState
                 RenderMessage();
                 break;
             case nameof(PlayoffsViewModel.Champions):
+                CupList.ItemsSource = ViewModel.CupWinners; // read together
+                CupExpander.Visibility = Visible(ViewModel.CupWinners.Count > 0);
                 ChampionsRepeater.ItemsSource = ViewModel.Champions;
                 RenderMessage();
                 _scroll.TryApply();
@@ -154,7 +158,7 @@ public sealed partial class PlayoffsPage : Page, IPageState
         var tab = Tabs.SelectedItem;
         BracketPanel.Visibility = Visible(tab == BracketTab);
         LeadersPanel.Visibility = Visible(tab == LeadersTab);
-        ChampionsRepeater.Visibility = Visible(tab == ChampionsTab);
+        ChampionsPanel.Visibility = Visible(tab == ChampionsTab);
         SeasonBox.Visibility = Visible(tab != ChampionsTab);
         RankingBox.Visibility = Visible(tab == LeadersTab);
         if (tab == LeadersTab) _ = ViewModel.LoadLeaders();
@@ -247,13 +251,13 @@ public sealed partial class PlayoffsPage : Page, IPageState
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (_filling || ChampionsRepeater is null) return;
+        if (_filling || ChampionsPanel is null) return;
         var shown = BracketPanel.Visibility == Visibility.Visible ? BracketTab : LeadersPanel.Visibility == Visibility.Visible ? LeadersTab : ChampionsTab;
         if (shown == Tabs.SelectedItem) return; // the bar raises this again when it loads
         _scroll.Cancel();
         PageScroll.ChangeView(null, 0, null, true);
         ShowTab();
-        if (IsLoaded) Motion.Enter(new FrameworkElement[] { BracketPanel, LeadersPanel, ChampionsRepeater }.First(p => p.Visibility == Visibility.Visible));
+        if (IsLoaded) Motion.Enter(new FrameworkElement[] { BracketPanel, LeadersPanel, ChampionsPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     private void RankingBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -294,6 +298,11 @@ public sealed partial class PlayoffsPage : Page, IPageState
     private void Leader_Click(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is StatResultItem { Row.PlayerId: var id }) _navigator.Go("Player", id);
+    }
+
+    private void Cup_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CupRow { GameId: var id }) _navigator.Go("Game", id);
     }
 
     private void Champion_Click(object sender, RoutedEventArgs e)

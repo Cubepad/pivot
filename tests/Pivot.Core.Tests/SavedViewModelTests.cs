@@ -112,13 +112,24 @@ public sealed class SavedViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Favourite_players_show_their_latest_game_until_removed()
+    public void Favourite_players_show_their_season_until_removed()
     {
         AddGame();
+        using (var db = Open()) // traded after G1
+        {
+            db.UpsertPlayerGameLines([new PlayerGameLine("G2", 1, 1610612747, 24.4, 12, 4, 1, 3, 1, 0, 0, 0, 1, 4, 10, 1, 4, 3, 4, -2)]);
+            db.SetPlayerPositions([(1, "G-F")]);
+        }
         var vm = new SavedViewModel(Open, () => new DateOnly(2026, 2, 1));
         vm.SetFavouritePlayer(2, true);
         vm.SetFavouritePlayer(1, true);
-        Assert.Equal([("Bob Two", ""), ("Ann One", "G1")], vm.Players.Select(p => (p.Name, p.GameId)));
+        Assert.Equal([new FavouritePlayer(2, "Bob Two", 0, "", "", null)], vm.Players.Take(1)); // hasn't played
+        var ann = vm.Players[1];
+        Assert.Equal(("Ann One", "LAL", "2025-26", 2), (ann.Name, ann.TeamAbbr, ann.Season, ann.Averages!.Games)); // the new team, both teams' games
+        Assert.Equal(("20.0", "7.0", "5.0", "30.0", "+3.0", "G-F"), (ann.Averages.Pts, ann.Averages.Reb, ann.Averages.Ast, ann.Averages.Min, ann.Averages.PlusMinus, ann.Averages.Line!.Position));
+        var before = vm.Players;
+        vm.Load();
+        Assert.Equal(before, vm.Players); // equal, so the cards stay
         Assert.Empty(vm.Performances); // a favourite isn't a saved performance
         Assert.Empty(vm.Teams);
         vm.SetFavouritePlayer(2, false);

@@ -127,16 +127,42 @@
                     </ListView>
                 </StackPanel>
 
-                <ItemsRepeater x:Name="ChampionsRepeater" Visibility="Collapsed" AutomationProperties.Name="Champions">
-                    <ItemsRepeater.Layout>
-                        <controls:CardGridLayout />
-                    </ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="core:ChampionRow">
-                            <controls:ChampionCard Item="{x:Bind}" Click="Champion_Click" />
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
+                <StackPanel x:Name="ChampionsPanel" Spacing="{StaticResource Space24}" Visibility="Collapsed">
+                    <ItemsRepeater x:Name="ChampionsRepeater" AutomationProperties.Name="Champions">
+                        <ItemsRepeater.Layout>
+                            <controls:CardGridLayout />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="core:ChampionRow">
+                                <controls:ChampionCard Item="{x:Bind}" Click="Champion_Click" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+
+                    <!-- Not a playoff title, so it stays closed below the champions. -->
+                    <Expander x:Name="CupExpander" Header="NBA Cup winners" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <ListView x:Name="CupList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Cup_Click" Margin="-12,-8"
+                                  ItemContainerStyle="{StaticResource RowStyle}" AutomationProperties.Name="NBA Cup winners">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="core:CupRow">
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="64" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <controls:TeamLogo Grid.Column="1" Abbreviation="{x:Bind WinnerAbbr}" Season="{x:Bind Season}" TeamId="{x:Bind WinnerId}" Size="28" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind WinnerName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"><Run Text="{x:Bind Score}" /> <Run Text="over the" /> <Run Text="{x:Bind LoserName}" /></TextBlock>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Expander>
+                </StackPanel>
             </Grid>
         </ScrollViewer>
 

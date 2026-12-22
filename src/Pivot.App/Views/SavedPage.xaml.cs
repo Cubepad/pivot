@@ -74,7 +74,7 @@ public sealed partial class SavedPage : Page, IPageState
     private void Render()
     {
         Show(TeamsList, TeamsHint, TeamsCount, ViewModel.Teams.Select(t => new TeamCardItem(t, ViewModel.Season)).ToList());
-        Show(PlayersList, PlayersHint, PlayersCount, ViewModel.Players.ToList());
+        Show(PlayersList, PlayersHint, PlayersCount, ViewModel.Players.Select(p => RosterItem.From(p, Core.Seasons.Current(DateOnly.FromDateTime(DateTime.Now)))).ToList());
         Show(PerformancesList, PerformancesHint, PerformancesCount, ViewModel.Performances.ToList());
         RenderGames();
         Show(ComparisonsList, ComparisonsHint, ComparisonsCount, ViewModel.Items.ToList());
@@ -135,7 +135,7 @@ public sealed partial class SavedPage : Page, IPageState
 
     private void PlayerStar_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not PerformanceCard { Performance: { } player }) return;
+        if (sender is not RosterCard { Player: { } player }) return;
         SetFavouritePlayer(player.PlayerId, false);
         OfferUndo($"{player.Name} removed from favourites", () => SetFavouritePlayer(player.PlayerId, true));
     }
@@ -168,6 +168,11 @@ public sealed partial class SavedPage : Page, IPageState
     private void Team_Click(object sender, RoutedEventArgs e)
     {
         if (sender is TeamCard { Item.Team.TeamId: var id }) _navigator.Go("Team", new TeamRef(id, ViewModel.Season.Length > 0 ? ViewModel.Season : null));
+    }
+
+    private void Player_Open(object sender, RoutedEventArgs e)
+    {
+        if (sender is RosterCard { Player.PlayerId: var id }) _navigator.Go("Player", id);
     }
 
     private void Game_Click(object sender, RoutedEventArgs e)

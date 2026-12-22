@@ -25,15 +25,16 @@ public sealed record SavedItem(long Id, string Name, string PlayersText, string 
     public override string ToString() => $"{Name}, {PlayersText}";
 }
 
-/// <summary>
-/// One player's game: the headline numbers, and lines of text for the rest. <see cref="GameId"/> is empty for a favourite
-/// player who hasn't played yet.
-/// </summary>
+/// <summary>One player's game: the headline numbers, and lines of text for the rest.</summary>
 public sealed record SavedPerformance(string GameId, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season,
     int Pts, int Reb, int Ast, string GameText, string DateText, string ShootingText, string OtherText, double? Score = null)
 {
-    public override string ToString() => GameId.Length == 0 ? $"{Name}: {GameText}" : $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
+    public override string ToString() => $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
 }
+
+/// <summary>A favourite player with their averages from the last regular season they played in, and the team they ended it with.</summary>
+/// <param name="Averages">Null for one who hasn't played a regular season game yet; the team and season are then empty.</param>
+public sealed record FavouritePlayer(int PlayerId, string Name, int TeamId, string TeamAbbr, string Season, RosterRow? Averages);
 
 /// <summary>What the user kept: favourite teams and players, games, players' performances and comparisons.</summary>
 public partial class SavedViewModel : ObservableObject
@@ -52,8 +53,8 @@ public partial class SavedViewModel : ObservableObject
     /// <summary>Favourite teams, in the order they were added.</summary>
     [ObservableProperty] public partial IReadOnlyList<TeamListItem> Teams { get; set; } = [];
 
-    /// <summary>Each favourite player's latest game, in the order the players were added.</summary>
-    [ObservableProperty] public partial IReadOnlyList<SavedPerformance> Players { get; set; } = [];
+    /// <summary>Favourite players, in the order they were added.</summary>
+    [ObservableProperty] public partial IReadOnlyList<FavouritePlayer> Players { get; set; } = [];
 
     /// <summary>Saved games, most recently saved first.</summary>
     [ObservableProperty] public partial IReadOnlyList<GameListItem> Games { get; set; } = [];
@@ -96,17 +97,23 @@ public partial class SavedViewModel : ObservableObject
     /// <summary>A fetched flow writes a new status without the day; one that changed nothing keeps the old.</summary>
     private static GameListItem Redated(GameListItem before, GameListItem after) => after.Status == before.Status ? after : Dated(after);
 
-    /// <summary>Each favourite player's latest game, in the order added. One who hasn't played yet is listed without a game.</summary>
-    internal static IReadOnlyList<SavedPerformance> ReadFavouritePlayers(PivotDb db)
+    private static List<FavouritePlayer> ReadFavouritePlayers(PivotDb db)
     {
-        var list = new List<SavedPerformance>();
+        var list = new List<FavouritePlayer>();
         foreach (var id in FavouritePlayers.Load(db))
         {
-            if (db.LatestPlayerGameId(id) is { } gameId && ReadPerformance(db, gameId, id) is { } latest) list.Add(latest);
-            else if (db.GetPlayer(id) is { } player) list.Add(new SavedPerformance("", id, player.Name, 0, "", "", 0, 0, 0, "No games yet", "", "", ""));
+            if (db.GetPlayer(id) is not { } player) continue;
+            if (db.LatestRegularSeason(id) is { } season && db.GetPlayerSeason(id, season) is { } line && db.GetPlayerAverages(id, season) is { TeamId: var team })
+                list.Add(new FavouritePlayer(id, player.Name, team, db.GetTeamSeason(team, season)?.Abbreviation ?? "", season, TeamViewModel.RosterOf(line)));
+            else list.Add(new FavouritePlayer(id, player.Name, 0, "", "", null));
         }
         return list;
     }
+
+    /// <summary>The latest game of each favourite player who has played on or after a day, in the order the players were added.</summary>
+    internal static IReadOnlyList<SavedPerformance> ReadLatestGames(PivotDb db, DateOnly since) =>
+        FavouritePlayers.Load(db).Select(id => db.LatestPlayerGameId(id) is { } gameId && db.GetGame(gameId) is { } g && g.Date >= since
+            ? ReadPerformance(db, gameId, id) : null).OfType<SavedPerformance>().ToList();
 
     /// <summary>Null when the game or the player's line in it is no longer in the database.</summary>
     private static SavedPerformance? ReadPerformance(PivotDb db, string gameId, int playerId)

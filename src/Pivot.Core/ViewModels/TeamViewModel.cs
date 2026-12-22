@@ -261,7 +261,7 @@ public partial class TeamViewModel : ObservableObject
             GameStatusText.Unplayed(g, zone, culture), g.HomeTeamId, g.AwayTeamId);
     }
 
-    private static RosterRow RosterOf(RosterLine r)
+    internal static RosterRow RosterOf(RosterLine r)
     {
         var n = Math.Max(1, r.Games);
         string Avg(double total) => (total / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);

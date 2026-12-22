@@ -57,8 +57,35 @@ public sealed record RosterItem(int PlayerId, int TeamId, string Season, string 
 {
     public Visibility PositionVisibility => Position.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>"Guard-Forward · 28 games".</summary>
-    public string PositionAndGames => (Position.Length > 0 ? Position + " \u00b7 " : "") + (Games == "1" ? "1 game" : $"{Games} games");
+    /// <summary>The card's second line: "Guard-Forward · 28 games".</summary>
+    public string Caption { get; init; } = (Position.Length > 0 ? Position + " \u00b7 " : "") + GamesText(Games);
+
+    internal static string GamesText(string games) => games == "1" ? "1 game" : $"{games} games";
+
+    /// <summary>A roster's player, or a favourite with the season they last played.</summary>
+    public static RosterItem From(RosterRow r, int teamId, string season)
+    {
+        var position = Core.Players.Positions.Name(r.Line?.Position);
+        return new RosterItem(r.PlayerId, teamId, season, r.Name, position, r.Games.ToString(CultureInfo.InvariantCulture),
+            r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Add {r.Name} to Compare",
+            $"{r.Name}{(position.Length > 0 ? ", " + position : "")}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
+            $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN);
+    }
+
+    /// <summary>A favourite player: the team, the position, and the games, or the season when it isn't the current one.</summary>
+    public static RosterItem From(FavouritePlayer p, string currentSeason)
+    {
+        if (p.Averages is not { } averages)
+            return new RosterItem(p.PlayerId, 0, "", p.Name, "", "0", "", "", "", "", "", "", "", "", $"{p.Name}: no regular season games yet", double.NaN)
+                { Caption = "No regular season games yet" };
+        var item = From(averages, p.TeamId, p.Season);
+        var old = p.Season != currentSeason;
+        return item with
+        {
+            Caption = string.Join(" \u00b7 ", new[] { p.TeamAbbr, item.Position, old ? p.Season : GamesText(item.Games) }.Where(s => s.Length > 0)),
+            AutomationName = $"{p.TeamAbbr}, {(old ? p.Season + ", " : "")}{item.AutomationName}",
+        };
+    }
 
     /// <summary>"35.0 MIN · 50.7% FG · 28.6% 3PT · +2.1 +/−"; a percentage without a shot is left out.</summary>
     public string OtherText => string.Join(" \u00b7 ", new[] { $"{Min} MIN", Share(FgPct, "FG"), Share(Fg3Pct, "3PT"), $"{PlusMinus} +/\u2212" }.Where(s => s.Length > 0));
@@ -503,11 +530,7 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderRoster()
     {
-        var items = _rosterSort.Order(ViewModel.Roster).Select(r => new RosterItem(r.PlayerId, ViewModel.TeamId, ViewModel.Season,
-            r.Name, Core.Players.Positions.Name(r.Line?.Position), r.Games.ToString(CultureInfo.InvariantCulture),
-            r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Add {r.Name} to Compare",
-            $"{r.Name}{(r.Line?.Position is { Length: > 0 } at ? ", " + Core.Players.Positions.Name(at) : "")}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
-            $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN)).ToList();
+        var items = _rosterSort.Order(ViewModel.Roster).Select(r => RosterItem.From(r, ViewModel.TeamId, ViewModel.Season)).ToList();
         foreach (var heading in RosterHeader.Children.OfType<Button>())
             if (heading.Tag is string key) SortHeading.Fill(heading, _rosterSort, key, key == "PM" ? "+/\u2212" : key);
         var cards = _rosterView != "List";
