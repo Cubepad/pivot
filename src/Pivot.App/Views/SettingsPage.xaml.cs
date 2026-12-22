@@ -72,7 +72,7 @@ public sealed partial class SettingsPage : Page
     {
         get
         {
-            var v = Windows.ApplicationModel.Package.Current.Id.Version;
+            var v = typeof(App).Assembly.GetName().Version!;
             return $"Pivot {v.Major}.{v.Minor}.{v.Build}";
         }
     }
@@ -92,7 +92,7 @@ public sealed partial class SettingsPage : Page
         LocalModelState.Ready => "Works out questions the built-in reader can't. It runs on this PC, so what you type stays here. "
             + (asked == 0 ? "Not needed so far." : $"Asked {Times(asked)} so far, and helped {(helped == asked ? "every time" : helped == 0 ? "none of them" : Times(helped))}."),
         LocalModelState.NeedsSetup => "Windows can set up its own AI to work out harder questions. It runs on this PC.",
-        _ => "This PC doesn't have Windows' on-device AI. Advanced search uses its built-in reader.",
+        _ => "Windows' on-device AI isn't available here. Advanced search uses its built-in reader.",
     };
 
     private static string Times(int n) => n switch { 1 => "once", 2 => "twice", _ => $"{n:N0} times" };
@@ -219,8 +219,14 @@ public sealed partial class SettingsPage : Page
         try
         {
             // Windows keeps a packaged app's local files under its own package folder; File Explorer needs that real path.
-            var folder = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "Local", "Pivot");
-            if (!Directory.Exists(folder)) folder = AppServices.DataFolder;
+            // The standalone .exe isn't a package, and keeps them where they say they are.
+            var folder = AppServices.DataFolder;
+            try
+            {
+                var real = Path.Combine(Windows.Storage.ApplicationData.Current.LocalCacheFolder.Path, "Local", "Pivot");
+                if (Directory.Exists(real)) folder = real;
+            }
+            catch (InvalidOperationException) { }
             if (!await Windows.System.Launcher.LaunchFolderPathAsync(folder)) ViewModel.Error = "Windows couldn't open " + folder;
         }
         catch (Exception ex) { ViewModel.Error = ex.Message; }

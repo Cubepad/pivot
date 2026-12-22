@@ -4,6 +4,12 @@
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Pivot.App</RootNamespace>
+    <!-- Shown in Settings and on the .exe. Keep Package.appxmanifest the same. -->
+    <Version>1.1.1</Version>
+    <Product>Pivot</Product>
+    <AssemblyTitle>Pivot</AssemblyTitle>
+    <Company>David Olaniyan</Company>
+    <Copyright>Copyright © 2026 David Olaniyan</Copyright>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('Assets\AppIcon.ico')">Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x86;x64;ARM64</Platforms>

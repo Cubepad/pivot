@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # Local agent workspace
 .superpowers/
+
+# Built by tools/release.ps1
+release/

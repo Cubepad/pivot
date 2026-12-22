@@ -71,29 +71,11 @@ Scores start in 1983-84. Before that, too much of the box score went unrecorded 
 
 ## Installing
 
-There's no ready-made download yet, so for now you build Pivot yourself.
+Download the .exe from the [latest release](https://github.com/Cubepad/pivot/releases/latest) and open it. There's nothing to install, and it needs a 64-bit PC (x64) with Windows 11, or Windows 10 version 2004 or later.
 
-**You'll need**
+Pivot isn't signed with a paid certificate, so Windows may say it doesn't recognise the app. If you're happy to run it, choose **More info**, then **Run anyway**. On PCs with Smart App Control turned on, Windows blocks unsigned apps completely; there you can only [build it yourself](#building-it-yourself).
 
-- Windows 11, or Windows 10 version 2004 or later
-- [Visual Studio](https://visualstudio.microsoft.com/) with the **WinUI application development** workload
-- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
-- Developer Mode turned on in Windows settings
-
-**Then**
-
-1. Get the code:
-
-   ```powershell
-   git clone https://github.com/Cubepad/pivot.git
-   ```
-
-2. Open `Pivot.slnx` in Visual Studio, choose **x64** and **Pivot.App (Package)**, and press **F5**. Pivot is now in your Start menu.
-3. Optional, for a build that opens faster: close Pivot and run this from the project folder.
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File tools\install.ps1
-   ```
+The first start takes a few seconds longer while Pivot unpacks itself. To update, download the newer .exe; your stats and favourites stay.
 
 The first time it opens, Pivot downloads this season, then works back through the older ones in the background. You can use it while it does. It asks NBA.com for things slowly on purpose, so the full history takes a while.
 
@@ -122,6 +104,32 @@ To run the tests:
 ```powershell
 dotnet test tests/Pivot.Core.Tests
 ```
+
+## Building it yourself
+
+**You'll need**
+
+- Windows 11, or Windows 10 version 2004 or later
+- [Visual Studio](https://visualstudio.microsoft.com/) with the **WinUI application development** workload
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
+- Developer Mode turned on in Windows settings
+
+**Then**
+
+1. Get the code:
+
+   ```powershell
+   git clone https://github.com/Cubepad/pivot.git
+   ```
+
+2. Open `Pivot.slnx` in Visual Studio, choose **x64** and **Pivot.App (Package)**, and press **F5**. Pivot is now in your Start menu.
+3. Optional, for a build that opens faster: close Pivot and run this from the project folder.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\install.ps1
+   ```
+
+To make the single .exe, run `tools\release.ps1`. It ends up in the `release` folder.
 
 ## Good to know
 
