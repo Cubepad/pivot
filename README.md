@@ -127,4 +127,8 @@ dotnet test tests/Pivot.Core.Tests
 
 Pivot is a personal project. It isn't affiliated with or endorsed by the NBA, its teams or ESPN. Team names, logos and player photos belong to their owners and aren't part of this code; the app downloads them as it needs them, and they appear here only in screenshots. NBA.com's stats service is unofficial and can change without notice, so something may stop working until Pivot is updated.
 
+## License
+
+The source code is under the [PolyForm Noncommercial License 1.0.0](LICENSE): you may use, copy and change it for non-commercial purposes only. Commercial use needs written permission. The Pivot name and logo are not licensed.
+
 Found a problem or have an idea? [Open an issue](https://github.com/Cubepad/pivot/issues).
