@@ -41,6 +41,31 @@ internal static class ResultLook
     private static SolidColorBrush Solid(Rgb c) => new(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B));
 }
 
+/// <summary>One game's "W" or "L" as a badge. Anything else ("Not final") shows nothing.</summary>
+public sealed partial class ResultBadge : UserControl
+{
+    public static readonly DependencyProperty ResultProperty = DependencyProperty.Register(nameof(Result),
+        typeof(string), typeof(ResultBadge), new PropertyMetadata("", (d, _) => ((ResultBadge)d).Update()));
+
+    private readonly Border _badge = ResultLook.Badge();
+
+    public ResultBadge()
+    {
+        IsTabStop = false;
+        (_badge.Height, _badge.Width) = (22, 22);
+        Content = _badge;
+        ActualThemeChanged += (_, _) => Update(); // the tints follow it
+    }
+
+    public string Result { get => (string)GetValue(ResultProperty); set => SetValue(ResultProperty, value); }
+
+    private void Update()
+    {
+        _badge.Visibility = Result is "W" or "L" ? Visibility.Visible : Visibility.Collapsed;
+        if (Result is "W" or "L") ResultLook.Paint(_badge, Result, ResultLook.BrushesFor(Result == "W", ActualTheme));
+    }
+}
+
 /// <summary>A team's streak, "W 5" or "L 3", as one badge. Anything else is plain text.</summary>
 public sealed partial class StreakBadge : UserControl
 {

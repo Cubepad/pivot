@@ -10,6 +10,22 @@
         <DataTemplate x:Key="GameCardTemplate" x:DataType="vm:GameListItem">
             <controls:GameCard Game="{x:Bind}" Click="GameCard_Click" FlowWanted="GameCard_FlowWanted" />
         </DataTemplate>
+        <Style x:Key="DayCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="TodayCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource DayCaptionStyle}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="DayMarkStyle" TargetType="Border">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="3" />
+            <Setter Property="CornerRadius" Value="1.5" />
+            <Setter Property="Margin" Value="0,5,0,0" />
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        </Style>
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
@@ -17,59 +33,108 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Title and day picker -->
+                <!-- Title, the way back to today, and a calendar for days further off -->
+                <StackPanel Spacing="12">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Games" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="‹" Click="Previous_Click" VerticalAlignment="Center" MinWidth="40"
-                            IsEnabled="{x:Bind ViewModel.HasPrevious, Mode=OneWay}"
-                            ToolTipService.ToolTip="Previous game day" AutomationProperties.Name="Previous game day" />
-                    <CalendarDatePicker x:Name="DatePicker" Grid.Column="2" VerticalAlignment="Center" MinWidth="160"
-                                        DateFormat="{}{dayofweek.abbreviated} {day.integer} {month.abbreviated} {year.full}"
+                    <Button x:Name="TodayButton" Grid.Column="1" Content="Today" Click="Today_Click" VerticalAlignment="Center" Visibility="Collapsed" />
+                    <CalendarDatePicker x:Name="DatePicker" Grid.Column="2" VerticalAlignment="Center" MinWidth="168"
+                                        DateFormat="{}{month.full} {year.full}" ToolTipService.ToolTip="Pick a day"
                                         AutomationProperties.Name="Game day" DateChanged="DatePicker_DateChanged" />
-                    <Button Grid.Column="3" Content="›" Click="Next_Click" VerticalAlignment="Center" MinWidth="40"
-                            IsEnabled="{x:Bind ViewModel.HasNext, Mode=OneWay}"
-                            ToolTipService.ToolTip="Next game day" AutomationProperties.Name="Next game day" />
                 </Grid>
+                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
+                </StackPanel>
 
-                <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
 
-                <!-- The week around the day shown, with each day's number of games. The days are built in code. -->
-                <Grid x:Name="WeekPanel" Grid.Row="2" ColumnSpacing="8" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Button Click="PreviousWeek_Click" VerticalAlignment="Stretch" Width="32" Padding="0" Background="Transparent" BorderThickness="0"
-                            IsEnabled="{x:Bind ViewModel.HasPreviousWeek, Mode=OneWay}"
-                            ToolTipService.ToolTip="Previous week" AutomationProperties.Name="Previous week">
-                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
-                    </Button>
-                    <Grid x:Name="WeekDays" Grid.Column="1" ColumnSpacing="8" />
-                    <Button Grid.Column="2" Click="NextWeek_Click" VerticalAlignment="Stretch" Width="32" Padding="0" Background="Transparent" BorderThickness="0"
-                            IsEnabled="{x:Bind ViewModel.HasNextWeek, Mode=OneWay}"
-                            ToolTipService.ToolTip="Next week" AutomationProperties.Name="Next week">
-                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
-                    </Button>
-                </Grid>
+                <!-- The week around the day shown, as one bar: each day with its number of games. The days are built in code. The day
+                     shown is marked like a selected tab, not filled with the accent colour. -->
+                <Border x:Name="WeekPanel" Grid.Row="1" Visibility="Collapsed" Padding="4" CornerRadius="8" BorderThickness="1"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <Border.Resources>
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="TextFillColorPrimaryBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBorderBrushCheckedDisabled" ResourceKey="SubtleFillColorTransparentBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+                                <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorPrimaryBrush" />
+                                <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="TextFillColorPrimaryBrush" />
+                            </ResourceDictionary>
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </Border.Resources>
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Click="PreviousWeek_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
+                                IsEnabled="{x:Bind ViewModel.HasPreviousWeek, Mode=OneWay}"
+                                ToolTipService.ToolTip="Previous week" AutomationProperties.Name="Previous week">
+                            <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                        </Button>
+                        <Grid x:Name="WeekDays" Grid.Column="1" ColumnSpacing="4" />
+                        <Button Grid.Column="2" Click="NextWeek_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
+                                IsEnabled="{x:Bind ViewModel.HasNextWeek, Mode=OneWay}"
+                                ToolTipService.ToolTip="Next week" AutomationProperties.Name="Next week">
+                            <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                        </Button>
+                    </Grid>
+                </Border>
 
                 <!-- Empty day, or nothing synced yet -->
-                <TextBlock x:Name="MessageText" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,64"
+                <TextBlock x:Name="MessageText" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,64"
                            Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            Visibility="Collapsed" />
 
                 <!-- The day's games as a card grid. The negative side margins and padding put the scrollbar at the window edge. -->
-                <ScrollViewer x:Name="GamesScroll" Grid.Row="3" Margin="-32,0" Padding="32,0">
+                <ScrollViewer x:Name="GamesScroll" Grid.Row="2" Margin="-32,0" Padding="32,0">
                     <ItemsRepeater x:Name="GamesList" ItemTemplate="{StaticResource GameCardTemplate}"
                                    AutomationProperties.Name="Games on this day" Margin="0,0,0,32">
                         <ItemsRepeater.Layout>

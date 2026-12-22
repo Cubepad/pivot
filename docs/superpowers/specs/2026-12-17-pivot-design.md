@@ -205,3 +205,11 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 - **Era filter (decided):** a control in search and in the other filters (Players, Compare, records, Playoffs) that keeps only players and stats of one era: all seasons, complete box scores (1983-84 on) or play-by-play (1996-97 on). The choice is remembered.
 - **Download:** about 200 to 300 requests, once, in the background through the usual paced client; an estimated 5 to 15 minutes and 70 MB. The app stays usable, and the download carries on where it stopped.
 - **Watch for:** 15 former franchises; standings by division, as old seasons have no conferences in the data; no photo for most old players; all-time records are slow to work out (about 16 s when measured), so they are worked out ahead of time; playoff formats before 1983-84. The ABA is left out.
+
+## Page polish (December 2026)
+
+- **No coloured strips (decided):** a team's or player's colour is never a bar beside a card or under a name. It shows as the header's surface, a small dot by the name, a tint behind the better number, or a data bar.
+- **Games:** the week is one bar of days with their number of games; the day shown is marked like a selected tab. A Today button appears when another day is shown.
+- **Team overview:** one line for the season, then the team's stats with their place in the league, beside the next and latest games.
+- **Comparisons:** both sides face each other in short sections, and the better number is marked. For players, makes and tries stand beside their percentage instead of in rows of their own.
+- **League places on the player page:** each main number shows its place that season, ranked exactly as the Players tab does (half of the busiest player's games, and a minimum of shots for percentages).

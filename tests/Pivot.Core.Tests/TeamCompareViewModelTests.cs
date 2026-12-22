@@ -69,6 +69,7 @@ public sealed class TeamCompareViewModelTests : IDisposable
         Assert.Equal(("109.7", "1st of 2", "101.7", "2nd of 2", -1), (pts.ValueA, pts.RankA, pts.ValueB, pts.RankB, pts.Better));
         var opp = vm.Rows.Single(r => r.Label == "Opp points"); // lower is better: BOS allows 101.7, LAL 109.7
         Assert.Equal(-1, opp.Better);
+        Assert.Equal(new[] { "Scoring", "Rebounds and passing", "Shooting", "Ratings" }, vm.Rows.Select(r => r.Group).Distinct());
         var tov = vm.Rows.Single(r => r.Label == "Turnovers"); // BOS 12, LAL 14: lower is better
         Assert.Equal(("12.0", "14.0", -1), (tov.ValueA, tov.ValueB, tov.Better));
         var reb = vm.Rows.Single(r => r.Label == "Rebounds"); // equal
@@ -93,6 +94,9 @@ public sealed class TeamCompareViewModelTests : IDisposable
         Assert.Equal(("BOS vs LAL", "110-100", "Regular Season"), (vm.Games[0].Matchup, vm.Games[0].Score, vm.Games[0].SeasonType));
         Assert.Equal(("BOS @ LAL", "99-105"), (vm.Games[1].Matchup, vm.Games[1].Score));
         Assert.Equal("Series 2-1 BOS", vm.HeadToHeadText);
+        Assert.Equal((2, 1), vm.Series);
+        Assert.Equal(("2-1", "1-2"), (vm.RecordA, vm.RecordB));
+        Assert.Equal(new[] { Bos, Lal, Bos }, vm.Games.Select(g => g.WinnerId));
 
         var b = await Loaded(new TeamPair(Lal, Bos, "2024-25"));
         Assert.Equal("Series 2-1 BOS", b.HeadToHeadText);
@@ -109,6 +113,8 @@ public sealed class TeamCompareViewModelTests : IDisposable
         var none = await Loaded(new TeamPair(Bos, Lal, "2019-20"));
         Assert.Equal("No games this season", none.HeadToHeadText);
         Assert.Empty(none.Games);
+        Assert.Null(none.Series);
+        Assert.Equal(("", ""), (none.RecordA, none.RecordB));
     }
 
     [Fact]

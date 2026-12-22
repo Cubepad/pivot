@@ -224,7 +224,7 @@ public sealed partial class ComparePage : Page
         if (rows.Any(r => r.Values.Count != names.Count)) rows = [];
 
         var scores = rows.FirstOrDefault(r => r.Key == "SCORE")?.Values;
-        var led = rows.Where(r => r.LeaderIndexes.Count > 0).ToList();
+        var led = rows.Where(r => r.LeaderIndexes.Count > 0 && CompareRows.HasRow(r.Key)).ToList();
         _brushes = brushes;
         ShowChips(players.Select((p, i) => new ChipItem(p.PlayerId, p.Name, p.Years, brushes[i], p.Season, p.Seasons, ViewModel.Mode == "Season", teams[i],
             scores?[i] ?? double.NaN, players.Count > 1 && led.Count > 0 ? $"Leads {led.Count(r => r.LeaderIndexes.Contains(i))} of {led.Count} stats" : "")).ToList());

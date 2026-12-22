@@ -7,7 +7,15 @@ using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
-public record TeamStatRow(string Key, string Label, string Value, string Rank);
+/// <param name="Rank">"T-29th of 30"; <paramref name="Place"/> is the number, null without a value.</param>
+public record TeamStatRow(string Key, string Label, string Value, string Rank, int? Place = null, int Of = 0)
+{
+    /// <summary>"T-29th", for a list that says once how many teams there are.</summary>
+    public string PlaceText => Rank.Split(" of ")[0];
+
+    /// <summary>1 for the best team down to nearly 0 for the last; 0 without a value.</summary>
+    public double Standing => Place is { } p && Of > 0 ? (Of - p + 1) / (double)Of : 0;
+}
 
 public record ScheduleItem(string GameId, DateOnly Date, string SeasonType, bool IsHome, int OppTeamId, string OppAbbr,
     string Result, string Score, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId);
@@ -206,11 +214,7 @@ public partial class TeamViewModel : ObservableObject
         var games = db.GetTeamGames(team.TeamId, season);
         var seasonGames = db.GetSeasonTeamGames(season, Regular);
         var record = TeamStats.Record(games);
-        var standing = db.GetStandings(season).FirstOrDefault(s => s.TeamId == team.TeamId);
-        var recordText = $"{record.Wins}-{record.Losses}";
-        if (standing != null && TeamStatText.Conference(standing.Conference) is { } conf)
-            recordText += $" · {TeamStatText.Ordinal(standing.ConfRank)} in {conf}";
-        recordText += $" · {record.Streak}";
+        var recordText = RecordLine(db, record, team.TeamId, season) + $" · {record.Streak}";
 
         var table = TeamStats.SeasonTable(seasonGames);
         var stats = StatRows(table.TryGetValue(team.TeamId, out var values) ? values : []);
@@ -229,6 +233,14 @@ public partial class TeamViewModel : ObservableObject
             TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming, calendar);
     }
 
+    /// <summary>"19-10 · 3rd in East"; the record alone without standings.</summary>
+    internal static string RecordLine(PivotDb db, TeamRecord record, int teamId, string season)
+    {
+        var text = $"{record.Wins}-{record.Losses}";
+        return db.GetStandings(season).FirstOrDefault(s => s.TeamId == teamId) is { } standing && TeamStatText.Conference(standing.Conference) is { } conf
+            ? $"{text} · {TeamStatText.Ordinal(standing.ConfRank)} in {conf}" : text;
+    }
+
     internal static IReadOnlyList<TeamStatRow> StatRows(IReadOnlyList<StatValue> values)
     {
         var rows = new List<TeamStatRow>();
@@ -236,7 +248,7 @@ public partial class TeamViewModel : ObservableObject
         {
             var v = values.FirstOrDefault(x => x.Key == key);
             rows.Add(new TeamStatRow(key, label, TeamStatText.Format(key, v?.Value),
-                v == null ? StatFormat.Missing : TeamStats.RankText(v.Rank, v.Tied, v.Of)));
+                v == null ? StatFormat.Missing : TeamStats.RankText(v.Rank, v.Tied, v.Of), v?.Rank, v?.Of ?? 0));
         }
         return rows;
     }

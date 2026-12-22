@@ -46,7 +46,13 @@ public sealed record HighItem(CareerHigh High)
 }
 
 /// <summary>One tile of the season: a stat's name and its formatted per-game value.</summary>
-public sealed record SeasonTile(string Label, string Value);
+public sealed record SeasonTile(string Label, string Value, string Place = "", string Tip = "")
+{
+    /// <summary>A place in the first ten stands out.</summary>
+    public Visibility TopVisibility { get; init; } = Visibility.Collapsed;
+    public Visibility PlaceVisibility => TopVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    public string AutomationName => Tip.Length > 0 ? $"{Label}: {Value}, {Tip}" : $"{Label}: {Value}";
+}
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record GameLogItem(string Date, string Matchup, string Result, string Min, string Pts, string Reb, string Ast,
@@ -165,7 +171,11 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.SeasonRts): // the league averages arrived after the page was shown
                 RenderSeason();
                 break;
+            case nameof(PlayerViewModel.Ranks): // read after the page is shown
+                RenderSeason();
+                break;
             case nameof(PlayerViewModel.SeasonGames): // the last a change of season sets
+                _ = ViewModel.LoadRanksAsync();
                 RenderSeason();
                 RenderBreakdown();
                 break;
@@ -238,16 +248,27 @@ public sealed partial class PlayerPage : Page, IPageState
             : $"{season} regular season · {totals.Games} {(totals.Games == 1 ? "game" : "games")}";
         NoSeasonText.Visibility = Visible(totals == null);
         TilesRepeater.Visibility = Collapsed(totals == null);
+        var ranks = ViewModel.Ranks;
+        RanksNote.Text = totals == null || ranks.MinGames == 0 ? "" : ranks.Places.Count == 0 ? $"Not ranked: played fewer than {ranks.MinGames} games"
+            : $"Places in the NBA, among players with at least {ranks.MinGames} {(ranks.MinGames == 1 ? "game" : "games")}";
+        SeasonTile Tile(string label, string key, double? value, string? rankedBy = null)
+        {
+            var tile = new SeasonTile(label, StatFormat.Format(key, value, StatView.PerGame));
+            return ranks.Places.GetValueOrDefault(rankedBy ?? key) is not { } place ? tile : tile with
+            {
+                Place = place.Text, Tip = $"{place.Text} of {place.Of} players", TopVisibility = Visible(place.Rank <= 10),
+            };
+        }
         TilesRepeater.ItemsSource = new List<SeasonTile>
         {
-            new("Points", StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame)),
-            new("Rebounds", StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame)),
-            new("Assists", StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame)),
-            new("Steals", StatFormat.Format("STL", totals?.Value("STL", StatView.PerGame), StatView.PerGame)),
-            new("Blocks", StatFormat.Format("BLK", totals?.Value("BLK", StatView.PerGame), StatView.PerGame)),
-            new("3P%", StatFormat.Format("3P%", totals?.Fg3Pct, StatView.PerGame)),
-            new("TS%", StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame)),
-            new("rTS%", StatFormat.Format("rTS%", ViewModel.SeasonRts, StatView.PerGame)),
+            Tile("Points", "PTS", totals?.Value("PTS", StatView.PerGame)),
+            Tile("Rebounds", "REB", totals?.Value("REB", StatView.PerGame)),
+            Tile("Assists", "AST", totals?.Value("AST", StatView.PerGame)),
+            Tile("Steals", "STL", totals?.Value("STL", StatView.PerGame)),
+            Tile("Blocks", "BLK", totals?.Value("BLK", StatView.PerGame)),
+            Tile("3P%", "3P%", totals?.Fg3Pct),
+            Tile("TS%", "TS%", totals?.TsPct),
+            Tile("rTS%", "rTS%", ViewModel.SeasonRts, "TS%"), // the season's TS% less one number: the same order
         };
     }
 

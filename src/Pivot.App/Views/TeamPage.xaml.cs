@@ -17,18 +17,19 @@ using Pivot.Core.ViewModels;
 namespace Pivot.App.Views;
 
 /// <summary>A row of a team stat card.</summary>
-public sealed record TeamStatItem(string Label, string Value, string Rank)
+public sealed record TeamStatItem(string Label, string Value, string Place, string Rank, double Standing, Brush Brush)
 {
     public string AutomationName => $"{Label}: {Value}, rank {Rank}";
+    public GridLength Fill => new(Standing, GridUnitType.Star);
+    public GridLength Rest => new(1 - Standing, GridUnitType.Star);
 }
 
-/// <summary>A card of team stats, edged in the team's colour.</summary>
-public sealed record TeamStatCard(string Title, IReadOnlyList<TeamStatItem> Rows, Brush Accent);
+/// <summary>A group of team stats.</summary>
+public sealed record TeamStatCard(string Title, IReadOnlyList<TeamStatItem> Rows);
 
 /// <summary>A game in the team's schedule. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record ScheduleRowItem(string GameId, string Date, string Matchup, string Result, string Score,
-    string Tag, Visibility TagVisibility, IReadOnlyList<SparkPoint>? Sparkline, int HomeTeamId, int AwayTeamId,
-    string Season, string HomeAbbr, string AwayAbbr, string AutomationName, int OppTeamId = 0, string OppAbbr = "")
+    string Tag, Visibility TagVisibility, string Season, string AutomationName, int OppTeamId, string OppAbbr)
 {
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
@@ -388,15 +389,14 @@ public sealed partial class TeamPage : Page, IPageState
     {
         TrendChart.Colors = TeamBrushes.ForCompare(new[] { (ViewModel.TeamId, ViewModel.Season) }, ActualTheme);
         var show = ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
-        HeaderLogo.Visibility = Visible(show);
+        HeaderTile.Visibility = Visible(show);
         if (show)
         {
+            HeaderTile.SetTeam(ViewModel.TeamId, ViewModel.Season);
             HeaderLogo.TeamId = ViewModel.TeamId;
             HeaderLogo.Season = ViewModel.Season;
             HeaderLogo.Abbreviation = ViewModel.Abbr;
         }
-        AccentBar.Visibility = Visible(show);
-        if (show) AccentBar.Background = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
     }
 
     /// <summary>Puts the view model's season in the picker without the echo calling back into it.</summary>
@@ -437,7 +437,7 @@ public sealed partial class TeamPage : Page, IPageState
         HomeTile.Text = r?.Home ?? Missing;
         AwayTile.Text = r?.Away ?? Missing;
         LastTenTile.Text = r?.LastTen ?? Missing;
-        StreakTile.Text = r?.Streak ?? Missing;
+        RenderLastTenLabel();
 
         // Shown as 0–100: the chart prints values as they are, and ".63" ticks read badly.
         var trend = ViewModel.Trend.Select(p => (X: p.X, Y: p.Y * 100)).ToList();
@@ -457,9 +457,11 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderStatCards()
     {
-        var accent = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
+        var brush = TeamBrushes.Visible(ViewModel.TeamId, ViewModel.Season, ActualTheme);
+        var teams = ViewModel.Stats.Select(s => s.Of).DefaultIfEmpty(0).Max();
+        StatsNote.Text = teams > 0 ? $"Place among {teams} teams" : "";
         StatsRepeater.ItemsSource = TeamStatGroups.Group(ViewModel.Stats)
-            .Select(g => new TeamStatCard(g.Title, g.Rows.Select(r => new TeamStatItem(r.Label, r.Value, r.Rank)).ToList(), accent))
+            .Select(g => new TeamStatCard(g.Title, g.Rows.Select(r => new TeamStatItem(r.Label, r.Value, r.PlaceText, r.Rank, r.Standing, brush)).ToList()))
             .ToList();
     }
 
@@ -469,6 +471,9 @@ public sealed partial class TeamPage : Page, IPageState
             .Take(OverviewGames).Select(ScheduleItemOf).ToList();
         LatestList.ItemsSource = latest;
         LatestCard.Visibility = Visible(latest.Count > 0);
+        LastTenChips.Record = ViewModel.Record?.LastTen ?? "";
+        LastTenChips.Results = ViewModel.Schedule.Where(g => g.SeasonType == Pivot.Core.SeasonTypes.Regular && g.Result is "W" or "L")
+            .OrderBy(g => g.Date).ThenBy(g => g.GameId, StringComparer.Ordinal).TakeLast(10).Select(g => g.Result == "W").ToList();
 
         var upcoming = ViewModel.Upcoming.Select(u =>
         {
@@ -499,12 +504,10 @@ public sealed partial class TeamPage : Page, IPageState
         var date = g.Date.ToString("ddd d MMM", CultureInfo.InvariantCulture);
         var matchup = $"{(g.IsHome ? "vs" : "@")} {g.OppAbbr}";
         var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", Pivot.Core.SeasonTypes.Cup => "NBA Cup", _ => "" };
-        var abbr = ViewModel.Abbr;
         var automation = $"{date}, {(g.IsHome ? "vs" : "at")} {g.OppAbbr}, {g.Result}" +
             (g.Score.Length > 0 ? $" {g.Score}" : "") + (tag.Length > 0 ? $", {tag}" : "");
-        return new ScheduleRowItem(g.GameId, date, matchup, g.Result, g.Score, tag, Visible(tag.Length > 0), g.Sparkline,
-            g.HomeTeamId, g.AwayTeamId, ViewModel.Season,
-            g.IsHome ? abbr : g.OppAbbr, g.IsHome ? g.OppAbbr : abbr, automation, g.OppTeamId, g.OppAbbr);
+        return new ScheduleRowItem(g.GameId, date, matchup, g.Result, g.Score, tag, Visible(tag.Length > 0),
+            ViewModel.Season, automation, g.OppTeamId, g.OppAbbr);
     }
 
     private void RenderSplits()
@@ -638,14 +641,20 @@ public sealed partial class TeamPage : Page, IPageState
     /// <summary>The horizontal scroller measures its content with infinite width, which would make each row size its
     /// "*" name column on its own; a viewport-wide list keeps the columns aligned (MinWidth keeps them whole).</summary>
     /// <summary>In a narrow window the star and pickers go under the name, and the roster's sort and switch under its heading.</summary>
+    private void RenderLastTenLabel() =>
+        LastTenLabel.Text = ViewModel.Record is { } r && LastTenChips.Visibility == Visibility.Visible ? $"Last 10 \u00b7 {r.LastTen}" : "Last 10";
+
     private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        LastTenChips.Visibility = Visible(e.NewSize.Width >= 880);
+        LastTenTile.Visibility = Visible(e.NewSize.Width < 880);
+        RenderLastTenLabel();
+
         var narrow = e.NewSize.Width < 700;
         Grid.SetRow(HeaderTools, narrow ? 1 : 0);
-        Grid.SetColumn(HeaderTools, narrow ? 1 : 3);
+        Grid.SetColumn(HeaderTools, narrow ? 0 : 2);
         Grid.SetColumnSpan(HeaderTools, narrow ? 3 : 1);
         HeaderTools.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
-        Grid.SetRowSpan(AccentBar, narrow ? 2 : 1);
         CompareBox.MinWidth = narrow ? 160 : 200;
 
         Grid.SetColumnSpan(RosterHeading, narrow ? 3 : 1);

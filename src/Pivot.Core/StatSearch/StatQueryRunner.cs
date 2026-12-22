@@ -354,7 +354,8 @@ public static class StatQueryRunner
 
     // ---- SQL ----
 
-    private static int Limit(StatQuery q) => Math.Clamp(q.Limit, 1, StatQuery.DefaultLimit);
+    /// <summary>A list holds 200 at most; int.MaxValue asks for everyone, to find a place far down.</summary>
+    private static int Limit(StatQuery q) => q.Limit == int.MaxValue ? q.Limit : Math.Clamp(q.Limit, 1, StatQuery.DefaultLimit);
 
     private static string Subject(StatQuery q) => q.Teams ? "l.team_id" : "l.player_id";
 

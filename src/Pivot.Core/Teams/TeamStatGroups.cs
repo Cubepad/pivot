@@ -16,16 +16,13 @@ public static class TeamStatGroups
         ("Ratings", ["ortg", "drtg", "net"]),
     ];
 
+    /// <summary>The group a stat belongs to; one no group names goes in the last.</summary>
+    public static string TitleOf(string key) => (Groups.FirstOrDefault(g => g.Keys.Contains(key)) is { Title: { } title } ? title : null) ?? Groups[^1].Title;
+
     /// <summary>Rows keep their order within a group. A stat no group names goes in the last one; empty groups are left out.</summary>
     public static IReadOnlyList<TeamStatGroup> Group(IReadOnlyList<TeamStatRow> rows)
     {
-        string TitleOf(TeamStatRow r)
-        {
-            foreach (var (title, keys) in Groups)
-                if (keys.Contains(r.Key)) return title;
-            return Groups[^1].Title;
-        }
-        var byTitle = rows.ToLookup(TitleOf);
+        var byTitle = rows.ToLookup(r => TitleOf(r.Key));
         return Groups.Where(g => byTitle[g.Title].Any()).Select(g => new TeamStatGroup(g.Title, byTitle[g.Title].ToList())).ToList();
     }
 }

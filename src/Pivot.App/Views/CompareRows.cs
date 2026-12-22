@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
@@ -14,26 +15,10 @@ namespace Pivot.App.Views;
 public sealed record ChipItem(int PlayerId, string Name, string Years, Brush Brush, string Season, IReadOnlyList<string> Seasons,
     bool PickSeason, PlayerTeam Team, double Score, string LeadsText);
 
-/// <summary>
-/// One player's bar in a stat row: bold and in full colour for the leader, dimmed for the others. The track has four columns:
-/// <see cref="LeftRest"/>, <see cref="LeftFill"/>, <see cref="RightFill"/> and <see cref="RightRest"/>, and the bar sits in
-/// <see cref="FillColumn"/> (1 or 2). An ordinary bar fills from the left edge, using only the right two columns. A signed bar
-/// (rTS%, plus-minus) grows from a zero line at the centre, left when negative and right when positive, with the line shown. Side by side (two players) a bar is <see cref="Length"/> long out of that and <see cref="Rest"/>.
-/// </summary>
-public sealed record BarItem(string ValueText, string AutomationName, GridLength LeftRest, GridLength LeftFill, GridLength RightFill,
-    GridLength RightRest, int FillColumn, Visibility ZeroLineVisibility, Brush Brush, Windows.UI.Text.FontWeight Weight, double Opacity,
-    GridLength Length, GridLength Rest);
-
-public sealed record StatRowItem(string Label, IReadOnlyList<BarItem> Bars)
-{
-    public BarItem Left => Bars[0];
-    public BarItem Right => Bars[^1];
-}
-
-/// <summary>A column heading: a player over their colour.</summary>
+/// <summary>A column or side of a comparison: a player or team, and their colour.</summary>
 public sealed record ColumnHeading(string Name, Brush Brush);
 
-public sealed record RowSection(string Title, IReadOnlyList<ColumnHeading> Players, IReadOnlyList<StatRowItem> Rows)
+public sealed record RowSection(string Title, IReadOnlyList<ColumnHeading> Players, IReadOnlyList<CompareRowItem> Rows)
 {
     public ColumnHeading Left => Players[0];
     public ColumnHeading Right => Players[^1];
@@ -49,15 +34,26 @@ public sealed record H2HGameItem(string Date, string SeasonType, string Teams, I
     public override string ToString() => AutomationName;
 }
 
-/// <summary>Projects Core's stat rows into the bar rows the Compare page draws.</summary>
+/// <summary>Projects Core's stat rows into the sections the Compare page draws.</summary>
 public static class CompareRows
 {
+    private const string Main = "Main numbers", Rest = "Everything else";
+
     private static readonly (string Title, string[] Keys)[] Sections =
     {
-        ("Box score", ["GP", "SCORE", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "TOV", "PF", "MIN", "PLUS_MINUS"]),
-        ("Shooting", ["FG%", "FGM", "FGA", "3P%", "FG3M", "FG3A", "FT%", "FTM", "FTA"]),
-        ("Advanced", ["TS%", "rTS%", "EFG%", "USG%", "AST/TO"]),
+        (Main, ["SCORE", "PTS", "REB", "AST", "STL", "BLK"]),
+        ("Shooting", ["TS%", "rTS%", "EFG%", "FG%", "3P%", "FT%"]),
+        (Rest, ["GP", "MIN", "PLUS_MINUS", "USG%", "TOV", "AST/TO", "OREB", "DREB", "PF"]),
     };
+
+    /// <summary>Makes and tries have no rows of their own: they stand beside the percentage they make up.</summary>
+    private static readonly Dictionary<string, (string Made, string Tried)> Shots = new()
+    {
+        ["FG%"] = ("FGM", "FGA"), ["3P%"] = ("FG3M", "FG3A"), ["FT%"] = ("FTM", "FTA"),
+    };
+
+    /// <summary>Whether a stat has a row of its own, and so counts in "leads 5 of 20 stats".</summary>
+    public static bool HasRow(string key) => !Shots.Values.Any(s => s.Made == key || s.Tried == key);
 
     /// <summary>
     /// Groups rows into sections. <paramref name="names"/> and <paramref name="brushes"/> are the players' in slot order;
@@ -67,54 +63,32 @@ public static class CompareRows
         IReadOnlyList<Brush> brushes, IReadOnlyList<int>? gamesPlayed = null)
     {
         var headings = names.Select((n, i) => new ColumnHeading(n, brushes[i])).ToList();
-        StatRowItem MakeRow(StatRow row) => Row(row, view, names, brushes);
-
         var byKey = rows.ToDictionary(r => r.Key);
         if (gamesPlayed != null)
             byKey["GP"] = new StatRow("GP", gamesPlayed.Select(g => (double?)g).ToList(), []);
 
-        var unplaced = rows.Where(r => !Sections.Any(s => s.Keys.Contains(r.Key))).Select(MakeRow).ToList();
-        var result = new List<RowSection>();
-        foreach (var (title, keys) in Sections)
-        {
-            var items = new List<StatRowItem>();
-            foreach (var key in keys)
-            {
-                if (!byKey.TryGetValue(key, out var row)) continue;
-                items.Add(MakeRow(row));
-            }
-            // Keys Core adds later still show up, at the end of the first section.
-            if (result.Count == 0) items.AddRange(unplaced);
-            if (items.Count > 0) result.Add(new RowSection(title, headings, items));
-        }
-        return result;
+        // Keys Core adds later still show up, at the end of the last section.
+        var unplaced = rows.Select(r => r.Key).Where(k => HasRow(k) && !Sections.Any(s => s.Keys.Contains(k)));
+        return Sections.Select(s => new RowSection(s.Title, headings, (s.Title == Rest ? s.Keys.Concat(unplaced) : s.Keys)
+                .Where(byKey.ContainsKey).Select(k => Row(byKey[k], byKey, view, names, brushes, bars: s.Title == Main)).ToList()))
+            .Where(s => s.Rows.Count > 0).ToList();
     }
 
-    private static StatRowItem Row(StatRow row, StatView view, IReadOnlyList<string> names, IReadOnlyList<Brush> brushes)
+    private static CompareRowItem Row(StatRow row, Dictionary<string, StatRow> byKey, StatView view, IReadOnlyList<string> names,
+        IReadOnlyList<Brush> brushes, bool bars)
     {
         var label = row.Key == "GP" ? "Games" : StatFormat.Label(row.Key);
-        var fractions = StatFormat.BarFractions(row.Key, row.Values);
-        var signed = StatFormat.IsSigned(row.Key);
-        var bars = row.Values.Select((v, i) =>
+        var fractions = bars ? StatFormat.BarFractions(row.Key, row.Values) : [];
+        return new CompareRowItem(label, row.Values.Select((v, i) =>
         {
-            var leader = row.LeaderIndexes.Contains(i);
-            var text = row.Key == "GP" ? StatFormat.Format(row.Key, v, StatView.Totals) : StatFormat.Format(row.Key, v, view);
-            var who = i < names.Count ? names[i] : $"Player {i + 1}";
-            var f = fractions[i];
-            static GridLength Star(double v) => new(Math.Max(0, v), GridUnitType.Star);
-            // Signed: each half of the track is one unit wide. Otherwise the bar uses the right two columns only.
-            var (leftRest, leftFill, rightFill, rightRest) = !signed ? (0.0, 0.0, f, 1 - f)
-                : f < 0 ? (1 + f, -f, 0.0, 1.0)
-                : (1.0, 0.0, f, 1 - f);
-            return new BarItem(text, $"{who}: {text}",
-                Star(leftRest), Star(leftFill), Star(rightFill), Star(rightRest),
-                signed && f < 0 ? 1 : 2,
-                signed ? Visibility.Visible : Visibility.Collapsed,
-                brushes[i],
-                leader ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
-                leader || row.LeaderIndexes.Count == 0 ? 1 : 0.4,
-                Star(f), Star(1 - Math.Max(0, f)));
-        }).ToList();
-        return new StatRowItem(label, bars);
+            var text = StatFormat.Format(row.Key, v, row.Key == "GP" ? StatView.Totals : view);
+            var note = "";
+            if (Shots.TryGetValue(row.Key, out var shots) && byKey.TryGetValue(shots.Made, out var made) && byKey.TryGetValue(shots.Tried, out var tried)
+                && made.Values[i] is { } m && tried.Values[i] is { } t)
+                note = $"{StatFormat.Format(shots.Made, m, view)} of {StatFormat.Format(shots.Tried, t, view)}";
+            var leads = row.LeaderIndexes.Contains(i);
+            var spoken = $"{(i < names.Count ? names[i] : $"Player {i + 1}")} {label}: {text}{(note.Length > 0 ? $", {note}" : "")}{(leads ? ", best" : "")}";
+            return new CompareSide(text, spoken, brushes[i], leads, row.LeaderIndexes.Count == 0, note, bars ? fractions[i] : null);
+        }).ToList());
     }
 }

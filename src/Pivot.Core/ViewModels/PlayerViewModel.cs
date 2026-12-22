@@ -98,6 +98,10 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial double? SeasonRts { get; set; }
 
+    /// <summary>Where <see cref="Season"/>'s averages rank in the league; none until <see cref="LoadRanksAsync"/> has read them.</summary>
+    [ObservableProperty]
+    public partial SeasonRanks Ranks { get; set; } = SeasonRanks.None;
+
     /// <summary>The season's regular season games, oldest first.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<GameLogRow> SeasonGames { get; set; } = [];
@@ -248,6 +252,7 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Everything the Overview shows of <see cref="Season"/>.</summary>
     private void BuildSeason()
     {
+        Ranks = SeasonRanks.None; // the last season's or player's
         var games = GamesOf(Season);
         var gaps = GapsOf(RegularSeason, Season);
         var totals = StatTotals.From(games, gaps);
@@ -278,6 +283,26 @@ public partial class PlayerViewModel : ObservableObject
     partial void OnSeasonChanged(string value)
     {
         if (!_suppress) BuildSeason();
+    }
+
+    /// <summary>Works out <see cref="Ranks"/> for the season shown, off the UI thread. Never faults; without them the page shows none.</summary>
+    public async Task LoadRanksAsync()
+    {
+        var (version, playerId, season) = (_loadVersion, PlayerId, Season);
+        if (season.Length == 0) return;
+        try
+        {
+            var ranks = await Task.Run(() =>
+            {
+                using var db = _openDb();
+                return SeasonRanks.Read(db, playerId, season);
+            }).ConfigureAwait(false);
+            _dispatch(() =>
+            {
+                if (version == _loadVersion && season == Season) Ranks = ranks;
+            });
+        }
+        catch (Exception) { /* the averages stand without their ranks */ }
     }
 
     /// <summary>Cold cache: the page showed without rTS%; compute the averages off the UI thread and fill them in.</summary>

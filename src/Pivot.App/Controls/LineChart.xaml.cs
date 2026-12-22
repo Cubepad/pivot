@@ -26,6 +26,13 @@ public sealed partial class LineChart : UserControl
         nameof(YTitle), typeof(string), typeof(LineChart),
         new PropertyMetadata("", (d, _) => ((LineChart)d).Redraw()));
 
+    /// <summary>The names above the lines; needless when there is only one and the page says whose it is.</summary>
+    public bool ShowLegend
+    {
+        get => LegendPanel.Visibility == Visibility.Visible;
+        set => LegendPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>A colour per series, in the same order.</summary>
     public IReadOnlyList<Brush>? Colors
     {

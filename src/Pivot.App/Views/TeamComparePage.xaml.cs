@@ -1,31 +1,24 @@
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
-using Windows.UI.Text;
 
 namespace Pivot.App.Views;
 
-/// <summary>A stat row of the team compare; the better value is bold (<see cref="WeightA"/>, <see cref="WeightB"/>).</summary>
-public sealed record TeamCompareRowItem(string Label, string ValueA, string RankA, string ValueB, string RankB,
-    FontWeight WeightA, FontWeight WeightB, string AutomationName)
-{
-    /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
-    public override string ToString() => AutomationName;
-}
-
-/// <summary>A game between the two teams. Clicking it opens <see cref="GameId"/>.</summary>
+/// <summary>A game between the two teams, with the winner's logo. Clicking it opens <see cref="GameId"/>.</summary>
 public sealed record TeamH2HItem(string GameId, string Date, string Matchup, string Tag, Visibility TagVisibility, string Score,
-    string AutomationName)
+    string AutomationName, int WinnerId, string WinnerAbbr, string Season)
 {
+    public Visibility WinnerVisibility => WinnerId == 0 ? Visibility.Collapsed : Visibility.Visible;
+
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
 }
@@ -54,7 +47,11 @@ public sealed partial class TeamComparePage : Page
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The page's own event, so it dies with the page. The theme has changed by the time it fires.
-        ActualThemeChanged += (_, _) => RenderAccents();
+        ActualThemeChanged += (_, _) =>
+        {
+            RenderAccents();
+            RenderStats();
+        };
 
         // The shell outlives this page: listen for finished syncs only while loaded.
         Loaded += (_, _) =>
@@ -97,6 +94,7 @@ public sealed partial class TeamComparePage : Page
         {
             nameof(TeamCompareViewModel.Loading) or nameof(TeamCompareViewModel.Message) => Parts.State,
             nameof(TeamCompareViewModel.TitleA) or nameof(TeamCompareViewModel.TitleB) => Parts.Header | Parts.Stats,
+            nameof(TeamCompareViewModel.RecordA) or nameof(TeamCompareViewModel.RecordB) or nameof(TeamCompareViewModel.Series) => Parts.Header | Parts.Games,
             nameof(TeamCompareViewModel.Rows) => Parts.Stats,
             nameof(TeamCompareViewModel.Trend) => Parts.Header | Parts.Trend | Parts.Stats, // the column headers and header logos use the series names
             nameof(TeamCompareViewModel.Games) or nameof(TeamCompareViewModel.HeadToHeadText) => Parts.Games,
@@ -167,8 +165,20 @@ public sealed partial class TeamComparePage : Page
         AutomationProperties.SetName(TitleBLink, $"{b}, team page");
         TitleALink.Visibility = Visible(a.Length > 0);
         TitleBLink.Visibility = Visible(b.Length > 0);
-        VsText.Visibility = Visible(HasData);
-        SeasonText.Text = HasData && _pair != null ? $"· {_pair.Season}" : "";
+        RecordAText.Text = ViewModel.RecordA;
+        RecordBText.Text = ViewModel.RecordB;
+        var series = ViewModel.Series;
+        SeriesPanel.Visibility = Visible(HasData);
+        SeriesScore.Visibility = Visible(series is not null);
+        VsText.Visibility = Visible(series is null);
+        if (series is var (winsA, winsB))
+        {
+            (WinsAText.Text, WinsBText.Text) = ($"{winsA}", $"{winsB}");
+            WinsAText.Style = (Style)Resources[winsA >= winsB ? "SeriesStyle" : "SeriesBehindStyle"];
+            WinsBText.Style = (Style)Resources[winsB >= winsA ? "SeriesStyle" : "SeriesBehindStyle"];
+            AutomationProperties.SetName(SeriesScore, ViewModel.HeadToHeadText);
+        }
+        SeasonText.Text = !HasData || _pair == null ? "" : series is null ? $"{_pair.Season} season" : $"{_pair.Season} season series";
         RenderAccents();
         RenderState(); // the content's visibility depends on whether there are titles
     }
@@ -176,14 +186,17 @@ public sealed partial class TeamComparePage : Page
     private void RenderAccents()
     {
         var show = HasData && _pair != null;
-        AccentA.Visibility = Visible(show);
-        AccentB.Visibility = Visible(show);
-        LogoA.Visibility = Visible(show);
-        LogoB.Visibility = Visible(show);
-        if (!show) return;
-        AccentA.Background = TeamBrushes.Visible(_pair!.TeamA, _pair.Season, ActualTheme);
-        AccentB.Background = TeamBrushes.Visible(_pair.TeamB, _pair.Season, ActualTheme);
-        TrendChart.Colors = TeamBrushes.ForCompare(new[] { (_pair.TeamA, _pair.Season), (_pair.TeamB, _pair.Season) }, ActualTheme);
+        TileA.Visibility = Visible(show);
+        TileB.Visibility = Visible(show);
+        if (!show)
+        {
+            Surface.Clear();
+            return;
+        }
+        Surface.SetGame(_pair!.TeamB, _pair.TeamA, _pair.Season); // a game's away side is the left one
+        TileA.SetTeam(_pair.TeamA, _pair.Season);
+        TileB.SetTeam(_pair.TeamB, _pair.Season);
+        TrendChart.Colors = Brushes(_pair);
         var (abbrA, abbrB) = ColumnNames();
         LogoA.TeamId = _pair.TeamA;
         LogoA.Season = _pair.Season;
@@ -202,20 +215,44 @@ public sealed partial class TeamComparePage : Page
         return (a, b);
     }
 
+    /// <summary>Each team's colour, by the same rule as the header behind their names, so a team has one colour on the page.</summary>
+    private Brush[] Brushes(TeamPair pair)
+    {
+        var (b, a) = TeamBrushes.ForGame(pair.TeamB, pair.TeamA, pair.Season, ActualTheme);
+        return new Brush[] { a, b };
+    }
+
+    /// <summary>In a narrow window the names go under the logos, where they have room to stay whole.</summary>
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 860;
+        foreach (var (names, column) in new[] { (NamesA, narrow ? 0 : 1), (NamesB, 3) })
+        {
+            Grid.SetRow(names, narrow ? 1 : 0);
+            Grid.SetColumn(names, column);
+            Grid.SetColumnSpan(names, narrow ? 2 : 1);
+            names.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
+        }
+        Grid.SetRowSpan(SeriesPanel, narrow ? 2 : 1);
+    }
+
     private void RenderStats()
     {
+        if (_pair == null) return;
         var (nameA, nameB) = ColumnNames();
-        ValueAHeader.Text = nameA;
-        ValueBHeader.Text = nameB;
-        StatsList.ItemsSource = ViewModel.Rows.Select(r =>
+        var brushes = Brushes(_pair);
+        ColumnHeading[] names = [new(nameA, brushes[0]), new(nameB, brushes[1])];
+        CompareSide Side(int i, string value, string rank, int better, string label)
         {
-            var betterA = r.Better < 0 ? ", better" : "";
-            var betterB = r.Better > 0 ? ", better" : "";
-            return new TeamCompareRowItem(r.Label, r.ValueA, r.RankA, r.ValueB, r.RankB,
-                r.Better < 0 ? FontWeights.Bold : FontWeights.Normal,
-                r.Better > 0 ? FontWeights.Bold : FontWeights.Normal,
-                $"{r.Label}: {nameA} {r.ValueA}, rank {r.RankA}{betterA}; {nameB} {r.ValueB}, rank {r.RankB}{betterB}");
-        }).ToList();
+            var leads = better == (i == 0 ? -1 : 1);
+            return new CompareSide(value, $"{names[i].Name} {label}: {value}, rank {rank}{(leads ? ", better" : "")}", brushes[i], leads, better == 0, rank.Split(" of ")[0]);
+        }
+        var teams = ViewModel.Rows.SelectMany(r => new[] { r.RankA, r.RankB }).Select(r => r.Split(" of ")).FirstOrDefault(r => r.Length == 2)?[1];
+        PlacesNote.Text = teams is null ? "" : $"Regular season. Beside each number is its place among the {teams} teams.";
+        SectionsRepeater.ItemsSource = ViewModel.Rows.GroupBy(r => r.Group)
+            .OrderBy(g => g.Key switch { "Scoring" => 0, "Shooting" => 1, "Rebounds and passing" => 2, _ => 3 })
+            .Select(g => new RowSection(g.Key, names, g.Select(r => new CompareRowItem(r.Label,
+                new[] { Side(0, r.ValueA, r.RankA, r.Better, r.Label), Side(1, r.ValueB, r.RankB, r.Better, r.Label) })).ToList())).ToList();
     }
 
     private void RenderTrend()
@@ -233,12 +270,14 @@ public sealed partial class TeamComparePage : Page
     private void RenderGames()
     {
         HeadToHeadText.Text = ViewModel.HeadToHeadText;
+        HeadToHeadText.Visibility = Visible(ViewModel.Series is null); // the header has the series
         var items = ViewModel.Games.Select(g =>
         {
             var date = g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture);
             var tag = g.SeasonType switch { "Playoffs" => "Playoffs", "PlayIn" => "Play-In", Pivot.Core.SeasonTypes.Cup => "NBA Cup", _ => "" };
             var automation = $"{date}, {g.Matchup.Replace(" @ ", " at ")}, {g.Score}" + (tag.Length > 0 ? $", {tag}" : "");
-            return new TeamH2HItem(g.GameId, date, g.Matchup, tag, Visible(tag.Length > 0), g.Score, automation);
+            return new TeamH2HItem(g.GameId, date, g.Matchup, tag, Visible(tag.Length > 0), g.Score, automation,
+                g.WinnerId, g.WinnerId == _pair?.TeamA ? ColumnNames().A : ColumnNames().B, _pair?.Season ?? "");
         }).ToList();
         GamesList.ItemsSource = items;
         GamesList.Visibility = Visible(items.Count > 0);

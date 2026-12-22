@@ -25,13 +25,18 @@ public sealed partial class CardGridLayout : NonVirtualizingLayout
     /// <summary>Space between columns and between rows.</summary>
     public double Spacing { get => (double)GetValue(SpacingProperty); set => SetValue(SpacingProperty, value); }
 
+    /// <summary>Space between columns when it isn't <see cref="Spacing"/>.</summary>
+    public double ColumnGap { get; set; } = double.NaN;
+
+    private double Gap => double.IsNaN(ColumnGap) ? Spacing : ColumnGap;
+
     // What a measure pass decided, kept per repeater (each has its own context) so arrange uses the same columns.
     private sealed record Measured(CardGrid Grid, double[] RowHeights);
 
     protected override Size MeasureOverride(NonVirtualizingLayoutContext context, Size availableSize)
     {
         var children = context.Children;
-        var grid = CardGridMath.Fit(availableSize.Width, children.Count, MinItemWidth, Spacing);
+        var grid = CardGridMath.Fit(availableSize.Width, children.Count, MinItemWidth, Gap);
         var rows = (children.Count + grid.Columns - 1) / grid.Columns;
         var heights = new double[rows];
         for (var i = 0; i < children.Count; i++)
@@ -44,7 +49,7 @@ public sealed partial class CardGridLayout : NonVirtualizingLayout
         context.LayoutState = new Measured(grid, heights);
 
         var used = Math.Min(grid.Columns, children.Count);
-        var width = used == 0 ? 0 : used * grid.CardWidth + Spacing * (used - 1);
+        var width = used == 0 ? 0 : used * grid.CardWidth + Gap * (used - 1);
         var height = rows == 0 ? 0 : heights.Sum() + Spacing * (rows - 1);
         return new Size(width, height);
     }
@@ -60,7 +65,7 @@ public sealed partial class CardGridLayout : NonVirtualizingLayout
             var column = i % grid.Columns;
             if (row >= heights.Length) break; // children changed after measure; the next pass catches up
             if (column == 0 && row > 0) y += heights[row - 1] + Spacing;
-            children[i].Arrange(new Rect(column * (grid.CardWidth + Spacing), y, grid.CardWidth, heights[row]));
+            children[i].Arrange(new Rect(column * (grid.CardWidth + Gap), y, grid.CardWidth, heights[row]));
         }
         return finalSize;
     }

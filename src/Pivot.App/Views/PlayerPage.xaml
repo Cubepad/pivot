@@ -175,7 +175,11 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="SeasonTitle" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="RanksNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" MinHeight="16"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
                                         <ComboBox x:Name="SeasonBox" Grid.Column="1" MinWidth="140" AutomationProperties.Name="Overview season"
                                                   SelectionChanged="SeasonBox_SelectionChanged" />
                                     </Grid>
@@ -190,11 +194,20 @@
                                         </ItemsRepeater.Layout>
                                         <ItemsRepeater.ItemTemplate>
                                             <DataTemplate x:DataType="views:SeasonTile">
-                                                <Border Style="{StaticResource TileStyle}">
+                                                <Border Style="{StaticResource TileStyle}" AutomationProperties.Name="{x:Bind AutomationName}">
                                                     <StackPanel Spacing="4">
                                                         <TextBlock Text="{x:Bind Label}" Style="{StaticResource ColumnHeaderStyle}" />
                                                         <TextBlock Text="{x:Bind Value}" Style="{StaticResource SubtitleTextBlockStyle}"
                                                                    Typography.NumeralAlignment="Tabular" />
+                                                        <!-- The place in the league, once it is known; its line is always there, so nothing moves. -->
+                                                        <Grid Height="20" ToolTipService.ToolTip="{x:Bind Tip}">
+                                                            <TextBlock Text="{x:Bind Place}" Style="{StaticResource ColumnHeaderStyle}" Visibility="{x:Bind PlaceVisibility}" />
+                                                            <Border HorizontalAlignment="Left" CornerRadius="4" Padding="6,1" Visibility="{x:Bind TopVisibility}"
+                                                                    Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                                                <TextBlock Text="{x:Bind Place}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
+                                                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                                            </Border>
+                                                        </Grid>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>

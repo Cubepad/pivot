@@ -120,7 +120,7 @@ public sealed partial class GamesPage : Page, IPageState
     }
 
     /// <summary>One day of the strip; made once and refilled, so a clicked day keeps its focus.</summary>
-    private sealed record DayTile(ToggleButton Button, TextBlock Weekday, TextBlock Number, TextBlock Games);
+    private sealed record DayTile(ToggleButton Button, TextBlock Weekday, TextBlock Number, TextBlock Games, Border Mark);
 
     private readonly List<DayTile> _days = [];
 
@@ -128,30 +128,34 @@ public sealed partial class GamesPage : Page, IPageState
     {
         var week = ViewModel.Week;
         WeekPanel.Visibility = week.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        TodayButton.Visibility = week.Count == 0 || ViewModel.Date == today ? Visibility.Collapsed : Visibility.Visible;
         for (var i = 0; i < week.Count; i++)
         {
             if (i == _days.Count) _days.Add(AddDay(i));
             var (day, tile) = (week[i], _days[i]);
             var games = day.Games switch { 0 => "No games", 1 => "1 game", var n => $"{n.ToString(CultureInfo.InvariantCulture)} games" };
             tile.Weekday.Text = day.IsToday ? "Today" : day.Date.ToString("ddd", CultureInfo.InvariantCulture);
+            tile.Weekday.Style = (Style)Resources[day.IsToday ? "TodayCaptionStyle" : "DayCaptionStyle"];
             tile.Number.Text = day.Date.ToString(day.Date.Day == 1 ? "d MMM" : "%d", CultureInfo.InvariantCulture);
             tile.Games.Text = games;
+            tile.Mark.Opacity = day.IsShown ? 1 : 0; // keeps its room, so the days don't change height
             tile.Button.IsChecked = day.IsShown;
             tile.Button.IsEnabled = day.Games > 0 || day.IsShown;
+            ((UIElement)tile.Button.Content).Opacity = tile.Button.IsEnabled ? 1 : 0.45;
             AutomationProperties.SetName(tile.Button, $"{day.Date.ToString("dddd d MMMM", CultureInfo.InvariantCulture)}{(day.IsToday ? ", today" : "")}, {games}");
         }
     }
 
     private DayTile AddDay(int index)
     {
-        var weekday = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        var weekday = new TextBlock();
         var number = new TextBlock { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
-        var games = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+        var games = new TextBlock { Style = (Style)Resources["DayCaptionStyle"] };
+        var mark = new Border { Style = (Style)Resources["DayMarkStyle"] };
         var content = new StackPanel();
-        content.Children.Add(weekday);
-        content.Children.Add(number);
-        content.Children.Add(games);
-        var button = new ToggleButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 8, 0, 8), CornerRadius = new CornerRadius(8) };
+        foreach (var part in new UIElement[] { weekday, number, games, mark }) content.Children.Add(part);
+        var button = new ToggleButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 8, 0, 4), CornerRadius = new CornerRadius(6) };
         button.Click += (_, _) =>
         {
             if (index >= ViewModel.Week.Count) return;
@@ -163,7 +167,7 @@ public sealed partial class GamesPage : Page, IPageState
         WeekDays.ColumnDefinitions.Add(new ColumnDefinition());
         Grid.SetColumn(button, index);
         WeekDays.Children.Add(button);
-        return new DayTile(button, weekday, number, games);
+        return new DayTile(button, weekday, number, games, mark);
     }
 
     /// <summary>The list the grid shows; replaced only when the day's games change, otherwise updated in place.</summary>
@@ -209,18 +213,11 @@ public sealed partial class GamesPage : Page, IPageState
         catch (Exception ex) { ShowError("Couldn't show that day", ex); }
     }
 
-    private void Previous_Click(object sender, RoutedEventArgs e)
+    private void Today_Click(object sender, RoutedEventArgs e)
     {
         _scroll.Cancel();
-        try { ViewModel.Previous(); }
-        catch (Exception ex) { ShowError("Couldn't show the previous day", ex); }
-    }
-
-    private void Next_Click(object sender, RoutedEventArgs e)
-    {
-        _scroll.Cancel();
-        try { ViewModel.Next(); }
-        catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
+        try { ViewModel.GoTo(DateOnly.FromDateTime(DateTime.Now)); }
+        catch (Exception ex) { ShowError("Couldn't show today", ex); }
     }
 
     private void PreviousWeek_Click(object sender, RoutedEventArgs e)
