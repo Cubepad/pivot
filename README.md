@@ -1,0 +1,130 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="96" alt="">
+
+# Pivot
+
+**A fast, good-looking way to explore the NBA, from last night's games back to 1946.**
+
+A native Windows app. Free, with no account and no ads.
+
+</div>
+
+![Two Pivot windows in dark mode: the Boston Celtics' team page in front of a comparison between Shai Gilgeous-Alexander and Victor Wembanyama](docs/images/hero.png)
+
+The numbers have always been out there, but often in pages that feel like spreadsheets. Pivot keeps every season on your own PC, so pages open right away, comparing players takes a couple of clicks, and it still works when you're offline.
+
+## What you can do
+
+### Start with your teams and players
+
+Star your favourites and Home opens on their next games and latest performances, followed by recent results and the standings.
+
+![Home, with games for two favourite teams and the latest lines from four favourite players](docs/images/home.png)
+
+### Compare players
+
+Put up to four players side by side: this season, any past season, head-to-head games only, or whole careers.
+
+![Shai Gilgeous-Alexander and Victor Wembanyama compared stat by stat, with a chart of their last ten games](docs/images/compare.png)
+
+### Ask in your own words
+
+Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it.
+
+![Advanced search listing every 40-point, 10-rebound game this season](docs/images/search.png)
+
+### See how a game went
+
+Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked.
+
+![A Nuggets win over the Clippers, with a chart of the lead and each team's best players](docs/images/game.png)
+
+### Follow a whole season
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/player.png" alt="Luka Dončić's player page, with season averages, league ranks and a bar for every game"></td>
+    <td width="50%"><img src="docs/images/standings.png" alt="Eastern Conference standings with each team's last ten results"></td>
+  </tr>
+  <tr>
+    <td><b>Players</b>: averages, league ranks, splits, career highs and every game</td>
+    <td><b>Standings</b>: by conference or the whole league, for any season</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/playoffs.png" alt="The 2025-26 playoff bracket, won by the New York Knicks"></td>
+    <td><img src="docs/images/players.png" alt="The season's best players, ranked by performance score"></td>
+  </tr>
+  <tr>
+    <td><b>Playoffs</b>: brackets, leaders and every champion</td>
+    <td><b>Leaders</b>: rank players by any main stat, per game or in total</td>
+  </tr>
+</table>
+
+There are live scores while games are on, team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+
+## The performance score
+
+Pivot gives each player's game a mark out of 10, using the box score, plus-minus and how far the player stood out from their teammates. An ordinary game is about 6.8, the best player of a season averages around 8.6, and a 10 is rare: roughly 22 in a regular season.
+
+Scores start in 1983-84. Before that, too much of the box score went unrecorded to be fair. Anything that wasn't recorded shows as a dash, never as a zero.
+
+## Installing
+
+There's no ready-made download yet, so for now you build Pivot yourself.
+
+**You'll need**
+
+- Windows 11, or Windows 10 version 2004 or later
+- [Visual Studio](https://visualstudio.microsoft.com/) with the **WinUI application development** workload
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later
+- Developer Mode turned on in Windows settings
+
+**Then**
+
+1. Get the code:
+
+   ```powershell
+   git clone https://github.com/Cubepad/pivot.git
+   ```
+
+2. Open `Pivot.slnx` in Visual Studio, choose **x64** and **Pivot.App (Package)**, and press **F5**. Pivot is now in your Start menu.
+3. Optional, for a build that opens faster: close Pivot and run this from the project folder.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\install.ps1
+   ```
+
+The first time it opens, Pivot downloads this season, then works back through the older ones in the background. You can use it while it does. It asks NBA.com for things slowly on purpose, so the full history takes a while.
+
+## Your data
+
+Your stats, favourites and searches stay on your PC. Pivot goes online only to fetch stats, photos and logos from NBA.com and live scores from ESPN. On a Copilot+ PC, Windows' own on-device AI can help read search questions; that also runs on your PC, and you can turn it off.
+
+## How it's built
+
+| | |
+|---|---|
+| App | C#, .NET 10, WinUI 3 (Windows App SDK) |
+| Storage | SQLite, on your PC |
+| Tests | xUnit, more than 1,400 of them |
+
+```
+src/Pivot.App      the windows, pages and controls
+src/Pivot.Core     stats, sync, search and scoring, with no user interface
+tests/             tests for Pivot.Core
+docs/              the design document and the plans it was built from
+tools/             the install script and icon sources
+```
+
+To run the tests:
+
+```powershell
+dotnet test tests/Pivot.Core.Tests
+```
+
+## Good to know
+
+Pivot is a personal project. It isn't affiliated with or endorsed by the NBA, its teams or ESPN. Team names, logos and player photos belong to their owners and aren't part of this code; the app downloads them as it needs them, and they appear here only in screenshots. NBA.com's stats service is unofficial and can change without notice, so something may stop working until Pivot is updated.
+
+Found a problem or have an idea? [Open an issue](https://github.com/Cubepad/pivot/issues).
