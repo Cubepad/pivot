@@ -116,6 +116,42 @@ public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Fact]
+    public void PlayoffGames_KnowTheirSeries()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate();
+        db.UpsertTeamSeasons([new(1, "1998-99", "", "One Aces", "ONE"), new(2, "1998-99", "", "Two Bees", "TWO"), new(3, "1998-99", "", "Three Cats", "THR")]);
+        db.UpsertPlayers([new(10, "Gus Guard", 1998, 2016), new(20, "Bo Bee", 1998, 2016)]);
+        // The Aces beat the Cats 3-0, then the Bees 4-1; the first round took three wins, the Finals four.
+        (int Away, bool Won)[] games = [(3, true), (3, true), (3, true), (2, false), (2, true), (2, true), (2, true), (2, true)];
+        db.UpsertGames(games.Select((g, i) => new Game($"00498000{i + 10}", "1998-99", "Playoffs", new DateOnly(1999, 5, 1).AddDays(i * 2), 1, g.Away, g.Won ? 100 : 80, 90)).ToList());
+        db.UpsertPlayerGameLines(games.SelectMany((g, i) => new[]
+        {
+            new PlayerGameLine($"00498000{i + 10}", 10, 1, 30, 10 + i, 2, 0, 2, 2, 1, 0, 1, 1, 5, 10, 0, 2, 0, 0, 1),
+            new PlayerGameLine($"00498000{i + 10}", 20, g.Away, 30, 30 - i, 2, 0, 2, 2, 1, 0, 1, 1, 5, 10, 0, 2, 0, 0, 1),
+        }).ToList());
+        StatResult Ask(string question) => StatQueryRunner.Run(db, StatQueryParser.Parse(db, question, Today).Query);
+        string Stages(string question) => string.Join(" / ", Ask(question).Rows.Select(r => $"{r.Name[..2]} {r.Values["PTS"]:0} {r.Stage}"));
+
+        Assert.Equal("Gu 17 NBA Finals, Game 5 / Gu 12 First Round, Game 3", Stages("gus guard closeout games"));
+        Assert.Equal("Bo 28 First Round, Game 3 / Bo 23 NBA Finals, Game 5", Stages("bo bee facing elimination"));
+        Assert.Equal("Bo 24 NBA Finals, Game 4 / Gu 16 NBA Finals, Game 4", Stages("most points in game 4"));
+        var series = Ask("most points in a playoff series by gus guard").Rows;
+        Assert.Equal(["75 NBA Finals TWO 5", "33 First Round THR 3"], series.Select(r => $"{r.Values["PTS"]:0} {r.Stage} {r.OpponentAbbr} {r.Games}"));
+    }
+
+    [Fact]
+    public void AllTimeSeasons_FillEveryColumnOfTheRowsShown()
+    {
+        var r = Run("best scoring seasons of all time min 1 game");
+        Assert.NotEmpty(r.Rows);
+        Assert.All(r.Rows, x => Assert.All(r.Columns, c => Assert.True(x.Values.ContainsKey(c), c)));
+        var top = r.Rows[0];
+        var alone = StatQueryRunner.Run(data.Db, new StatQuery { Show = StatShow.Averages, BySeason = true, Period = StatPeriod.AllTime, SeasonType = "Regular Season", Players = [new(top.PlayerId, top.Name)], MinGames = 1 });
+        Assert.Equal(alone.Rows.Single(x => x.Season == top.Season).Values["REB"], top.Values["REB"]);
+    }
+
+    [Fact]
     public void EveryStat_RunsInEveryKindOfList()
     {
         foreach (var teams in new[] { false, true })

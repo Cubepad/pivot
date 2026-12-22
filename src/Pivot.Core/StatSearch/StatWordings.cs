@@ -71,7 +71,6 @@ internal static class StatWordings
         (@"\brookie of the year(?: (?:race|ladder|candidates?|favou?rites?))?\b|\broty\b", " best rookies "),
         (@"\bmvps?(?: (?:ladder|race|candidates?|favou?rites?|frontrunners?|contenders?|rankings?))?\b", " best players "),
         (@"\b(?:monster|huge|insane|crazy|massive|elite|standout|incredible|amazing) (games?|nights?|performances?|outings?)\b", " best $1 "), (@"\bstat[- ]?stuff(?:ers?|ing)\b|\bcarried\b", " best performances "),
-        (@"\b(best|greatest|top|worst) (?:(?:individual|single|player|statistical) )*seasons?\b(?! averages?)", " $1 players in a season "),
         (@"\b(?:whos |who is )?(?:hot|hottest|on fire|on a heater|in form)(?: players?)?(?: right now| lately| recently)?\b", " best players lately "),
         (@"\b(?:right now|currently|at the moment|these days|as of now)\b", " "),
         (@"\bcompar(?:e|ed|ing|ison)(?: (?:of|between))?\b", " averaging "),
@@ -83,6 +82,28 @@ internal static class StatWordings
 
     private static readonly Regex Lately = R(@"\b(?:lately|recently|of late)\b"), OtherPeriod = R(@"\b(?:last|past|this|since|in) (?:the )?(?:\d|night|week|month|season|year|few)");
     private static readonly Regex ShortSeason = R(@"\b((?:19|20)\d{2}) (\d{2})\b"), BareYear = R(@"(?<!\b(?:in|since|after|from|during|and|to|through|until|between|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec|\d|st|nd|rd|th) )(?<![-/\d])\b((?:19|20)\d{2})\b(?![-/%]| (?:nba |points?|pts|rebounds?|boards|assists?|dimes|steals?|blocks?|threes|three|3|turnovers?|minutes|fouls|field|free|shots|made|season|regular|playoff|postseason|to |and |or |career|total))");
+
+    // Shorthand for the playoffs, and famous games.
+    private static readonly (Regex Pattern, string Plain)[] PlayoffWords = new (string, string)[]
+    {
+        (@"\bwcf\b", " western conference finals "), (@"\becf\b", " eastern conference finals "), (@"\bwcsf\b", " western conference semifinals "), (@"\becsf\b", " eastern conference semifinals "),
+        (@"\b(?:the )?semis\b", " semifinals "), (@"\b(?:conference |conf )?quarter[- ]?finals\b", " first round "),
+        (@"\b(?:the )?flu game\b", " 1997 finals game 5 "),
+        (@"\b(?:the )?(?:nba )?finals mvps?\b", " best players in the finals "),
+        (@"\bwho won the (?:nba )?(?:title|championship|chip|ring)\b", " who won the finals "), (@"\bnba champions?\b", " who won the finals "),
+        (@"\b(?:last|previous) (?=(?:nba )?(?:finals|playoffs?|post[- ]?season|conference finals)\b(?! (?:games?|\d)))", " last season "),
+        (@"\blast years? (?=(?:nba )?(?:finals|playoffs?|post[- ]?season|(?:eastern |western )?conference finals)\b)", " last season "),
+        (@"\b(best|greatest) careers?\b", " $1 players all time "),
+        (@"\b(?:individual|single|statistical) (?=(?:\w+ )?(?:seasons?|series|games?|performances?)\b)", " "),
+        (@"\bmvp seasons?\b", " award seasons "), (@"\bmvps?(?=[- ](?:winners?|winning)\b)", " award "),
+    }.Select(p => (R(p.Item1), p.Item2)).ToArray();
+
+    /// <summary>"2016 WCF" as "2016 western conference finals", before anything else is read.</summary>
+    public static string Playoffs(string t)
+    {
+        foreach (var (pattern, plain) in PlayoffWords) t = pattern.Replace(t, plain);
+        return Regex.Replace(t, @"\s+", " ").Trim();
+    }
 
     public static string Plain(string t, DateOnly today)
     {

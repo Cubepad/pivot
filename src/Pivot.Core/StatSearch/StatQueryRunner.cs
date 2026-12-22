@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Pivot.Core.Data;
+using Pivot.Core.Playoffs;
 using Pivot.Core.Scores;
 
 namespace Pivot.Core.StatSearch;
@@ -9,12 +10,12 @@ namespace Pivot.Core.StatSearch;
 /// <summary>
 /// One result. A game row has <see cref="GameId"/>, <see cref="Date"/> and the opponent; a row over several games has
 /// <see cref="Games"/>. PlayerId is 0 for a team's row. A streak also has the days it began and last went on,
-/// and no TeamAbbr when it carried over to another team.
+/// and no TeamAbbr when it carried over to another team. Stage places a playoff game or series: "West Finals, Game 6".
 /// </summary>
 public sealed record StatRow(int Rank, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season, int Games,
     IReadOnlyDictionary<string, double?> Values, string GameId = "", DateOnly? Date = null, string SeasonType = "",
     int OpponentId = 0, string OpponentAbbr = "", bool Home = false, bool Won = false, int TeamPts = 0, int OpponentPts = 0,
-    DateOnly? From = null, DateOnly? To = null, bool Active = false);
+    DateOnly? From = null, DateOnly? To = null, bool Active = false, string Stage = "");
 
 /// <summary>The rows shown, how many matched in all, and by how many different players or teams.</summary>
 public sealed record StatResult(IReadOnlyList<StatRow> Rows, int Total, int Subjects, IReadOnlyList<string> Columns, int MinGames)
@@ -47,14 +48,40 @@ public static class StatQueryRunner
         string Abbr(int id, string season) => TeamOf(id, season)?.Abbreviation ?? "";
         string TeamName(int id, string season) => TeamOf(id, season) is { } t ? Teams.TeamNames.Display(t) : id.ToString(CultureInfo.InvariantCulture);
 
-        return q.Show switch
+        return Staged(db, q, q.Show switch
         {
             StatShow.Games => Games(db, q, Abbr, TeamName),
             StatShow.Streaks => Streaks(db, q, Abbr, TeamName),
             StatShow.Counts => Counts(db, q, Abbr, TeamName),
             _ => Combined(db, q, Abbr, TeamName),
-        };
+        });
     }
+
+    /// <summary>Says which round, and which game of the series, each playoff row is from.</summary>
+    private static StatResult Staged(PivotDb db, StatQuery q, StatResult result)
+    {
+        if (q.Brief) return result;
+        if (q.SeasonType == SeasonTypes.Cup && q.Show == StatShow.Games)
+        {
+            var stages = db.Query("SELECT game_id, COALESCE(sub_label, '') FROM games WHERE season_type = $cup OR label LIKE '%NBA Cup%'", [("$cup", SeasonTypes.Cup)], r => (r.GetString(0), r.GetString(1)))
+                .ToDictionary(x => x.Item1, x => x.Item2);
+            return result with { Rows = result.Rows.Select(r => r with { Stage = "NBA Cup " + (stages.GetValueOrDefault(r.GameId) is { Length: > 0 } s && s != "Championship" ? s : "Final") }).ToList() };
+        }
+        var rows = result.Rows.Where(r => q.BySeries || r.SeasonType == SeasonTypes.Playoffs).ToList();
+        if (rows.Count == 0) return result;
+        var games = SeriesGames.Read(db, rows.Min(r => r.Season), rows.Max(r => r.Season));
+        if (q.BySeries)
+        {
+            var series = games.GroupBy(g => (g.Season, Math.Min(g.HomeTeamId, g.AwayTeamId), Math.Max(g.HomeTeamId, g.AwayTeamId))).ToDictionary(g => g.Key, g => g.First().Title);
+            return result with { Rows = result.Rows.Select(r => r with { Stage = series.GetValueOrDefault((r.Season, Math.Min(r.TeamId, r.OpponentId), Math.Max(r.TeamId, r.OpponentId)), "") }).ToList() };
+        }
+        var byId = games.ToDictionary(g => g.GameId);
+        return result with { Rows = result.Rows.Select(r => byId.TryGetValue(r.GameId, out var g) ? r with { Stage = $"{g.Title}, Game {g.Number}" }
+            : r.SeasonType == SeasonTypes.Playoffs ? r with { Stage = SeasonTypes.Playoffs } : r).ToList() };
+    }
+
+    /// <summary>What a row over several games stands for: a career, a season or a playoff series.</summary>
+    private static string Grouping(StatQuery q) => $" GROUP BY {Subject(q)}{(q.BySeason || q.BySeries ? ", g.season" : "")}{(q.BySeries ? $", {Opponent}" : "")}";
 
     /// <summary>The value columns: the usual ones, plus any stat the question limits or sorts by.</summary>
     internal static IReadOnlyList<string> ColumnsFor(StatQuery q)
@@ -74,7 +101,7 @@ public static class StatQueryRunner
 
     private static StatResult Games(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
     {
-        var where = Where(q, conditions: true);
+        var where = Where(db, q, conditions: true);
         var from = From(q) + where.Sql;
         var columns = ColumnsFor(q);
         var subject = Subject(q);
@@ -108,12 +135,11 @@ public static class StatQueryRunner
 
     private static StatResult Counts(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
     {
-        var where = Where(q, conditions: true);
+        var where = Where(db, q, conditions: true);
         var columns = ColumnsFor(q);
         var stats = columns.Skip(1).ToList(); // each asked stat's average over the matching games
         var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*)" +
-            string.Concat(stats.Select(s => $", {StatNames.AverageSql(s)}")) + From(q) + where.Sql +
-            $" GROUP BY {Subject(q)}{(q.BySeason ? ", g.season" : "")}";
+            string.Concat(stats.Select(s => $", {StatNames.AverageSql(s)}")) + (q.BySeries ? ", " + Opponent : "") + From(q) + where.Sql + Grouping(q);
         var rows = db.Query(sql, where.Parameters, r =>
         {
             var values = new Dictionary<string, double?> { [StatNames.Games] = r.GetInt32(5) };
@@ -128,7 +154,10 @@ public static class StatQueryRunner
         Func<int, string, string> abbr, Func<int, string, string> teamName)
     {
         var (team, season) = (r.GetInt32(3), r.GetString(4));
-        return new StatRow(0, q.Teams ? 0 : r.GetInt32(0), q.Teams ? teamName(team, season) : r.GetString(1), team, abbr(team, season), season, games, values);
+        return new StatRow(0, q.Teams ? 0 : r.GetInt32(0), q.Teams ? teamName(team, season) : r.GetString(1), team, abbr(team, season), season, games, values)
+        {
+            OpponentId = q.BySeries ? r.GetInt32(r.FieldCount - 1) : 0, OpponentAbbr = q.BySeries ? abbr(r.GetInt32(r.FieldCount - 1), season) : "",
+        };
     }
 
     // ---- Games in a row ----
@@ -150,7 +179,7 @@ public static class StatQueryRunner
     /// </summary>
     private static StatResult Streaks(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
     {
-        var where = Where(q, conditions: false, match: true);
+        var where = Where(db, q, conditions: false, match: true);
         var columns = ColumnsFor(q);
         var stats = columns.Skip(1).ToList();
         var sql = $"SELECT {Subject(q)}, g.date, g.season, l.team_id, {where.Match}" + string.Concat(stats.Select(s => $", {StatNames.GameSql(s)}")) +
@@ -213,11 +242,13 @@ public static class StatQueryRunner
 
     // ---- Averages and totals ----
 
-    private static StatResult Combined(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
+    private static StatResult Combined(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName, bool all = false, IReadOnlyList<string>? only = null)
     {
-        var where = Where(q, conditions: false);
-        var columns = ColumnsFor(q);
-        var wanted = columns.Concat(q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat])).Append(q.Sort).Distinct().ToList();
+        var where = Where(db, q, conditions: false);
+        // Over all of history the order comes first, from the stats that decide it; the other columns then only take the rows shown.
+        var narrow = q.Players.Count == 0 && !q.Teams && !q.Brief && Seasons(q) > 4;
+        var columns = only ?? ColumnsFor(narrow ? q with { Brief = true } : q);
+        var wanted = columns.Where(c => c != StatNames.Date).Concat(q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat])).Append(q.Sort).Distinct().ToList();
         // A sum is only over the games that have the stat, and comes with how many those are. For a rate: the tries and makes.
         var summed = wanted.Where(s => s is not (StatNames.Score or StatNames.Games or StatNames.Date) && !(q.Teams && s == "MIN")).ToList();
         // A career that began before 1983-84 has a score only when that covers half of it.
@@ -225,8 +256,7 @@ public static class StatQueryRunner
         var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), {score}" +
             string.Concat(summed.Select(s => StatNames.PartsSql(s) is { } rate
                 ? $", SUM(CASE WHEN {rate.Makes} IS NOT NULL THEN {rate.Tries} END), COUNT({rate.Tries} + {rate.Makes}), SUM(CASE WHEN {rate.Tries} IS NOT NULL THEN {rate.Makes} END)"
-                : $", SUM({StatNames.GameSql(s)}), COUNT({StatNames.GameSql(s)}), 0")) + From(q) + where.Sql +
-            $" GROUP BY {Subject(q)}{(q.BySeason ? ", g.season" : "")}";
+                : $", SUM({StatNames.GameSql(s)}), COUNT({StatNames.GameSql(s)}), 0")) + (q.BySeries ? ", " + Opponent : "") + From(q) + where.Sql + Grouping(q);
         var totals = q.Show == StatShow.Totals;
         var gaps = Gaps(db, q);
         var rows = db.Query(sql, where.Parameters, r =>
@@ -247,16 +277,28 @@ public static class StatQueryRunner
             return SpanRow(q, r, values, games, abbr, teamName);
         });
 
+        if (all) return new StatResult(rows, rows.Count, rows.Count, columns, 1);
+
         // An average over a game or two says little: unless told otherwise, ask for a share of the busiest player's games.
-        var least = q.MinGames ?? (totals || q.Players.Count > 0 || q.Teams || rows.Count == 0 ? 1
-            : q.BySeason ? 20 : Math.Max(1, (int)Math.Ceiling(rows.Max(x => x.Games) * q.MinGamesShare)));
+        var least = q.MinGames ?? (q.BySeason && q.Players.Count == 1 && q.SeasonType == SeasonTypes.Regular && !totals && q.Sort != StatNames.Date && rows.Count > 0 ? Math.Max(1, Math.Min(20, rows.Max(x => x.Games) / 2))
+            : q.BySeason && q.Teams && q.Team is null && q.SeasonType == SeasonTypes.Playoffs && q.Round is null && !totals && rows.Count > 0 ? Math.Min(8, rows.Max(x => x.Games))
+            : totals || q.Players.Count > 0 || q.Teams || rows.Count == 0 ? 1
+            : q.BySeries || q.Round is not null && q.BySeason ? 3
+            : q.BySeason && q.SeasonType == SeasonTypes.Playoffs ? Math.Min(8, rows.Max(x => x.Games))
+            : q.BySeason ? q.Conditions.Any(c => !c.Implied) ? 20 : Math.Min(41, Math.Max(1, rows.Max(x => x.Games) / 2)) : Math.Max(1, (int)Math.Ceiling(rows.Max(x => x.Games) * q.MinGamesShare)));
         if (q.TeamGamesShare is { } share && !q.Teams)
         {
             var played = TeamGames(db, q);
             rows = rows.Where(x => x.Games >= share * played.GetValueOrDefault(x.TeamId) - 1e-9).ToList();
         }
-        return Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => c.Than is not { } than ? Meets(c, x.Values.GetValueOrDefault(c.Stat))
+        var ranked = Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => c.Than is not { } than ? Meets(c, x.Values.GetValueOrDefault(c.Stat))
             : x.Values.GetValueOrDefault(c.Stat) is { } a && x.Values.GetValueOrDefault(than) is { } b && (c.Op == StatOp.Under ? a < b : a > b))), columns, least);
+        if (!narrow || ranked.Rows.Count == 0) return ranked;
+
+        (int, string, int) Key(StatRow x) => (x.PlayerId, q.BySeason || q.BySeries ? x.Season : "", x.OpponentId);
+        var shown = q with { Players = ranked.Rows.Select(x => new NamedId(x.PlayerId, x.Name)).DistinctBy(x => x.Id).ToList(), Conditions = [], MinGames = 1, TeamGamesShare = null, Limit = int.MaxValue };
+        var filled = Combined(db, shown, abbr, teamName, all: true, ColumnsFor(q)).Rows.ToDictionary(Key, x => x.Values);
+        return ranked with { Columns = ColumnsFor(q), Rows = ranked.Rows.Select(x => filled.TryGetValue(Key(x), out var values) ? x with { Values = values } : x).ToList() };
     }
 
     /// <summary>
@@ -266,7 +308,7 @@ public static class StatQueryRunner
     private static ILookup<(int, string), SeasonGap>? Gaps(PivotDb db, StatQuery q)
     {
         var p = q.Period;
-        if (q.Teams || q.SeasonType is null or SeasonTypes.Cup || q.Opponent is not null || q.Home is not null || q.Won is not null || q.Round is not null
+        if (q.Teams || q.SeasonType is null or SeasonTypes.Cup || q.Opponent is not null || q.Home is not null || q.Won is not null || q.OfSeries || q.FaceOff || q.BySeries
             || p.From is not null || p.To is not null || p.LastGames is not null) return null;
         var first = p.FirstSeason;
         if (Core.Seasons.First(q.Era) is { } era && string.CompareOrdinal(era, first) > 0) first = era;
@@ -280,7 +322,7 @@ public static class StatQueryRunner
     private static Dictionary<int, int> TeamGames(PivotDb db, StatQuery q)
     {
         var teams = q with { Teams = true, Players = [], Rookies = false };
-        var where = Where(teams, conditions: false);
+        var where = Where(db, teams, conditions: false);
         return db.Query($"SELECT l.team_id, COUNT(*){From(teams)}{where.Sql} GROUP BY l.team_id", where.Parameters, r => (r.GetInt32(0), r.GetInt32(1)))
             .ToDictionary(x => x.Item1, x => x.Item2);
     }
@@ -299,9 +341,12 @@ public static class StatQueryRunner
     private static StatResult Rank(StatQuery q, IEnumerable<StatRow> source, IReadOnlyList<string> columns, int least)
     {
         var all = source.ToList();
-        double Key(StatRow x) => x.Values.GetValueOrDefault(q.Sort) ?? (q.Descending ? double.NegativeInfinity : double.PositiveInfinity);
+        if (q.Sort == StatNames.Date) // the seasons in order
+            all = (q.Descending ? all.OrderByDescending(x => x.Season, StringComparer.Ordinal) : all.OrderBy(x => x.Season, StringComparer.Ordinal)).ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
+        double Key(StatRow x) => q.Sort == StatNames.Date ? 0 : x.Values.GetValueOrDefault(q.Sort) ?? (q.Descending ? double.NegativeInfinity : double.PositiveInfinity);
         var ordered = (q.Descending ? all.OrderByDescending(Key) : all.OrderBy(Key))
-            .ThenByDescending(x => x.Games).ThenBy(x => x.Name, StringComparer.Ordinal).ThenByDescending(x => x.Season, StringComparer.Ordinal);
+            .ThenByDescending(x => q.Sort == StatNames.Date ? 0 : x.Games).ThenBy(x => q.Sort == StatNames.Date ? "" : x.Name, StringComparer.Ordinal)
+            .ThenByDescending(x => q.Sort == StatNames.Date ? "" : x.Season, StringComparer.Ordinal);
         return new StatResult(ordered.Take(Limit(q)).Select((x, i) => x with { Rank = i + 1 }).ToList(),
             all.Count, all.Select(x => q.Teams ? x.TeamId : x.PlayerId).Distinct().Count(), columns, least);
     }
@@ -320,7 +365,11 @@ public static class StatQueryRunner
     {
         var table = q.Teams ? "team_game_lines" : "player_game_lines";
         var names = q.Teams ? "" : " CROSS JOIN players p ON p.player_id = l.player_id";
-        return q.Players.Count == 0 && Seasons(q) > 4
+        var many = q.Players.Count is 0 or > 20;
+        // Few games are playoff games, so those come first; left to itself, SQLite may start with the players instead.
+        if (many && (q.OfSeries || q.SeasonType is SeasonTypes.Playoffs or SeasonTypes.Cup))
+            return $" FROM games g CROSS JOIN {table} l ON l.game_id = g.game_id{names}";
+        return many && Seasons(q) > 4
             ? $" FROM {table} l NOT INDEXED CROSS JOIN games g ON g.game_id = l.game_id{names}"
             : $" FROM games g JOIN {table} l ON l.game_id = g.game_id{names.Replace("CROSS JOIN", "JOIN")}";
     }
@@ -337,7 +386,7 @@ public static class StatQueryRunner
     /// <param name="Match">Whether a game meets the limits, for a streak, whose other games count too.</param>
     private sealed record Clause(string Sql, List<(string, object)> Parameters, string Match = "1");
 
-    private static Clause Where(StatQuery q, bool conditions, bool match = false)
+    private static Clause Where(PivotDb db, StatQuery q, bool conditions, bool match = false)
     {
         var parameters = new List<(string, object)>();
         string Bind(object value)
@@ -360,7 +409,15 @@ public static class StatQueryRunner
             if (p.LastSeason is { } b) sql.Append(" AND g.season <= ").Append(Bind(b));
         }
         if (Core.Seasons.First(q.Era) is { } era) sql.Append(" AND g.season >= ").Append(Bind(era));
-        if (q.SeasonType is { } type) sql.Append(" AND g.season_type = ").Append(Bind(type));
+        if (q.SeasonType == SeasonTypes.Cup)
+            // Only the final counts for nothing else: the others are regular season games as well, known by their label.
+            sql.Append(q.Round switch
+            {
+                4 => $" AND g.season_type = '{SeasonTypes.Cup}'", 3 => " AND g.label LIKE '%NBA Cup%' AND g.sub_label LIKE '%Semifinal%'",
+                2 => " AND g.label LIKE '%NBA Cup%' AND g.sub_label LIKE '%Quarterfinal%'",
+                _ => $" AND g.season >= '2023-24' AND (g.season_type = '{SeasonTypes.Cup}' OR g.label LIKE '%NBA Cup%')",
+            });
+        else if (q.SeasonType is { } type) sql.Append(" AND g.season_type = ").Append(Bind(type));
         if (!q.Teams && q.Players.Count > 0) sql.Append(" AND l.player_id IN (").Append(string.Join(", ", q.Players.Select(x => Bind(x.Id)))).Append(')');
         if (q.Team is { } team) sql.Append(" AND l.team_id = ").Append(Bind(team.Id));
         if (q.Opponent is { } opponent) sql.Append(" AND ").Append(Opponent).Append(" = ").Append(Bind(opponent.Id));
@@ -368,7 +425,24 @@ public static class StatQueryRunner
         if (q.Rookies && !q.Teams) sql.Append(" AND p.from_year = CAST(substr(g.season, 1, 4) AS INTEGER)");
 
         if (q.Position is { } position && !q.Teams) sql.Append(" AND instr(p.position, ").Append(Bind(position)).Append(") > 0");
-        if (q.Round is { } round) sql.Append(" AND ").Append(InRound(Bind(round.ToString(CultureInfo.InvariantCulture)), round));
+        if (q.OfSeries)
+        {
+            var games = SeriesGames.Read(db, p.FirstSeason, p.LastSeason).Where(g => (q.Round is null || g.Round == q.Round) && (q.Side is null || g.Side == q.Side)
+                && (q.SeriesGame is null || g.Number == q.SeriesGame));
+            // What was at stake depends on the side, so those are a team's games.
+            if (q.Stakes is not null) games = games.ToList();
+            if (q.Stakes is not null) sql.Append(" AND g.game_id IN (SELECT value FROM json_each(").Append(Bind("[" + string.Join(",", games.Select(g => $"\"{g.GameId}\"")) + "]")).Append("))");
+            sql.Append(q.Stakes is null ? " AND g.game_id IN (SELECT value FROM json_each(" : " AND g.game_id || ':' || l.team_id IN (SELECT value FROM json_each(")
+                .Append(Bind("[" + string.Join(",", (q.Stakes is not { } stakes ? games.Select(g => g.GameId)
+                    : games.SelectMany(g => new[] { g.HomeTeamId, g.AwayTeamId }.Where(t => stakes switch
+                    {
+                        StatStakes.Elimination => g.Eliminates(t), StatStakes.Closeout => g.Clinches(t), _ => g.Eliminates(t) && g.Clinches(t),
+                    }).Select(t => $"{g.GameId}:{t.ToString(CultureInfo.InvariantCulture)}"))).Select(id => $"\"{id}\"")) + "]")).Append("))");
+            if (q.Stakes is not null) sql.Append(" AND g.season_type = ").Append(Bind(SeasonTypes.Playoffs));
+        }
+        if (q.FaceOff && !q.Teams)
+            sql.Append(" AND EXISTS (SELECT 1 FROM player_game_lines o WHERE o.game_id = l.game_id AND o.team_id <> l.team_id AND o.min IS NOT 0 AND o.player_id IN (")
+                .Append(string.Join(", ", q.Players.Select(x => Bind(x.Id)))).Append("))");
 
         if (p.LastGames is { } n)
         {
@@ -395,18 +469,6 @@ public static class StatQueryRunner
         if (match) return new Clause(sql.ToString(), parameters, all.Length > 0 ? $"({all})" : "1");
         if (all.Length > 0) sql.Append(" AND ").Append(all);
         return new Clause(sql.ToString(), parameters);
-    }
-
-    /// <summary>
-    /// A playoff game's id gives its round from 2001-02 on. Before that only the Finals can be told: the season's last two teams.
-    /// </summary>
-    private static string InRound(string value, int round)
-    {
-        const string byId = "g.season_type = 'Playoffs' AND g.season >= '2001-02' AND substr(g.game_id, 8, 1) = ";
-        if (round != 4) return $"({byId}{value})";
-        return $"({byId}{value} OR g.season < '2001-02' AND g.game_id IN (SELECT a.game_id FROM games a JOIN " +
-            "(SELECT season, home_team_id AS one, away_team_id AS two, MAX(date) FROM games WHERE season_type = 'Playoffs' AND season < '2001-02' GROUP BY season) f " +
-            "ON f.season = a.season WHERE a.season_type = 'Playoffs' AND a.home_team_id IN (f.one, f.two) AND a.away_team_id IN (f.one, f.two)))";
     }
 
     private static string Text(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

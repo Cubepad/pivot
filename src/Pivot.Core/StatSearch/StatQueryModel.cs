@@ -55,6 +55,8 @@ public static class StatQueryModel
             Reworded: teams with the most points allowed per game
             Question: who bullied the lakers inside this year, 20 boards or better
             Reworded: players with at least 20 rebounds against the lakers this season
+            Question: who had the greatest year anybody ever had
+            Reworded: best seasons of all time
             Question: what is the capital of france
             Reworded: none
             Question: {safe}
@@ -96,13 +98,15 @@ public static class StatQueryModel
         // With no limit or order of its own, the question only named who or when: how to list them is the model's to say.
         var open = own.Count == 0 && !read.SortGiven;
         if (open && (model.SortGiven || added.Count > 0))
-            a = a with { Sort = b.Sort, Descending = b.Descending, Show = b.Show, BySeason = b.BySeason, MinGames = a.MinGames ?? b.MinGames };
+            a = a with { Sort = b.Sort, Descending = b.Descending, Show = b.Show, BySeason = b.BySeason, BySeries = b.BySeries, MinGames = a.MinGames ?? b.MinGames };
         // An answer about another stat than the one that was plainly read misread the question: none of it is used.
         if (!open && model.SortGiven && b.Sort != a.Sort) return null;
         var merged = a with
         {
             Position = a.Position ?? b.Position,
             Round = a.Round ?? b.Round,
+            Side = a.Round is null ? b.Side : a.Side,
+            Stakes = a.Stakes ?? b.Stakes,
             Conditions = [.. own, .. added],
             Period = read.PeriodGiven || !model.PeriodGiven ? a.Period : b.Period,
             SeasonType = a.SeasonType ?? b.SeasonType,

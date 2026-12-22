@@ -196,7 +196,7 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     [InlineData("most points without making a three", StatShow.Games, "PTS", "No threes made", "This season")]
     [InlineData("who gets to the line the most", StatShow.Totals, "FTA", "", "This season")]
     [InlineData("rookie of the year race", StatShow.Averages, "SCORE", "", "This season")]
-    [InlineData("most points in a playoff game", StatShow.Games, "PTS", "", "Last season")]
+    [InlineData("most points in a playoff game", StatShow.Games, "PTS", "", "All seasons")]
     [InlineData("lebron swatting everything, 7 or more", StatShow.Games, "BLK", "At least 7 blocks", "This season")]
     [InlineData("last time lebron scored under 10", StatShow.Games, "DATE", "Under 10 points", "All seasons")]
     [InlineData("last triple double by lebron", StatShow.Games, "DATE", "Triple-double", "All seasons")]
@@ -228,6 +228,92 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
         Assert.Equal((position, round), (p.Query.Position, p.Query.Round));
         if (period is not null) Assert.Equal(period, p.Query.Period.Label);
         Assert.Equal(round is null, p.Query.SeasonType != "Playoffs");
+    }
+
+    [Theory]
+    [InlineData("best nba seasons in the 2010s", StatShow.Averages, "SCORE", "The 2010s")]
+    [InlineData("best single season", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("best nba season by lebron", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("lebron's worst season", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("best scoring season ever", StatShow.Averages, "PTS", "All seasons")]
+    [InlineData("best 3 seasons by curry", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("best rookie seasons", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("seasons averaging 30 points", StatShow.Averages, "PTS", "All seasons")]
+    [InlineData("how many seasons did lebron average 27 points", StatShow.Averages, "PTS", "All seasons")]
+    [InlineData("curry season averages", StatShow.Averages, "DATE", "All seasons")]
+    [InlineData("best playoff runs", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("best finals averages", StatShow.Averages, "SCORE", "All seasons")]
+    [InlineData("most points in a season", StatShow.Totals, "PTS", "All seasons")]
+    [InlineData("most triple doubles in a season", StatShow.Counts, "GAMES", "All seasons")]
+    [InlineData("lakers best season", StatShow.Averages, "PLUS_MINUS", "All seasons")]
+    [InlineData("best defensive season by a team", StatShow.Averages, "OPP_PTS", "All seasons")]
+    [InlineData("most wins in a season", StatShow.Counts, "GAMES", "All seasons")]
+    [InlineData("seasons with 70 wins", StatShow.Counts, "GAMES", "All seasons")]
+    public void QuestionsAboutSeasons_ListSeasons(string text, StatShow show, string sort, string period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal((show, sort, period, true), (p.Query.Show, p.Query.Sort, p.Query.Period.Label, p.Query.BySeason));
+    }
+
+    [Theory]
+    [InlineData("curry 2016 season", "2015-16")]
+    [InlineData("lebron this season", "This season")]
+    [InlineData("lebron 2012", "2011-12")]
+    [InlineData("lebron career stats", "All seasons")]
+    [InlineData("lebron rookie season", "All seasons")]
+    public void APlayerAndASeason_GivesTheAverages(string text, string period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal((StatShow.Averages, period, false), (p.Query.Show, p.Query.Period.Label, p.Query.BySeason));
+    }
+
+    [Theory]
+    [InlineData("best games this season")]
+    [InlineData("best game of the season")]
+    [InlineData("players with over 40 points this season")]
+    [InlineData("lebron games this season")]
+    [InlineData("season high points for lebron")]
+    public void GamesOfASeason_StayGames(string text) => Assert.Equal(StatShow.Games, Parse(text).Query.Show);
+
+    [Theory]
+    [InlineData("lebron game 6 against boston 2012", 6, null, null, "2011-12")]
+    [InlineData("best game 7 performances", 7, null, null, "All seasons")]
+    [InlineData("most points in a game seven", 7, null, null, "All seasons")]
+    [InlineData("40 point game 7s", 7, null, null, "All seasons")]
+    [InlineData("curry game 6 2016 wcf", 6, 3, "West", "2015-16")]
+    [InlineData("game 1 of the 2018 finals", 1, 4, null, "2017-18")]
+    [InlineData("eastern conference finals 2012", null, 3, "East", "2011-12")]
+    [InlineData("lebron in the finals", null, 4, null, "All seasons")]
+    [InlineData("last finals", null, 4, null, "Last season")]
+    public void WhichPlayoffGame(string text, int? game, int? round, string? side, string period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal((game, round, side, period, "Playoffs"), (p.Query.SeriesGame, p.Query.Round, p.Query.Side, p.Query.Period.Label, p.Query.SeasonType));
+        Assert.Equal(StatShow.Games, p.Query.Show);
+    }
+
+    [Theory]
+    [InlineData("20 points in 5 games")]
+    [InlineData("players averaging 25 points per game 5 rebounds per game")]
+    [InlineData("lebron last 5 games")]
+    [InlineData("players with at least 5 games of 30 points")]
+    public void OrdinaryNumbersOfGames_AreNotAPlayoffGame(string text) => Assert.Null(Parse(text).Query.SeriesGame);
+
+    [Fact]
+    public void StakesSeriesFaceOffsAndTheCup()
+    {
+        Assert.Equal(StatStakes.Elimination, Parse("lebron facing elimination").Query.Stakes);
+        Assert.Equal(StatStakes.Closeout, Parse("best closeout games").Query.Stakes);
+        Assert.Equal((StatStakes.Closeout, true), (Parse("series clinching games by curry").Query.Stakes!.Value, Parse("series clinching games by curry").Query.Won!.Value));
+        Assert.Equal((true, false, StatShow.Averages), (Parse("best series by lebron").Query.BySeries, Parse("best series by lebron").Query.BySeason, Parse("best series by lebron").Query.Show));
+        Assert.Equal((true, StatShow.Totals), (Parse("most points in a playoff series").Query.BySeries, Parse("most points in a playoff series").Query.Show));
+        Assert.True(Parse("lebron vs curry").Query.FaceOff);
+        Assert.Equal(("NBA Cup", 4), (Parse("nba cup final").Query.SeasonType, Parse("nba cup final").Query.Round!.Value));
+        Assert.Equal((true, true), (Parse("who won the 2016 finals").Query.Teams, Parse("who won the 2016 finals").Query.Won!.Value));
+        Assert.Contains("not months", Parse("best month by lebron").Missing[0]);
     }
 
     [Theory]

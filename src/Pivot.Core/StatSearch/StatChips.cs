@@ -25,8 +25,20 @@ public static class StatChips
             chips.Add(new($"{Seasons.First(q.Era)} on", q with { Era = SeasonEra.All }));
         }
         else chips.Add(new(q.Period.Label, q.Period == StatPeriod.AllTime ? null : q with { Period = StatPeriod.AllTime }));
-        if (q.Round is { } round) chips.Add(new(Playoffs.PlayoffSeries.RoundNames[round - 1] + (round < 4 ? ", 2001-02 on" : ""), q with { Round = null }));
+        if (q.SeasonType == SeasonTypes.Cup) chips.Add(new("NBA Cup" + q.Round switch { 4 => " finals", 3 => " semifinals", 2 => " quarterfinals", _ => "" }, q with { SeasonType = null, Round = null }));
+        else if (q.Round is { } round)
+        {
+            var name = Playoffs.PlayoffSeries.RoundNames[round - 1];
+            if (q.Side is { } side) name = $"{side}ern {(name.StartsWith("Conference", StringComparison.Ordinal) ? "" : "Conference ")}{name}";
+            chips.Add(new(name, q with { Round = null, Side = null }));
+        }
         else if (q.SeasonType is { } type) chips.Add(new(type == SeasonTypes.Regular ? "Regular season" : type, q with { SeasonType = null }));
+        if (q.SeriesGame is { } number) chips.Add(new($"Game {number}", q with { SeriesGame = null }));
+        if (q.Stakes is { } stakes) chips.Add(new(stakes switch
+        {
+            StatStakes.Elimination => "Facing elimination", StatStakes.Closeout => "Could win the series", _ => "Deciding games",
+        }, q with { Stakes = null }));
+        if (q.FaceOff) chips.Add(new("Against each other", q with { FaceOff = false }));
         if (q.Active) chips.Add(new("Still going", q with { Active = false }));
         if (minGames > 1) chips.Add(new($"At least {minGames} games", q with { MinGames = 1 }));
         return chips;
@@ -35,7 +47,7 @@ public static class StatChips
     private static string Listing(StatQuery q)
     {
         var who = q.Teams ? "Team" : "Player";
-        var each = q.BySeason ? ", season by season" : "";
+        var each = q.BySeries ? ", series by series" : q.BySeason ? ", season by season" : "";
         return q.Show switch
         {
             StatShow.Averages => $"{who} averages{each}", StatShow.Totals => $"{who} totals{each}",
@@ -77,7 +89,7 @@ public static class StatChips
         static string N(int n, string word) => $"{n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} {word}{(n == 1 ? "" : "s")}";
         var who = q.Teams ? "team" : "player";
         if (q.Show == StatShow.Streaks) return r.Total == r.Subjects ? N(r.Total, who) : N(r.Total, "streak");
-        if (q.Show != StatShow.Games) return q.BySeason ? N(r.Total, "season") : N(r.Total, who);
+        if (q.Show != StatShow.Games) return q.BySeries ? N(r.Total, "series").Replace("seriess", "series", StringComparison.Ordinal) : q.BySeason ? N(r.Total, "season") : N(r.Total, who);
         return r.Total == 0 || q.Players.Count == 1 || q.Team is not null && q.Teams ? N(r.Total, "game") : $"{N(r.Total, "game")} by {N(r.Subjects, who)}";
     }
 }

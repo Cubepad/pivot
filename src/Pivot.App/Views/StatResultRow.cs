@@ -23,13 +23,15 @@ public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<
             if (r is { From: { } from, To: { } to })
                 return $"{(Query.Teams || r.TeamAbbr.Length == 0 ? "" : r.TeamAbbr + " \u00b7 ")}{from.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} \u2013 {to.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}{(r.Active ? " \u00b7 still going" : "")}";
             var games = r.Games == 1 ? "1 game" : $"{r.Games} games";
+            if (Query.BySeries) // "DEN vs LAL · 2022-23 · 4 games"
+                return string.Join(" · ", new[] { $"{(Query.Teams ? "" : r.TeamAbbr + " ")}vs {r.OpponentAbbr}", r.Season, games }.Where(s => s.Length > 0));
             var career = !Query.BySeason && Query.Period == StatPeriod.AllTime; // the latest team wouldn't stand for all of it
             return string.Join(" · ", new[] { Query.Teams || career ? "" : r.TeamAbbr, Query.BySeason ? r.Season : "", Query.Show == StatShow.Counts ? "" : games }.Where(s => s.Length > 0));
         }
     }
 
     /// <summary>What a screen reader says for the row.</summary>
-    public override string ToString() => $"{Row.Rank}. {Row.Name}, {Context}, " +
+    public override string ToString() => $"{Row.Rank}. {Row.Name}, {(Row.Stage.Length > 0 ? Row.Stage + ", " : "")}{Context}, " +
         string.Join(", ", Columns.Select(c => $"{StatNames.Cell(c, Row.Values.GetValueOrDefault(c), Query.Show)} {StatNames.Plural(c)}"));
 }
 
@@ -48,6 +50,8 @@ public sealed partial class StatResultRow : UserControl
     private readonly TeamLogo _logo = new() { Size = 36, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _name = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock _context = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+    // "East Finals, Game 6", for a playoff game or series.
+    private readonly TextBlock _stage = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
     private readonly SaveToggle _save = new() { VerticalAlignment = VerticalAlignment.Center };
     // Each cell holds the text of a stat or, in the score's column, a badge.
     private readonly List<(Grid Cell, TextBlock Text, ScoreBadge Badge)> _cells = new();
@@ -59,12 +63,14 @@ public sealed partial class StatResultRow : UserControl
         _rank.HorizontalAlignment = HorizontalAlignment.Left;
         _context.Style = (Style)resources["StatHeaderTextStyle"];
         _context.HorizontalAlignment = HorizontalAlignment.Left;
+        _stage.Style = (Style)resources["StatHeaderTextStyle"];
+        _stage.HorizontalAlignment = HorizontalAlignment.Left;
 
         var name = new Grid { ColumnSpacing = 12 };
         foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             name.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var picture = new Grid { Width = 40, Children = { _headshot, _logo } };
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { _name, _context } };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { _name, _stage, _context }, Margin = new Thickness(0, 6, 0, 6) };
         Grid.SetColumn(picture, 1);
         Grid.SetColumn(text, 2);
         Grid.SetColumn(_save, 3);
@@ -82,6 +88,8 @@ public sealed partial class StatResultRow : UserControl
         _rank.Text = row.Rank.ToString(CultureInfo.CurrentCulture);
         _name.Text = row.Name;
         _context.Text = item.Context;
+        _stage.Text = row.Stage;
+        _stage.Visibility = row.Stage.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var player = row.PlayerId != 0;
         _headshot.Visibility = player ? Visibility.Visible : Visibility.Collapsed;
         _logo.Visibility = player ? Visibility.Collapsed : Visibility.Visible;

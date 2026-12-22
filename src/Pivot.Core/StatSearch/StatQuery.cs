@@ -6,6 +6,9 @@ namespace Pivot.Core.StatSearch;
 /// </summary>
 public enum StatShow { Games, Averages, Totals, Counts, Streaks }
 
+/// <summary>What a playoff game meant for the player's own team.</summary>
+public enum StatStakes { Elimination, Closeout, Deciding }
+
 public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
 
 /// <summary>
@@ -54,8 +57,18 @@ public sealed record StatQuery
     public string? Position { get; init; }
     /// <summary>Only this playoff round: 1 for the first to 4 for the NBA Finals.</summary>
     public int? Round { get; init; }
+    /// <summary>Only this conference's (or division's) playoff series: "East" or "West".</summary>
+    public string? Side { get; init; }
+    /// <summary>Only this game of a playoff series: 7 for game sevens.</summary>
+    public int? SeriesGame { get; init; }
+    /// <summary>Only playoff games where the team could go out, could win the series, or either.</summary>
+    public StatStakes? Stakes { get; init; }
+    /// <summary>Only games the named players played against each other.</summary>
+    public bool FaceOff { get; init; }
     /// <summary>Averages and totals season by season rather than over the whole period.</summary>
     public bool BySeason { get; init; }
+    /// <summary>Averages and totals for each playoff series.</summary>
+    public bool BySeries { get; init; }
     /// <summary>Fewest games for a row that spans games; null lets the runner choose for averages.</summary>
     public int? MinGames { get; init; }
     /// <summary>Only streaks that haven't ended.</summary>
@@ -67,6 +80,9 @@ public sealed record StatQuery
     public string Sort { get; init; } = "PTS";
     public bool Descending { get; init; } = true;
     public int Limit { get; init; } = DefaultLimit;
+
+    /// <summary>Whether only some playoff games count, which takes knowing the series.</summary>
+    public bool OfSeries => SeasonType != SeasonTypes.Cup && (Round is not null || Side is not null || SeriesGame is not null || Stakes is not null);
 
     /// <summary>Whether the question reaches back over all seasons, so that an era can narrow it. One that says when is left alone.</summary>
     public bool SpansEras => Period with { Label = "", LastGames = null } == new StatPeriod("");

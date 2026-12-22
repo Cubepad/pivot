@@ -158,7 +158,7 @@ public partial class StatSearchViewModel : ObservableObject
     private static bool Same(StatQuery a, StatQuery b) =>
         a.Conditions.SequenceEqual(b.Conditions) && a.Players.SequenceEqual(b.Players) && a.Period == b.Period
         && a.SeasonType == b.SeasonType && a.Team == b.Team && a.Opponent == b.Opponent && a.Home == b.Home && a.Won == b.Won
-        && (a.Sort, a.Descending, a.Show, a.Position, a.Round) == (b.Sort, b.Descending, b.Show, b.Position, b.Round);
+        && (a.Sort, a.Descending, a.Show, a.Position, a.Round, a.Side, a.SeriesGame, a.Stakes, a.BySeason, a.BySeries) == (b.Sort, b.Descending, b.Show, b.Position, b.Round, b.Side, b.SeriesGame, b.Stakes, b.BySeason, b.BySeries);
 
     private LocalModelState SafeState()
     {

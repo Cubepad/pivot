@@ -13,12 +13,14 @@ internal static class StatGaps
         ("tall|taller|tallest|short|shorter|shortest|height|weight|heaviest|european|canadian|american|french|serbian|australian|german|spanish|greek|international|foreign|" +
             "country|countries|college|drafted|undrafted|draft|lottery|pick|picks|handed|lefty|lefties", "Pivot can't search by height, country, college or draft."),
         ("comebacks?|deficits?", "Pivot doesn't keep how the lead changed in a searchable form."),
-        ("improved|improvement|improving|sophomores?", "A search can't compare one season with the one before."),
+        ("improved|improvement|improving|sophomores?|straight|consecutive", "A search can't compare one season with the one before."),
+        ("stretch|stretches|months", "Pivot compares games, series and seasons, not months or stretches of games."),
         ("defensive|defenders?|defender|defense|defence|lockdown", "There is no single stat for defence. Try steals, blocks or points allowed."),
         ("allstar|star|stars", "Pivot doesn't know who the All-Stars were or when the break was."),
         ("36|possessions?|per100", "Pivot has stats per game, not per 36 minutes or per possession."),
         ("dunks?|dunked|layups?|midrange|paint|corner|assisted|unassisted|fastbreak|deflections?|charges?|screens?", "Box scores don't say what kind of play it was."),
         ("fame|hof|retired", "Pivot doesn't know who is in the Hall of Fame."),
+        ("awards?|dpoy|allnba", "Pivot doesn't know who won awards."),
         ("salary|salaries|paid|contracts?|injur(?:ed|y|ies)|coach(?:es)?|refs?|referees?", "Pivot only has games and their stats."),
     }.Select(x => (new Regex($"^(?:{x.Item1})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), x.Item2)).ToArray();
 

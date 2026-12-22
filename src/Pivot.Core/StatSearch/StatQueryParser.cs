@@ -76,7 +76,7 @@ public static class StatQueryParser
         "want need please can could would should scored scores scoring score make makes made making hit hits hitting record records recorded recording grab grabs grabbed " +
         "grabbing put puts putting posted post posts posting dish dished dropped drop drops shot shoot shoots shooting had play plays played playing go went going got getting " +
         "finish finished finishing total combined much many most more least top best highest high higher leading leader leaders biggest largest lowest fewest worst low bottom " +
-        "average averages averaged averaging mean rate ratio time times during within over under so far least either both own career " +
+        "greatest finest average averages averaged averaging mean rate ratio time times during within over under so far least either both own career " +
         "sorted sort order ordered ranked rank ranking recently ones one if still ever while still vs against efficient efficiently percent percentage pct shooter shooters collected tallied notched " +
         "take takes taking took attempting will ive im id lets us nights machine machines whos off happened happen everything keep keeps kept te teh hte").Split(' '));
 
@@ -157,6 +157,35 @@ public static class StatQueryParser
     private static readonly Regex AStat = R(@"(?<!\bwithout )\b(?:an?|at least one|<ge> one) \{(PTS|REB|OREB|DREB|AST|STL|BLK|TOV|PF|FGM|FG3M|FTM)\}");
     private static readonly Regex DoubleDigits = R(@"\bdouble[- ](?:digits?|figures?)(?:[- ](?:scoring|\{PTS\}))?(?= (?:streaks?|games?)\b)");
 
+    // ---- What each row stands for: a season, a playoff run or a playoff series rather than a game ----
+    private const string Standout = "best|greatest|finest|top|worst|highest|lowest|most|least|fewest|biggest|largest";
+    // "Best NBA seasons", "seasons averaging 30": seasons are what is asked for. "The season", "this season" and "2016 season" say when.
+    private static readonly Regex SeasonsAsked = R(@"(?<!\b(?:last|past|previous|recent|next|few|all|regular|over|in|for)[ -](?:\d+ |few )?)(?<!\b(?:19|20)\d{2}(?:-\d{2,4})? )\bseasons\b(?! (?:high|low))|\bseasons? (?=(?:with|where|when)\b)(?<!\b(?:this|last|the|current|past|previous|regular|\d) seasons? )");
+    private static readonly Regex StandoutSeason = R($@"\b((?:{Standout})\b(?: (?!seasons?\b|games?\b|performances?\b)\S+){{0,5}}) (?<!\b(?:this|last|the|current|past|previous|regular|per|a|an|any|one|each|every|of|\d{{4}}|\d{{4}}-\d\d)[ -])season\b(?! (?:high|low))");
+    private static readonly Regex SeasonStats = R(@"\bseason (?:averages?|stats?|statistics|numbers|totals?|lines?)\b");
+    private static readonly Regex CareerWord = R(@"\bcareers?\b(?! (?:high|low))");
+    private static readonly Regex PlayoffRun = R(@"\b(?:(playoffs?|post[- ]?season|finals|title|championship) runs?)\b");
+    private static readonly Regex StandoutPlayoffs = R(@"\b(?:best|greatest|finest|top|worst)(?: (?:nba|individual|single|\d+|~))* (?:(?:conference |conf |east(?:ern)? |west(?:ern)? )*(?:semi[- ]?)?finals|playoffs?|post[- ]?seasons?)\b(?=$| (?:~|by|ever|of|in|all|since|averages?|for|this|last)\b| ~)");
+    private static readonly Regex SeriesWord = R(@"\b(?:in )?(?:(?:a|any|one) )?(?:single )?(?:(playoffs?|post[- ]?season) )?series\b(?: (averages?|stats))?");
+    private static readonly Regex OneSeries = R(@"\b(?:in|during|over) (?:a|any|one) (?:\S+ ){0,3}series\b|\bseries averages?\b");
+    // Which playoff game. Not "20 points per game 5 rebounds per game".
+    private const string StatAfter = "(?! ?(?:%|\\+|\\.\\d|-|plus\\b|or (?:more|better|fewer|less)\\b|times?\\b|straight\\b|consecutive\\b|games?\\b))";
+    private static readonly Regex SeriesGameWord = R($@"(?<!\b(?:per|a|an|each|every|single|one|last|this|same) )\b(?:games?|gm|g) ?([1-7]|one|two|three|four|five|six|seven)(?:s|es|th)?\b{StatAfter}"
+        + $@"|(?<=\b(?:in|during|of) (?:a|any|every|each|the) )games? ?([1-7]|one|two|three|four|five|six|seven)(?:s|es)?\b{StatAfter}(?! ?(?:points?|pts|rebounds?|boards|assists?|dimes|steals?|blocks?|turnovers?|fouls?|minutes|threes?|three|3|field|free|shots)\b)");
+    private static readonly Regex DecidingGame = R(@"\bwinner[- ]takes?[- ]all(?: games?)?\b|\b(?:deciding|decisive) games?\b|\bseries deciders?\b|\bdeciders?\b");
+    private static readonly Regex EliminationGame = R(@"\b(?:when |while |in )?(?:(?:facing|avoiding|staving off|on the brink of|brink of) )?elimination(?: games?)?\b|\bmust[- ]win(?: games?)?\b|\bdo[- ]or[- ]die(?: games?)?\b|\bbacks? (?:against|to) the wall\b|\bseason on the line\b");
+    private static readonly Regex CloseoutGame = R(@"\bclos(?:e|ing)[- ]?outs?(?: (?:games?|the series|a series))?\b");
+    private static readonly Regex ClinchingGame = R(@"\b(?:(?:series|title|championship)[- ])?clinch(?:ing|ers?|ed|es)?(?: (?:games?|(?:the|a) (?:series|title|championship)|wins?))*\b");
+    private static readonly Regex WinTotal = R(@"(?<!\bby )(?:<(g[et])> ?)?\b(\d{1,2})[- ](wins?|losses|loss)\b(?! (?:in a row|streak))|\b(won|win|winning|lost|lose|losing) (?:<(g[et])> ?)?(\d{1,2}) games\b(?! in a row)");
+    private static readonly Regex WhoWon = R(@"\bwho (?:has |have )?won\b|\bwinners?(?: of)?\b|\bchampions?\b");
+    private static readonly Regex SeasonsInARow = R(@"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten) (?:straight|consecutive) (?:seasons|years)\b");
+    private static readonly Regex BestMonth = R(@"\b(best|greatest|worst) month\b");
+    private static readonly Regex RookieSeason = R(@"\brookies? (?:seasons?|years?|campaign|stats|averages?|numbers)\b|\bfirst (?:season|year)\b");
+    private static readonly Regex LastGameOf = R(@"\b(?:last|final) game (?=(?:of|in) )");
+    private static readonly Regex Defensive = R(@"\b(?:defensive|defen[sc]es?|defending)\b");
+    private static readonly Regex CupWord = R(@"\b(?:(?:the|nba|emirates) )*(?:cup|in[- ]season tournament)\b(?: (finals?|championship|title game|semi[- ]?finals?|quarter[- ]?finals?)\b)?(?: (?:games?|knockouts?|group stage)\b)?");
+    private static readonly Regex Versus = R(@"\b(?:vs|versus|against|v|facing)\b");
+
     public static StatParse Parse(PivotDb db, string text, DateOnly today)
     {
         var entities = new StatEntities(db);
@@ -182,6 +211,29 @@ public static class StatQueryParser
 
     private static StatParse Read(PivotDb db, StatEntities entities, string t, DateOnly today)
     {
+        // ---- Which playoff game: before the names, as "seven" is also a Steven typed badly ----
+        int? cupRound = null;
+        var cup = false;
+        t = CupWord.Replace(t, m =>
+        {
+            cup = true;
+            cupRound = m.Groups[1].Value is { Length: > 0 } stage ? stage[0] == 's' ? 3 : stage[0] == 'q' ? 2 : 4 : cupRound;
+            return " ";
+        });
+        var seasonsInARow = SeasonsInARow.IsMatch(t);
+        t = StatWordings.Playoffs(SeasonsInARow.Replace(t, " seasons "));
+        int? seriesGame = null;
+        t = SeriesGameWord.Replace(t, m =>
+        {
+            var word = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+            seriesGame = NumberWords.TryGetValue(word, out var n) ? n : (int)Value(word);
+            return " game ";
+        }, 1);
+        StatStakes? stakes = Cut(ref t, DecidingGame) ? StatStakes.Deciding : Cut(ref t, EliminationGame) ? StatStakes.Elimination : Cut(ref t, CloseoutGame) ? StatStakes.Closeout : null;
+        var clinched = Cut(ref t, ClinchingGame);
+        if (clinched) stakes ??= StatStakes.Closeout;
+        var ofSeries = seriesGame is not null || stakes is not null;
+        t = Regex.Replace(t, @"\s+", " ").Trim();
 
         // ---- Names ----
         t = entities.Spell(t, Filler);
@@ -195,6 +247,7 @@ public static class StatQueryParser
         t = Swap(t, OpWords); // so "over the Celtics" can be told from "over 30"
         NamedId? team = null, opponent = null;
         bool? home = null;
+        var playersOfTeam = false; // "best season by a Laker"
         foreach (var (found, before) in entities.TakeTeams(ref t))
         {
             if (Against.Match(before) is { Success: true } a)
@@ -202,7 +255,11 @@ public static class StatQueryParser
                 opponent ??= found;
                 if (a.Value.StartsWith("at", StringComparison.Ordinal)) home = false;
             }
-            else team ??= found;
+            else
+            {
+                team ??= found;
+                playersOfTeam |= Regex.IsMatch(before, @"\b(?:by|for|in|with)(?: (?:an?|any|the))?$");
+            }
         }
         t = Regex.Replace(t, @"(?:<gt>)(?= ~)", " won "); // a win "over" the team just taken
 
@@ -242,13 +299,40 @@ public static class StatQueryParser
             sort = StatNames.Date;
             return " ";
         }, 1);
+        if (sort is null && Cut(ref t, LastGameOf)) sort = StatNames.Date;
+        // Seasons, playoff runs and series asked for as such.
+        t = BestMonth.Replace(t, " $1 months ");
+        var rookieSeason = RookieSeason.IsMatch(t);
+        var unit = false;
+        if (Regex.IsMatch(t, @"\bseason by season\b")) { t = Regex.Replace(t, @"\bseason by season\b", " "); unit = true; }
+        unit |= Cut(ref t, SeasonsAsked);
+        t = StandoutSeason.Replace(t, m => { unit = true; return m.Groups[1].Value + " "; });
+        var bySeries = OneSeries.IsMatch(t) || Regex.IsMatch(t, @"\bseries\b") && Regex.IsMatch(t, $@"\b(?:{Standout})\b");
+        var ofPlayoffs = SeriesWord.IsMatch(t);
+        t = SeriesWord.Replace(t, m => m.Groups[1].Success || m.Groups[2].Success ? $" {m.Groups[1].Value} {m.Groups[2].Value} " : " ");
+        if (!bySeries) unit |= StandoutPlayoffs.IsMatch(t);
+        t = PlayoffRun.Replace(t, m => { unit = true; return m.Groups[1].Value == "finals" ? " finals " : " playoffs "; });
+        unit |= bySeries;
+        var career = CareerWord.IsMatch(t);
+        var seasonStats = SeasonStats.IsMatch(t);
+        t = Regex.Replace(t, @"\s+", " ");
         var period = StatPeriods.Take(ref t, today, out var bySeason);
         var periodGiven = period is not null;
+        var oneSeason = bySeason; // "in a season"
+        bySeason = (bySeason || unit) && !bySeries;
         var onePlayoffGame = PlayoffGame.IsMatch(t);
         int? round = null;
+        string? side = null;
         foreach (var (pattern, number) in Rounds)
-            if (round is null && Cut(ref t, pattern)) round = number;
-        string? type = Cut(ref t, Playoffs) || round is not null ? SeasonTypes.Playoffs : Cut(ref t, Regular) ? SeasonTypes.Regular : null;
+            if (round is null && pattern.Match(t) is { Success: true } named)
+            {
+                round = number;
+                if (number is 2 or 3) side = named.Value.Contains("east", StringComparison.Ordinal) ? "East" : named.Value.Contains("west", StringComparison.Ordinal) ? "West" : null;
+                Cut(ref t, pattern);
+            }
+        if (bySeries && round == 4) (bySeries, bySeason) = (false, true); // one a season
+        var whoWon = round == 4 && Cut(ref t, WhoWon);
+        string? type = Cut(ref t, Playoffs) || round is not null || ofSeries || ofPlayoffs ? SeasonTypes.Playoffs : Cut(ref t, Regular) ? SeasonTypes.Regular : null;
 
         // ---- Limits ----
         var conditions = new List<StatCondition>();
@@ -262,6 +346,11 @@ public static class StatQueryParser
 
         var notDone = new List<string>();
         var missing = new List<string>();
+        if (seasonsInARow)
+        {
+            notDone.Add("straight seasons");
+            missing.Add(StatGaps.Why("straight")!);
+        }
         t = AgeLimit.Replace(t, m =>
         {
             notDone.Add($"age {(m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Value}");
@@ -289,11 +378,23 @@ public static class StatQueryParser
         t = Times.Replace(t, m => { minGames = Math.Max(1, (int)Value(m.Groups[1].Value)); return m.Groups[2].Success ? " " : Gap; }, 1);
         t = Regex.Replace(t, @"\{TD\}", _ => { Add(StatNames.Doubles, "ge", 3, false); return Gap; });
         t = Regex.Replace(t, @"\{DD\}", _ => { Add(StatNames.Doubles, "ge", 2, false); return Gap; });
-        bool? won = null;
+        if (cup) (type, round, side) = (SeasonTypes.Cup, cupRound, null);
+        bool? won = clinched || whoWon ? true : null;
         t = NumOrMore.Replace(t, m => $" <ge> {m.Groups[1].Value}{m.Groups[2].Value} ");
         t = NumOrLess.Replace(t, m => $" <le> {m.Groups[1].Value}{m.Groups[2].Value} ");
         t = Regex.Replace(t, @"(<..>) +(?:<ge>|<le>) +(?=\d)", "$1 "); // "at least 30+"
         t = Regex.Replace(t, @"\s+", " ");
+        // "70 win seasons", "teams that won at least 60 games"
+        var winTotal = 0;
+        if (players.Count == 0)
+            t = WinTotal.Replace(t, m =>
+            {
+                var (op, number, word) = m.Groups[2].Success ? (m.Groups[1], m.Groups[2], m.Groups[3]) : (m.Groups[5], m.Groups[6], m.Groups[4]);
+                winTotal = (int)Value(number.Value) + (op.Value == "gt" ? 1 : 0);
+                won = word.Value.StartsWith('w');
+                teamsHinted = true;
+                return Gap;
+            }, 1);
         t = MarginNum.Replace(t, m =>
         {
             var loss = m.Groups[1].Value.StartsWith("lo", StringComparison.Ordinal);
@@ -326,6 +427,8 @@ public static class StatQueryParser
             Add(stat.Value, "le", Math.Max(a, b), percent);
             return Gap;
         }
+
+        if (winTotal > 0) minGames = winTotal;
 
         t = NoStat.Replace(t, m => { Add(m.Groups[1].Value, "eq", 0, false); return Gap; });
         t = StatNumList.Replace(t, m => StatNum.Replace(m.Value, x => $"{{{x.Groups[1].Value}}} <ge> {x.Groups[2].Value}{x.Groups[3].Value}")); // "points 30 rebounds 10"
@@ -361,7 +464,7 @@ public static class StatQueryParser
         });
 
         // ---- Order and kind of list ----
-        bool descending = newest, superlative = false, leaders = false;
+        bool descending = newest, superlative = false, leaders = false, amount = false; // amount: "most", which adds up
         if (sort == StatNames.Date) { /* newest or oldest first, whatever else is named */ }
         else if (Superlative.Match(t) is { Success: true } sup)
         {
@@ -370,6 +473,7 @@ public static class StatQueryParser
             // The best turnover or foul count is the lowest.
             if (sort is not null && Stats.StatKeys.LowerIsBetter(sort) && sup.Groups[1].Value is "best" or "worst") descending = !descending;
             superlative = true;
+            amount = sup.Groups[1].Value is "most" or "fewest" or "least";
             leaders = Regex.IsMatch(t, Stat + " leaders?");
             t = t[..sup.Index] + Gap + t[(sup.Index + sup.Length)..];
         }
@@ -403,6 +507,16 @@ public static class StatQueryParser
                 (superlative, leaders) = (true, group && !best.Groups[2].Value.StartsWith("team", StringComparison.Ordinal));
             }
         }
+        // "Best seasons by a center": by performance score, or by whatever stat is named.
+        if (unit && !superlative && winTotal == 0 && conditions.All(c => c.Stat != StatNames.Doubles) && Regex.Match(t, @"\b(best|greatest|finest|top|worst)\b") is { Success: true } standout)
+        {
+            sort ??= BareStat.Match(t) is { Success: true } stat ? SortKey(stat.Groups[1].Value) : null;
+            var ofTeams = players.Count == 0 && !playersOfTeam && position is null && !RookieWord.IsMatch(t) && (team is not null || Regex.IsMatch(t, @"\bteams?\b")) && !Regex.IsMatch(t, @"\bplayers?\b");
+            teamsHinted |= ofTeams;
+            sort ??= !ofTeams ? StatNames.Score : Cut(ref t, Defensive) ? StatNames.OppPts : "PLUS_MINUS";
+            descending = (standout.Value == "worst") == (Stats.StatKeys.LowerIsBetter(sort) || sort == StatNames.OppPts);
+            superlative = true;
+        }
         // "Blocking everything, 7 or more": a number on its own belongs to the only stat named.
         if (conditions.Count == 0 && BareStat.Matches(t) is { Count: 1 } single && LoneLimit.Matches(t) is { Count: 1 } lone)
         {
@@ -415,14 +529,15 @@ public static class StatQueryParser
         var averaging = Cut(ref t, Averaging);
         var totals = Cut(ref t, Totals);
         var howMany = Cut(ref t, HowMany);
-        var rookies = Cut(ref t, RookieWord);
+        var rookies = Cut(ref t, RookieWord) || rookieSeason && players.Count > 0;
         if (Cut(ref t, OnRoad)) home = false;
         else if (Cut(ref t, AtHome)) home = true;
-        if (Cut(ref t, Winning)) won ??= true;
+        if (whoWon) { }
+        else if (Cut(ref t, Winning)) won ??= true;
         else if (Cut(ref t, Losing)) won ??= false;
         var most = !superlative && Regex.IsMatch(t, @"\bmost\b");
         if (!superlative && Regex.IsMatch(t, @"\bfewest\b")) (most, descending) = (true, false);
-        var singleGame = onePlayoffGame || SingleGame.IsMatch(t);
+        var singleGame = onePlayoffGame || ofSeries || SingleGame.IsMatch(t);
 
         t = Regex.Replace(t, @"\bthe ball\b", " "); // not LaMelo
         players.AddRange(entities.TakeSingleNames(ref t, Filler).Where(p => players.All(x => x.Id != p.Id)));
@@ -434,6 +549,9 @@ public static class StatQueryParser
         if (players.Count == 1 && conditions.Count == 0 && sort is null)
             t = Regex.Replace(t, @"(?<![\d.<>] ?)\b([2-9]\d|100)\b(?! ?[%\d])", m => { Add("PTS", "ge", Value(m.Value), false); return Gap; });
 
+        // "Curry vs LeBron": the games they played against each other, when there are any.
+        var faceOff = players.Count > 1 && opponent is null && Versus.IsMatch(t) && Met(db, players);
+
         if (streak)
         {
             // A streak of nothing in particular is one of wins, and wins are a team's unless a player is named.
@@ -442,8 +560,11 @@ public static class StatQueryParser
             minGames = inARow ?? minGames;
         }
 
+        if (whoWon || won is not null && conditions.Count == 0 && most && (unit || oneSeason)) teamsHinted = true;
+        if (unit && team is not null && !playersOfTeam && position is null && sort is null or "PLUS_MINUS") teamsHinted = true;
         var saysTeams = Regex.IsMatch(t, @"\bteams?\b") && !Regex.IsMatch(t, @"\bplayers?\b|\bwho\b") && players.Count == 0;
         var saysPlayers = players.Count > 0 || rookies || position is not null || leaders || Regex.IsMatch(t, @"\bplayers?\b|\bwho\b|\banyone\b|\bsomeone\b|\bguys?\b");
+        if (whoWon || winTotal > 0) saysPlayers = players.Count > 0;
         var teams = saysTeams || !saysPlayers && (teamsHinted
             || team is not null && conditions.Count == 0 && sort is null
             || conditions.Any(c => c.Stat == "PTS" && c.Op != StatOp.Under && c.Op != StatOp.AtMost && c.Value is >= 75 and < 250));
@@ -462,8 +583,20 @@ public static class StatQueryParser
             || shootingPlayers && conditions.Any(c => StatNames.IsPercent(c.Stat)) && conditions.All(c => StatNames.IsPercent(c.Stat) || c.Stat is "FGA" or "FG3A" or "FTA"));
         var doubles = conditions.Any(c => c.Stat == StatNames.Doubles);
         streak &= conditions.Count > 0 || won is not null;
+        // "Curry 2016 season", "LeBron this season", "Kobe career stats": who and which season, and nothing about games.
+        var summary = !unit && !streak && !singleGame && conditions.Count == 0 && sort is null && !superlative && !most && !howMany && !ofSeries && round is null && type != SeasonTypes.Playoffs
+            && opponent is null && home is null && won is null && minGames is null && (players.Count > 0 || team is not null)
+            && (period is { FirstSeason: { } from, LastGames: null } && from == period.LastSeason || period is { From: { Month: 1, Day: 1 } d1, To: { Month: 12, Day: 31 } d2 } && d1.Year == d2.Year || career || seasonStats || rookieSeason);
+        if (summary && rookieSeason) period ??= StatPeriod.AllTime;
+        if (summary && period is null) (unit, bySeason) = (true, true); // "Kobe season averages"
+        if (teams && sort == StatNames.Score) sort = "PLUS_MINUS"; // teams have no performance score
         var show =
             streak ? StatShow.Streaks
+            : winTotal > 0 || whoWon && conditions.Count == 0 && sort is null ? StatShow.Counts
+            : summary ? totals ? StatShow.Totals : StatShow.Averages
+            : unit && (doubles || conditions.Count > 0 && singleGame || won is not null && most && sort is null) ? StatShow.Counts
+            : unit ? totals || beyondOneGame || amount && !averaging && !StatNames.IsRate(sort!) ? StatShow.Totals : StatShow.Averages
+            : faceOff && conditions.Count == 0 && sort is null && !singleGame ? StatShow.Averages
             : totals || beyondOneGame ? StatShow.Totals
             : sort == StatNames.Date ? StatShow.Games
             : (averaging || ofRates) && !doubles ? StatShow.Averages
@@ -480,6 +613,27 @@ public static class StatQueryParser
         if (period is { From: not null } && period.From == period.To) show = StatShow.Games;
 
         // ---- Defaults ----
+        // Seasons one by one without saying which is best: in order.
+        if (unit && sort is null && show == StatShow.Averages && conditions.Count == 0 && (players.Count > 0 || team is not null)) (sort, descending) = (StatNames.Date, true);
+        // "In 1987" is the season that ended then, when it is about whole seasons.
+        if (period is { From: { Month: 1, Day: 1 } january, To: { Month: 12, Day: 31 } december } && january.Year == december.Year
+            && show is StatShow.Averages or StatShow.Totals or StatShow.Counts && period is not null && type is null or SeasonTypes.Regular && (unit || bySeason || show != StatShow.Counts))
+            period = StatPeriod.Season(Seasons.Format(january.Year - 1));
+        if (winTotal > 0)
+        {
+            bySeason = true;
+            type ??= SeasonTypes.Regular;
+            if (winTotal >= 50) period ??= StatPeriod.AllTime;
+        }
+        if (type is null && bySeason && show == StatShow.Counts) type = SeasonTypes.Regular; // "most wins in a season", "most triple-doubles in a season"
+        // The best there ever was "in a playoff game", or in the Cup.
+        if (onePlayoffGame && (most || superlative) && conditions.Count == 0 || cup) period ??= StatPeriod.AllTime;
+        if (type == SeasonTypes.Playoffs && players.Count > 0) period ??= StatPeriod.AllTime; // "LeBron playoff averages"
+        if (unit || ofSeries || faceOff || career && players.Count > 0) period ??= StatPeriod.AllTime;
+        if (whoWon) period ??= DefaultPeriod(db, today, SeasonTypes.Playoffs, []);
+        // One player's or team's series, game by game.
+        if (sort is null && conditions.Count == 0 && show == StatShow.Games && (round is not null || ofPlayoffs || type == SeasonTypes.Playoffs) && seriesGame is null && (players.Count > 0 || team is not null)
+            && period is { FirstSeason: { } year } && year == period.LastSeason) (sort, descending) = (StatNames.Date, false);
         // "The last time" and numbers no one season holds look back over everything.
         if (sort == StatNames.Date || show == StatShow.Totals && !teams && conditions.Any(c => c.Than is null && c.Value >= c.Stat switch
         {
@@ -492,9 +646,9 @@ public static class StatQueryParser
         period ??= DefaultPeriod(db, today, type, players);
         if (period is { LastGames: not null, FirstSeason: null } && DefaultPeriod(db, today, type, players) is { FirstSeason: { } only })
             period = period with { FirstSeason = only, LastSeason = only };
-        if (type is null && show is StatShow.Averages or StatShow.Totals or StatShow.Streaks) type = SeasonTypes.Regular;
+        if (type is null && !faceOff && show is StatShow.Averages or StatShow.Totals or StatShow.Streaks) type = SeasonTypes.Regular;
         var meaningful = conditions.Count > 0 || sort is not null || players.Count > 0 || team is not null || opponent is not null
-            || won is not null || home is not null || rookies || minGames is not null || position is not null || round is not null;
+            || won is not null || home is not null || rookies || minGames is not null || position is not null || round is not null || ofSeries || unit;
 
         var unread = LeftOver.Matches(t).Select(m => m.Value)
             .Select(w => w switch { "<gt>" => "over", "<lt>" => "under", "<ge>" => "at least", "<le>" => "at most", "<eq>" => "exactly", _ => w })
@@ -502,7 +656,7 @@ public static class StatQueryParser
 
         // Nothing but a day or a round: its best performances.
         if (sort is null && conditions.Count == 0 && show == StatShow.Games && unread.Count == 0 && !teams && players.Count == 0 && team is null && opponent is null
-            && won is null && home is null && (periodGiven || round is not null || position is not null))
+            && won is null && home is null && (periodGiven || round is not null || ofSeries || position is not null))
         {
             sort = StatNames.Score;
             meaningful = true;
@@ -512,7 +666,7 @@ public static class StatQueryParser
         {
             Teams = teams, Show = show, Conditions = conditions, Period = period, SeasonType = type, Players = teams ? [] : players,
             Team = team, Opponent = opponent, Home = home, Won = won, Rookies = rookies && !teams, BySeason = bySeason,
-            Position = teams ? null : position, Round = round,
+            Position = teams ? null : position, Round = round, Side = side, SeriesGame = seriesGame, Stakes = stakes, FaceOff = faceOff && !teams, BySeries = bySeries,
             MinGames = minGames, Limit = limit, Descending = descending || show == StatShow.Streaks, Active = active && show == StatShow.Streaks,
             Sort = show == StatShow.Streaks ? StatNames.Games : sort ?? (show == StatShow.Counts ? StatNames.Games : DefaultSort(conditions)),
         };
@@ -539,6 +693,11 @@ public static class StatQueryParser
         };
         return q with { Conditions = [.. q.Conditions, new StatCondition(stat, StatOp.AtLeast, least, Implied: true)] };
     }
+
+    /// <summary>Whether any two of the players were ever on opposite sides.</summary>
+    private static bool Met(PivotDb db, List<NamedId> players) => db.Query(
+        "SELECT 1 FROM player_game_lines a JOIN player_game_lines b ON b.game_id = a.game_id AND b.team_id <> a.team_id AND b.min IS NOT 0 " +
+        "WHERE a.player_id = $a AND a.min IS NOT 0 AND b.player_id = $b LIMIT 1", [("$a", players[0].Id), ("$b", players[1].Id)], r => r.GetInt32(0)).Count > 0;
 
     private static string DefaultSort(List<StatCondition> conditions)
     {
