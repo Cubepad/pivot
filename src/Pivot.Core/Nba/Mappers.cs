@@ -44,6 +44,7 @@ public static class Mappers
                 (home, away) = first ? (rows[0], rows[1]) : (rows[1], rows[0]);
             }
             if (home == null || away == null) continue; // incomplete game: skip it entirely
+            if (InProgress(t, home) && InProgress(t, away)) continue;
 
             var gameId = group.Key;
             var homeId = t.Get<int>(home, "TEAM_ID");
@@ -66,11 +67,19 @@ public static class Mappers
         return (games, lines, teams.Values.ToList());
     }
 
+    /// <summary>
+    /// The logs list a game from its tip-off, with the stats so far and no winner. Those aren't results yet: the game stays
+    /// "Live" from the schedule, and out of averages, until a later sync finds it finished.
+    /// </summary>
+    private static bool InProgress(StatsTable t, JsonElement[] row) =>
+        t.Headers.Contains("WL") && string.IsNullOrEmpty(t.Get<string?>(row, "WL"));
+
     public static IReadOnlyList<PlayerGameLine> FromPlayerGameLog(StatsTable t)
     {
         var result = new List<PlayerGameLine>();
         foreach (var r in t.Rows)
         {
+            if (InProgress(t, r)) continue;
             result.Add(new PlayerGameLine(t.Get<string>(r, "GAME_ID"), t.Get<int>(r, "PLAYER_ID"), t.Get<int>(r, "TEAM_ID"),
                 ParseMinutes(t, r), I(t, r, "PTS"), I(t, r, "REB"), I(t, r, "OREB"), I(t, r, "DREB"), I(t, r, "AST"),
                 I(t, r, "STL"), I(t, r, "BLK"), I(t, r, "TOV"), I(t, r, "PF"), I(t, r, "FGM"), I(t, r, "FGA"),

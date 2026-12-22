@@ -81,6 +81,21 @@ public class MapperTests
     }
 
     [Fact]
+    public void Logs_leave_out_games_still_being_played()
+    {
+        var headers = new[] { "TEAM_ID", "TEAM_ABBREVIATION", "TEAM_NAME", "GAME_ID", "GAME_DATE", "MATCHUP", "WL", "PTS" };
+        var teams = Table(headers,
+            [1, "AAA", "A", "0022600415", "2026-12-21T00:00:00", "AAA vs. BBB", null, 11],
+            [2, "BBB", "B", "0022600415", "2026-12-21T00:00:00", "BBB @ AAA", null, 8]);
+        var (games, lines, _) = Mappers.FromTeamGameLog(teams, "2026-27", "Regular Season");
+        Assert.Empty(games);
+        Assert.Empty(lines);
+
+        var players = Table(["PLAYER_ID", "TEAM_ID", "GAME_ID", "WL"], new object?[] { 7, 1, "0022600415", null });
+        Assert.Empty(Mappers.FromPlayerGameLog(players));
+    }
+
+    [Fact]
     public void Player_log_maps_stats()
     {
         var lines = Mappers.FromPlayerGameLog(Load("leaguegamelog_player.json"));
