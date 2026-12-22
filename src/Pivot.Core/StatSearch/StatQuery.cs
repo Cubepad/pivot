@@ -1,7 +1,10 @@
 namespace Pivot.Core.StatSearch;
 
-/// <summary>What each result row is: one game, or a player's (team's) averages, totals or number of matching games.</summary>
-public enum StatShow { Games, Averages, Totals, Counts }
+/// <summary>
+/// What each result row is: one game, a player's (team's) averages, totals or number of matching games, or a streak: the
+/// longest run of games in a row that all match.
+/// </summary>
+public enum StatShow { Games, Averages, Totals, Counts, Streaks }
 
 public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
 
@@ -48,6 +51,8 @@ public sealed record StatQuery
     public bool BySeason { get; init; }
     /// <summary>Fewest games for a row that spans games; null lets the runner choose for averages.</summary>
     public int? MinGames { get; init; }
+    /// <summary>Only streaks that haven't ended.</summary>
+    public bool Active { get; init; }
     /// <summary>The share of the busiest player's games the runner asks for when it chooses.</summary>
     public double MinGamesShare { get; init; } = 0.25;
     /// <summary>Leaves out players with fewer than this share of their team's games (their latest team's, after a trade). Averages and totals only.</summary>
@@ -55,6 +60,8 @@ public sealed record StatQuery
     public string Sort { get; init; } = "PTS";
     public bool Descending { get; init; } = true;
     public int Limit { get; init; } = DefaultLimit;
+    /// <summary>Only the column the list is sorted by, which is quicker: for showing who comes first.</summary>
+    public bool Brief { get; init; }
 }
 
 /// <summary>

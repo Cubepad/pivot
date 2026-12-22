@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 namespace Pivot.App.Controls;
 
 /// <summary>The rail's destinations; each has an outline and a filled look, and its own selection animation.</summary>
-public enum RailIconKind { Home, Games, Standings, Teams, Players, Compare, Saved, Settings }
+public enum RailIconKind { Home, Games, Standings, Playoffs, Teams, Players, Compare, Saved, Settings }
 
 /// <summary>
 /// Content for one rail item: an outline icon over a label. <see cref="SetSelected"/> fills the icon, hides the label
@@ -31,6 +31,12 @@ public sealed partial class RailIcon : UserControl
     {
         // A podium.
         [RailIconKind.Standings] = "F1 M2.5,10.5 H7 V17.5 H2.5 Z M7.75,5.5 H12.25 V17.5 H7.75 Z M13,8.5 H17.5 V17.5 H13 Z",
+        // A trophy: the cup, its two handles, the stem and the base.
+        [RailIconKind.Playoffs] =
+            "F1 M6,2.5 H14 V8 C14,10.5 12.2,12.25 10,12.25 C7.8,12.25 6,10.5 6,8 Z " +
+            "M6,4 H2.75 V5.5 C2.75,7.6 4.1,8.9 6.1,9 V7.4 C5,7.3 4.4,6.6 4.4,5.6 H6 Z " +
+            "M14,4 H17.25 V5.5 C17.25,7.6 15.9,8.9 13.9,9 V7.4 C15,7.3 15.6,6.6 15.6,5.6 H14 Z " +
+            "M9,12.25 H11 V15 H9 Z M6.25,15 H13.75 V17.5 H6.25 Z",
         // Two people, the second behind the first.
         [RailIconKind.Teams] =
             "F1 M10.25,6.5 A2.75,2.75 0 1 1 4.75,6.5 A2.75,2.75 0 1 1 10.25,6.5 Z " +
@@ -115,6 +121,11 @@ public sealed partial class RailIcon : UserControl
                 break;
             case RailIconKind.Standings: // the bars rise
                 Add(sb, "ScaleY", (0, 0.4), (0.24, 1.08), (0.34, 1));
+                break;
+            case RailIconKind.Playoffs: // the trophy is lifted
+                Add(sb, "TranslateY", (0, 0), (0.14, -4), (0.3, 0.5), (0.38, 0));
+                Add(sb, "ScaleX", (0, 1), (0.14, 1.12), (0.34, 1));
+                Add(sb, "ScaleY", (0, 1), (0.14, 1.12), (0.34, 1));
                 break;
             case RailIconKind.Teams: // a pop
                 Add(sb, "ScaleX", (0, 1), (0.14, 1.2), (0.3, 1));

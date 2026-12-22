@@ -626,6 +626,15 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>A season's playoff games, played or not, oldest first.</summary>
+    public IReadOnlyList<GameSummary> GetPlayoffGames(string season) =>
+        Query(GameSelect + "WHERE g.season = $season AND g.season_type = $type ORDER BY g.date, g.game_id",
+            [("$type", SeasonTypes.Playoffs), ("$season", season)], ReadGame);
+
+    /// <summary>Seasons with playoff games, newest first.</summary>
+    public IReadOnlyList<string> GetPlayoffSeasons() =>
+        Query("SELECT DISTINCT season FROM games WHERE season_type = $type ORDER BY season DESC", [("$type", SeasonTypes.Playoffs)], r => r.GetString(0));
+
     public DateOnly? LatestGameDateOnOrBefore(DateOnly date)
     {
         using var cmd = Cmd("SELECT MAX(date) FROM games WHERE date <= $date");
@@ -1156,6 +1165,15 @@ public sealed class PivotDb : IDisposable
         var list = new List<T>();
         while (r.Read()) list.Add(read(r));
         return list;
+    }
+
+    /// <summary>Hands each row to <paramref name="read"/> without keeping any, for results too long to hold.</summary>
+    internal void Each(string sql, IEnumerable<(string Name, object Value)> parameters, Action<SqliteDataReader> read)
+    {
+        using var cmd = Cmd(sql);
+        foreach (var (name, value) in parameters) cmd.Set(name, value);
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) read(r);
     }
 
     private SqliteCommand Cmd(string sql)

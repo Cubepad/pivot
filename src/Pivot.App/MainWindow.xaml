@@ -71,7 +71,14 @@
                 </StackPanel>
             </DataTemplate>
             <DataTemplate x:Key="SearchExampleTemplate" x:DataType="local:SearchExampleRow">
-                <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon AutomationProperties.AccessibilityView="Raw" Glyph="{x:Bind Glyph}" FontSize="16" Width="20" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Text}" TextWrapping="Wrap" />
+                </Grid>
             </DataTemplate>
         </Grid.Resources>
         <Grid.RowDefinitions>
@@ -239,6 +246,9 @@
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Standings" AutomationProperties.Name="Standings">
                     <controls:RailIcon Kind="Standings" Label="Standings" />
+                </NavigationViewItem>
+                <NavigationViewItem Tag="Playoffs" AutomationProperties.Name="Playoffs">
+                    <controls:RailIcon Kind="Playoffs" Label="Playoffs" />
                 </NavigationViewItem>
                 <NavigationViewItem Tag="Teams" AutomationProperties.Name="Teams">
                     <controls:RailIcon Kind="Teams" Label="Teams" />

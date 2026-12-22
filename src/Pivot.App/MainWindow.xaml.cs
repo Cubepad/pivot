@@ -385,6 +385,15 @@ public sealed partial class MainWindow : Window
         AdvancedToggle.IsChecked = false;
     }
 
+    /// <summary>The advanced search page before anything is asked: the records and milestones.</summary>
+    private void OpenRecords()
+    {
+        _searchVersion++;
+        SearchBox.ItemsSource = null;
+        SearchBox.IsSuggestionListOpen = false;
+        _navigator.Go("StatSearch", "");
+    }
+
     private void Ask(string question)
     {
         question = question.Trim();
@@ -461,7 +470,7 @@ public sealed partial class MainWindow : Window
         if (Advanced)
         {
             _shownFor = null;
-            var examples = new List<SearchRow> { new SearchHeaderRow("Try asking") };
+            var examples = new List<SearchRow> { new SearchExampleRow(StatSearchPage.RecordsTitle, Records: true), new SearchHeaderRow("Try asking") };
             examples.AddRange(StatSearchPage.Examples.Select(x => new SearchExampleRow(x)));
             SearchBox.ItemsSource = examples;
             SearchBox.IsSuggestionListOpen = true;
@@ -501,7 +510,8 @@ public sealed partial class MainWindow : Window
     {
         if (Advanced)
         {
-            if (args.ChosenSuggestion is SearchExampleRow example) Ask(example.Text);
+            if (args.ChosenSuggestion is SearchExampleRow { Records: true }) OpenRecords();
+            else if (args.ChosenSuggestion is SearchExampleRow example) Ask(example.Text);
             else if (args.ChosenSuggestion is null) Ask(args.QueryText);
             return;
         }

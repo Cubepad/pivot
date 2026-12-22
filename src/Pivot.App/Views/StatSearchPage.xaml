@@ -89,6 +89,24 @@
                 <StackPanel x:Name="ExamplesPanel" HorizontalAlignment="Center" Margin="0,8,0,0" />
             </StackPanel>
 
+            <!-- Before anything is asked: the records and milestones. Filled in by RenderRecords. -->
+            <Grid x:Name="RecordsPanel" RowSpacing="12" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <SelectorBar x:Name="ScopeBar" Margin="-12,0,0,0" SelectionChanged="ScopeBar_SelectionChanged" AutomationProperties.Name="Records from">
+                    <SelectorBarItem x:Name="ScopeSeason" Text="This season" />
+                    <SelectorBarItem x:Name="ScopeAll" Text="Since 1996-97" />
+                </SelectorBar>
+                <InfoBar x:Name="RecordsError" Grid.Row="1" Visibility="{x:Bind RecordsError.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False"
+                         Title="Couldn't read the records" />
+                <ScrollViewer x:Name="RecordsScroll" Grid.Row="2">
+                    <StackPanel x:Name="RecordGroups" Spacing="24" Padding="0,0,16,32" />
+                </ScrollViewer>
+            </Grid>
+
             <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,64,0,0" Spacing="8" Visibility="Collapsed">
                 <ProgressRing IsActive="True" HorizontalAlignment="Center" />
                 <TextBlock x:Name="LoadingText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

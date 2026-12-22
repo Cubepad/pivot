@@ -20,8 +20,11 @@ public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<
             var r = Row;
             if (r.Date is { } date)
                 return $"{(Query.Teams ? "" : r.TeamAbbr + " ")}{(r.Home ? "vs" : "at")} {r.OpponentAbbr} · {(r.Won ? "W" : "L")} {r.TeamPts}–{r.OpponentPts} · {date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}";
+            if (r is { From: { } from, To: { } to })
+                return $"{(Query.Teams || r.TeamAbbr.Length == 0 ? "" : r.TeamAbbr + " \u00b7 ")}{from.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} \u2013 {to.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}{(r.Active ? " \u00b7 still going" : "")}";
             var games = r.Games == 1 ? "1 game" : $"{r.Games} games";
-            return string.Join(" · ", new[] { Query.Teams ? "" : r.TeamAbbr, Query.BySeason ? r.Season : "", Query.Show == StatShow.Counts ? "" : games }.Where(s => s.Length > 0));
+            var career = !Query.BySeason && Query.Period == StatPeriod.AllTime; // the latest team wouldn't stand for all of it
+            return string.Join(" · ", new[] { Query.Teams || career ? "" : r.TeamAbbr, Query.BySeason ? r.Season : "", Query.Show == StatShow.Counts ? "" : games }.Where(s => s.Length > 0));
         }
     }
 

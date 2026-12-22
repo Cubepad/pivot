@@ -48,7 +48,7 @@ public sealed class Navigator
     }
 
     /// <summary>
-    /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
+    /// Tags: Home, Compare, Teams, Standings, Playoffs, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
     /// Game (takes a string game id), Team (takes a TeamRef), TeamCompare (takes a TeamPair) and StatSearch (takes the question).
     /// </summary>
     public void Go(string tag, object? parameter = null)
@@ -122,6 +122,7 @@ public sealed class Navigator
         "Players" => (typeof(PlayersPage), parameter),
         "Saved" => (typeof(SavedPage), parameter),
         "Standings" => (typeof(StandingsPage), parameter),
+        "Playoffs" => (typeof(PlayoffsPage), parameter),
         "Games" => (typeof(GamesPage), parameter),
         "Player" => (typeof(PlayerPage), parameter), // the int player id
         "Game" => (typeof(GamePage), parameter), // the string game id

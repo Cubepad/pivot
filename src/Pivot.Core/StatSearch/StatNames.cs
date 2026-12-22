@@ -87,7 +87,7 @@ public static class StatNames
         if (stat == "AST/TO") return v.ToString("0.0", Invariant);
         if (stat == Score) return show == StatShow.Games ? PerformanceScore.Text(v) : PerformanceScore.AverageText(v);
         if (stat == Games) return v.ToString("0", Invariant);
-        var text = show == StatShow.Averages ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
+        var text = show is StatShow.Averages or StatShow.Streaks ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
         if (stat != "PLUS_MINUS") return text;
         if (text is "0" or "0.0" or "-0" or "-0.0") return text.TrimStart('-');
         return v > 0 ? "+" + text : text.Replace('-', '\u2212');

@@ -110,8 +110,12 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal("Pat Player", vm.Name);
         Assert.Equal("2009–2027", vm.Years);
         Assert.False(vm.PartialCareer);
-        Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.Career.Select(r => r.Season));
-        Assert.Equal(new[] { "BKN", "PHI/BKN", "PHI" }, vm.Career.Select(r => r.Teams));
+        Assert.Equal(new[] { "2026-27", "2025-26", "2024-25", "Career" }, vm.Career.Select(r => r.Season));
+        // PHI came first in 2025-26, but the longer stay was with BKN.
+        Assert.Equal(new[] { "BKN", "BKN/PHI", "PHI", "" }, vm.Career.Select(r => string.Join("/", r.Teams.Select(t => t.Abbr))));
+        Assert.Equal((5, 24.8), (vm.Career[3].Games, vm.Career[3].Pts!.Value));
+        Assert.Empty(vm.Career[0].ByTeam);
+        Assert.Equal([("BKN", 2, 35.0), ("PHI", 1, 20.0)], vm.Career[1].ByTeam.Select(r => (r.Teams[0].Abbr, r.Games, r.Pts!.Value)));
 
         var traded = vm.Career[1]; // Regular Season only: the playoff game is left out
         Assert.Equal(3, traded.Games);
@@ -132,7 +136,29 @@ public sealed class PlayerViewModelTests : IDisposable
         var old = Vm();
         old.Load(Old);
         Assert.True(old.PartialCareer);
-        Assert.Equal("NJN", Assert.Single(old.Career).Teams);
+        Assert.Equal("NJN", Assert.Single(Assert.Single(old.Career).Teams).Abbr); // one season: no career row repeating it
+
+        vm.CareerPlayoffs = true;
+        Assert.Equal((1, 50.0), (Assert.Single(vm.Career).Games, vm.Career[0].Pts!.Value));
+    }
+
+    [Fact]
+    public void Overview_shows_a_season_with_its_games_splits_and_career_highs()
+    {
+        var vm = Vm();
+        vm.Load(P);
+        Assert.Equal(new[] { "2026-27", "2025-26", "2024-25" }, vm.SeasonOptions);
+        Assert.Equal("2026-27", vm.Season);
+        vm.Season = "2025-26";
+        Assert.Equal(new[] { "G1", "G2", "G3" }, vm.SeasonGames.Select(g => g.GameId)); // oldest first, no playoffs
+        Assert.Equal((3, 30.0), (vm.SeasonTotals!.Games, vm.SeasonTotals.Pts / 3.0));
+        Assert.Equal([("Home", 2, 30.0), ("Away", 1, 30.0), ("Wins", 2, 30.0), ("Losses", 1, 30.0), ("November", 1, 20.0), ("January", 1, 30.0), ("February", 1, 40.0)],
+            vm.Splits.Select(s => (s.Label, s.Games, s.Pts!.Value)));
+
+        var points = vm.Highs.Single(h => h.Stat == "PTS"); // the playoffs count
+        Assert.Equal((50, "G4", "vs BOS", 1), (points.Value, points.GameId, points.Matchup, points.Times));
+        var assists = vm.Highs.Single(h => h.Stat == "AST"); // the same in every game: the latest is shown
+        Assert.Equal((6, "G5", 6), (assists.Value, assists.GameId, assists.Times));
     }
 
     [Fact]
@@ -186,18 +212,17 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
-    public void No_current_games_gives_null_current_season()
+    public void Without_games_this_season_the_overview_shows_the_last_one()
     {
         var vm = Vm();
         vm.Load(P);
-        Assert.NotNull(vm.CurrentSeason);
-        Assert.Equal(1, vm.CurrentSeason!.Games);
-        Assert.Equal(24, vm.CurrentSeason.Pts);
-        Assert.Equal(24 / (2 * (16 + 0.44 * 5)) - 190 / (2 * (160 + 0.44 * 40)), vm.CurrentRts!.Value, 10);
+        Assert.NotNull(vm.SeasonTotals);
+        Assert.Equal(1, vm.SeasonTotals!.Games);
+        Assert.Equal(24, vm.SeasonTotals.Pts);
+        Assert.Equal(24 / (2 * (16 + 0.44 * 5)) - 190 / (2 * (160 + 0.44 * 40)), vm.SeasonRts!.Value, 10);
 
         vm.Load(Old);
-        Assert.Null(vm.CurrentSeason);
-        Assert.Null(vm.CurrentRts);
+        Assert.Equal(("2000-01", 1, 12), (vm.Season, vm.SeasonTotals!.Games, vm.SeasonTotals.Pts));
         Assert.Equal("2000-01", vm.LogSeason);
         Assert.Single(vm.GameLog);
     }
@@ -264,7 +289,7 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Empty(vm.Career);
         Assert.Empty(vm.GameLog);
         Assert.Empty(vm.LogSeasons);
-        Assert.Null(vm.CurrentSeason);
+        Assert.Null(vm.SeasonTotals);
         Assert.Null(vm.Bio);
         Assert.False(vm.PartialCareer);
         Assert.DoesNotContain(_client.Calls, c => c.Parameters.GetValueOrDefault("PlayerID") == "123456");
@@ -311,13 +336,13 @@ public sealed class PlayerViewModelTests : IDisposable
         var vm = Vm(null, a => { lock (pending) pending.Add(a); }, leagues);
         var loaded = Task.Run(() => vm.Load(P));
         await loaded.WaitAsync(TimeSpan.FromSeconds(10)); // throws if Load waited for the league averages
-        Assert.Null(vm.CurrentRts); // no league figure yet
+        Assert.Null(vm.SeasonRts); // no league figure yet
 
         await leagues.GetAsync(Open);
         Assert.True(SpinWait.SpinUntil(() => { lock (pending) return pending.Count > 0; }, TimeSpan.FromSeconds(10)));
         Action[] actions;
         lock (pending) actions = pending.ToArray();
         foreach (var a in actions) a();
-        Assert.NotNull(vm.CurrentRts);
+        Assert.NotNull(vm.SeasonRts);
     }
 }

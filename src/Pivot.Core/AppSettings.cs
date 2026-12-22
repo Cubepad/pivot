@@ -11,7 +11,7 @@ namespace Pivot.Core;
 public sealed partial class AppSettings : ObservableObject
 {
     public static readonly IReadOnlyList<string> Themes = ["System", "Light", "Dark"];
-    public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Teams", "Players", "Compare", "Saved"];
+    public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Playoffs", "Teams", "Players", "Compare", "Saved"];
 
     /// <summary>The standings' views, in <see cref="ViewModels.StandingsViewModel.View"/>'s words.</summary>
     public static readonly IReadOnlyList<string> StandingsViews = ["East", "West", "League"];

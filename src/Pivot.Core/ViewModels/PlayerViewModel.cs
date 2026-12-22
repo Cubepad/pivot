@@ -7,9 +7,18 @@ using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
 
-/// <summary>One Regular Season row of the career table. Per-game values; percentages are fractions. Teams reads like "BKN/PHI".</summary>
-public record CareerSeasonRow(string Season, string Teams, int Games, double? Pts, double? Reb, double? Ast,
-    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct, double? RtsPct, double? Score = null);
+/// <summary>A team a player had games for in a season.</summary>
+public sealed record CareerTeam(int TeamId, string Abbr);
+
+/// <summary>One row of the career table. Per-game values; percentages are fractions.</summary>
+/// <param name="Season">"2025-26"; <see cref="PlayerViewModel.WholeCareer"/> for the last row.</param>
+/// <param name="Teams">The season's teams, the one with most games first. Empty for the whole career.</param>
+public record CareerSeasonRow(string Season, IReadOnlyList<CareerTeam> Teams, int Games, double? Pts, double? Reb, double? Ast,
+    double? FgPct, double? Fg3Pct, double? FtPct, double? TsPct, double? RtsPct, double? Score = null)
+{
+    /// <summary>After a trade, a row for each team in the order of <see cref="Teams"/>; empty when there was only one.</summary>
+    public IReadOnlyList<CareerSeasonRow> ByTeam { get; init; } = [];
+}
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
 public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId, double? Score = null);
@@ -20,7 +29,8 @@ public sealed record SeasonScore(string Season, double Average, int Games, doubl
 /// <summary>A player's page: header, current season, career by season and a game log. Reads SQLite; only the bio is fetched.</summary>
 public partial class PlayerViewModel : ObservableObject
 {
-    private const string RegularSeason = "Regular Season";
+    private const string RegularSeason = SeasonTypes.Regular;
+    public const string WholeCareer = "Career";
 
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
@@ -49,6 +59,9 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial string Team { get; set; } = "";
 
+    /// <summary>That team and season, for the tile behind the photo.</summary>
+    public (int TeamId, string Season)? LastTeam { get; private set; }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AgeText))]
     public partial PlayerBio? Bio { get; set; }
@@ -67,13 +80,33 @@ public partial class PlayerViewModel : ObservableObject
         : _playsThisSeason && Age is { } age ? $"Age {age}"
         : $"Born {born.Year}";
 
-    /// <summary>Regular Season totals for the current season; null when the player hasn't played in it.</summary>
+    /// <summary>Seasons with regular season games, newest first: the ones the Overview can show.</summary>
     [ObservableProperty]
-    public partial StatTotals? CurrentSeason { get; set; }
+    public partial IReadOnlyList<string> SeasonOptions { get; set; } = [];
 
-    /// <summary>Current season rTS% (a fraction): TS% minus the league's; null without a current season or league figure.</summary>
+    /// <summary>The Overview's season: this one, or the player's last. Empty without regular season games.</summary>
     [ObservableProperty]
-    public partial double? CurrentRts { get; set; }
+    public partial string Season { get; set; } = "";
+
+    /// <summary>Regular season totals of <see cref="Season"/>; null without games.</summary>
+    [ObservableProperty]
+    public partial StatTotals? SeasonTotals { get; set; }
+
+    /// <summary>The season's rTS% (a fraction): TS% minus the league's; null without games or a league figure.</summary>
+    [ObservableProperty]
+    public partial double? SeasonRts { get; set; }
+
+    /// <summary>The season's regular season games, oldest first.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<GameLogRow> SeasonGames { get; set; } = [];
+
+    /// <summary>The season's averages at home, away, in wins, in losses and by month.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<PlayerSplit> Splits { get; set; } = [];
+
+    /// <summary>The best game in each stat since 1996-97, playoffs included.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<CareerHigh> Highs { get; set; } = [];
 
     /// <summary>
     /// The regular season score shown at the top of the page: this season's, or the last season with one for a player who isn't
@@ -86,8 +119,13 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<GameLogRow> RecentGames { get; set; } = [];
 
+    /// <summary>Newest season first, then the whole career when it has more than one season.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<CareerSeasonRow> Career { get; set; } = [];
+
+    /// <summary>The career table shows playoff games rather than the regular season's.</summary>
+    [ObservableProperty]
+    public partial bool CareerPlayoffs { get; set; }
 
     /// <summary>Seasons the player has games in, newest first.</summary>
     [ObservableProperty]
@@ -159,23 +197,25 @@ public partial class PlayerViewModel : ObservableObject
 
         var last = _games.Count == 0 ? null : _games[^1];
         Team = last == null ? "" : TeamName(last.Line.TeamId, last.Season);
+        LastTeam = last == null ? null : (last.Line.TeamId, last.Season);
 
         _playsThisSeason = _games.Any(g => g.Season == CurrentSeasonId);
-        var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
-        var totals = StatTotals.From(current);
-        CurrentSeason = totals.Games == 0 ? null : totals;
         Score = _games.Where(g => g.SeasonType == RegularSeason && g.Score is not null).GroupBy(g => g.Season)
             .OrderByDescending(s => s.Key, StringComparer.Ordinal)
             .Select(s => new SeasonScore(s.Key, PerformanceScore.Average(s.Select(g => g.Score))!.Value, s.Count(), s.Max(g => g.Score!.Value))).FirstOrDefault();
-        ApplyLeague();
+        Highs = PlayerBreakdown.Highs(_games, Matchup);
 
         _suppress = true;
         try
         {
+            SeasonOptions = _games.Where(g => g.SeasonType == RegularSeason).Select(g => g.Season).Distinct().OrderByDescending(s => s, StringComparer.Ordinal).ToList();
+            Season = SeasonOptions.FirstOrDefault() ?? "";
             LogSeasons = _games.Select(g => g.Season).Distinct().OrderByDescending(s => s, StringComparer.Ordinal).ToList();
             LogSeason = LogSeasons.FirstOrDefault() ?? "";
         }
         finally { _suppress = false; }
+        BuildSeason();
+        ApplyLeague();
         BuildGameLog();
         RecentGames = LogRows(_games).Take(10).ToList();
 
@@ -191,17 +231,42 @@ public partial class PlayerViewModel : ObservableObject
         IsFavourite = FavouritePlayers.Set(db, PlayerId, !IsFavourite).Contains(PlayerId);
     }
 
-    /// <summary>The rTS% figures, which depend on <see cref="_league"/>: the current season's and the career rows'.</summary>
+    private string Matchup(PlayerGameRow g) => (g.IsHome ? "vs " : "@ ") + Abbreviation(g.OpponentTeamId, g.Season);
+
+    private List<PlayerGameRow> GamesOf(string season) => _games.Where(g => g.SeasonType == RegularSeason && g.Season == season).ToList();
+
+    /// <summary>Everything the Overview shows of <see cref="Season"/>.</summary>
+    private void BuildSeason()
+    {
+        var games = GamesOf(Season);
+        var totals = StatTotals.From(games);
+        SeasonTotals = totals.Games == 0 ? null : totals;
+        SeasonRts = totals.Games == 0 ? null : _league.RelativeTs(games);
+        Splits = PlayerBreakdown.Splits(games);
+        SeasonGames = LogRows(games).AsEnumerable().Reverse().ToList();
+    }
+
+    /// <summary>The rTS% figures, which depend on <see cref="_league"/>: the shown season's and the career rows'.</summary>
     private void ApplyLeague()
     {
-        var current = _games.Where(g => g.SeasonType == RegularSeason && g.Season == CurrentSeasonId).ToList();
-        CurrentRts = StatTotals.From(current).Games == 0 ? null : _league.RelativeTs(current);
-        Career = _games
-            .Where(g => g.SeasonType == RegularSeason)
-            .GroupBy(g => g.Season)
-            .OrderByDescending(s => s.Key, StringComparer.Ordinal)
-            .Select(CareerRow)
-            .ToList();
+        var season = GamesOf(Season);
+        SeasonRts = StatTotals.From(season).Games == 0 ? null : _league.RelativeTs(season);
+        BuildCareer();
+    }
+
+    private void BuildCareer()
+    {
+        var games = _games.Where(g => g.SeasonType == (CareerPlayoffs ? SeasonTypes.Playoffs : RegularSeason)).ToList();
+        var rows = games.GroupBy(g => g.Season).OrderByDescending(s => s.Key, StringComparer.Ordinal).Select(CareerRow).ToList();
+        if (rows.Count > 1) rows.Add(CareerRow(WholeCareer, [], games));
+        Career = rows;
+    }
+
+    partial void OnCareerPlayoffsChanged(bool value) => BuildCareer();
+
+    partial void OnSeasonChanged(string value)
+    {
+        if (!_suppress) BuildSeason();
     }
 
     /// <summary>Cold cache: the page showed without rTS%; compute the averages off the UI thread and fill them in.</summary>
@@ -237,12 +302,19 @@ public partial class PlayerViewModel : ObservableObject
 
     private CareerSeasonRow CareerRow(IGrouping<string, PlayerGameRow> season)
     {
-        var t = StatTotals.From(season);
-        // Games are in date order, so Distinct keeps the order the player first appeared for each team.
-        var teams = string.Join("/", season.Select(g => g.Line.TeamId).Distinct().Select(id => Abbreviation(id, season.Key)));
-        return new CareerSeasonRow(season.Key, teams, t.Games,
+        var stays = PlayerBreakdown.ByTeam(season).Select(s => (Team: new CareerTeam(s.Key, Abbreviation(s.Key, season.Key)), Games: s.ToList())).ToList();
+        return CareerRow(season.Key, stays.Select(s => s.Team).ToList(), season.ToList()) with
+        {
+            ByTeam = stays.Count < 2 ? [] : stays.Select(s => CareerRow(season.Key, [s.Team], s.Games)).ToList(),
+        };
+    }
+
+    private CareerSeasonRow CareerRow(string season, IReadOnlyList<CareerTeam> teams, IReadOnlyList<PlayerGameRow> games)
+    {
+        var t = StatTotals.From(games);
+        return new CareerSeasonRow(season, teams, t.Games,
             t.Value("PTS", StatView.PerGame), t.Value("REB", StatView.PerGame), t.Value("AST", StatView.PerGame),
-            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(season), PerformanceScore.Average(season.Select(g => g.Score)));
+            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(games), PerformanceScore.Average(games.Select(g => g.Score)));
     }
 
     partial void OnLogSeasonChanged(string value)
@@ -258,7 +330,7 @@ public partial class PlayerViewModel : ObservableObject
             .OrderByDescending(g => g.Date)
             .ThenByDescending(g => g.Line.GameId, StringComparer.Ordinal)
             .Select(g => new GameLogRow(g.Date,
-                (g.IsHome ? "vs " : "@ ") + Abbreviation(g.OpponentTeamId, g.Season),
+                Matchup(g),
                 g.Won ? "W" : "L",
                 g.Line.Min, g.Line.Pts, g.Line.Reb, g.Line.Ast, g.Line.PlusMinus, g.Line.GameId, g.Score))
             .ToList();

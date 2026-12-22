@@ -6,21 +6,46 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.Core.Data;
+using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
 
-/// <summary>A career table row, formatted for display.</summary>
-public sealed record CareerItem(string Season, string Teams, string Games, string Pts, string Reb, string Ast,
+/// <summary>
+/// A career table row, formatted for display: a season, one team's share of a season with a trade (the season is then left
+/// blank and the row is quieter), or the whole career.
+/// </summary>
+public sealed record CareerItem(CareerSeasonRow Row, bool IsPart, string Games, string Pts, string Reb, string Ast,
     string FgPct, string Fg3Pct, string FtPct, string TsPct, string RtsPct, string AutomationName, double Score)
 {
+    public string Season => IsPart ? "" : Row.Season;
+    public double Opacity => IsPart ? 0.75 : 1;
+    public Windows.UI.Text.FontWeight Weight => Row.Season == PlayerViewModel.WholeCareer ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
+
     /// <summary>ListViewItem's accessible name comes from the item's ToString().</summary>
     public override string ToString() => AutomationName;
 }
 
-/// <summary>One "this season" tile: a stat's name and its formatted per-game value.</summary>
+/// <summary>A row of the splits table. The first of each group stands a little apart from the one above.</summary>
+public sealed record SplitItem(string Label, string Games, double Score, string Pts, string Reb, string Ast, string Ts, Thickness Space)
+{
+    public string Spoken => $"{Label}: {Games} games, {PerformanceScore.SpokenAverage(Score)}, {Pts} points, {Reb} rebounds, {Ast} assists, TS {Ts}";
+}
+
+/// <summary>A career high and the game it came in.</summary>
+public sealed record HighItem(CareerHigh High)
+{
+    private bool IsScore => High.Stat == "SCORE";
+    public string Number => IsScore ? "" : High.Value.ToString("0", CultureInfo.CurrentCulture);
+    public double Score => IsScore ? High.Value : double.NaN;
+    public Visibility BadgeVisibility => IsScore ? Visibility.Visible : Visibility.Collapsed;
+    public string Where => $"{High.Matchup} · {High.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" + (High.Times > 1 ? $" · {High.Times} times" : "");
+    public override string ToString() => $"{High.Label}: {(IsScore ? PerformanceScore.Text(High.Value) : Number)}, {Where}";
+}
+
+/// <summary>One tile of the season: a stat's name and its formatted per-game value.</summary>
 public sealed record SeasonTile(string Label, string Value);
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
@@ -35,6 +60,12 @@ public sealed partial class PlayerPage : Page, IPageState
 {
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
+    private static readonly (string Label, string Unit, Func<GameLogRow, double?> Value)[] ChartStats =
+    [
+        ("Performance score", "performance score", g => g.Score), ("Points", "points", g => g.Pts), ("Rebounds", "rebounds", g => g.Reb),
+        ("Assists", "assists", g => g.Ast), ("Minutes", "minutes", g => g.Min),
+    ];
+
     private bool _syncingSeasons;
     private readonly ScrollRestore _scroll;
 
@@ -50,6 +81,9 @@ public sealed partial class PlayerPage : Page, IPageState
         InitializeComponent();
         _scroll = new ScrollRestore(() => PageScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
+        CareerBar.SelectedItem = CareerRegular;
+        foreach (var s in ChartStats) ChartBox.Items.Add(s.Label);
+        ChartBox.SelectedIndex = 0;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += (_, _) => _scroll.TryApply(); // the load is synchronous: the content is there and now has a layout
     }
@@ -70,10 +104,10 @@ public sealed partial class PlayerPage : Page, IPageState
         RenderAll();
     }
 
-    /// <summary>The tab and the game log's season; the player is the parameter.</summary>
-    private sealed record State(string? Tab, string LogSeason, double Scroll);
+    /// <summary>The tab and what was picked on each; the player is the parameter.</summary>
+    private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, ChartBox.SelectedIndex, ViewModel.CareerPlayoffs, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
     public void RestoreState(object state)
@@ -81,6 +115,11 @@ public sealed partial class PlayerPage : Page, IPageState
         if (state is not State s) return;
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         ShowTab(); // the bar raises its change later when it isn't loaded yet, which must not cancel the scroll below
+        if (ViewModel.SeasonOptions.Contains(s.Season)) ViewModel.Season = s.Season;
+        if (s.Chart >= 0) ChartBox.SelectedIndex = s.Chart;
+        CareerBar.SelectedItem = s.CareerPlayoffs ? CareerPlayoffs : CareerRegular;
+        ViewModel.CareerPlayoffs = s.CareerPlayoffs; // the bar raises its change later
+        RenderSeasonPicker();
         _scroll.Request(s.Scroll); // applied on Loaded, after the game log below has been rebuilt
         if (s.LogSeason == ViewModel.LogSeason || !ViewModel.LogSeasons.Contains(s.LogSeason)) return;
         try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
@@ -121,8 +160,12 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.RecentGames):
                 RenderRecent();
                 break;
-            case nameof(PlayerViewModel.CurrentRts): // the league averages arrived after the page was shown
+            case nameof(PlayerViewModel.SeasonRts): // the league averages arrived after the page was shown
                 RenderSeason();
+                break;
+            case nameof(PlayerViewModel.SeasonGames): // the last a change of season sets
+                RenderSeason();
+                RenderBreakdown();
                 break;
             case nameof(PlayerViewModel.Career):
                 RenderCareer();
@@ -135,6 +178,8 @@ public sealed partial class PlayerPage : Page, IPageState
         RenderHeader();
         RenderStar();
         RenderSeason();
+        RenderBreakdown();
+        RenderHighs();
         RenderCareer();
         RenderSeasonPicker();
         RenderGameLog();
@@ -149,8 +194,9 @@ public sealed partial class PlayerPage : Page, IPageState
         {
             if (!string.IsNullOrWhiteSpace(value)) rows.Add(new SeasonTile(label, value));
         }
-        Add("Team", ViewModel.Team);
-        Add("Position", bio?.Position);
+        AboutText.Text = string.Join(" · ", new[] { ViewModel.Team, bio?.Position }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        AboutText.Visibility = Visible(AboutText.Text.Length > 0);
+        PhotoTile.SetTeam(ViewModel.LastTeam?.TeamId ?? 0, ViewModel.LastTeam?.Season ?? "");
         Add("Height", HeightText(bio?.Height));
         // "Age 41" or "Born 1978": the first word is the label.
         if (ViewModel.AgeText.Split(' ', 2) is [var label, var value]) Add(label, value);
@@ -183,10 +229,10 @@ public sealed partial class PlayerPage : Page, IPageState
 
     private void RenderSeason()
     {
-        var season = ViewModel.CurrentSeasonId;
-        var totals = ViewModel.CurrentSeason;
+        var season = ViewModel.Season;
+        var totals = ViewModel.SeasonTotals;
         SeasonTitle.Text = totals == null
-            ? $"{season} regular season"
+            ? "Regular season"
             : $"{season} regular season · {totals.Games} {(totals.Games == 1 ? "game" : "games")}";
         NoSeasonText.Visibility = Visible(totals == null);
         TilesRepeater.Visibility = Collapsed(totals == null);
@@ -195,24 +241,56 @@ public sealed partial class PlayerPage : Page, IPageState
             new("Points", StatFormat.Format("PTS", totals?.Value("PTS", StatView.PerGame), StatView.PerGame)),
             new("Rebounds", StatFormat.Format("REB", totals?.Value("REB", StatView.PerGame), StatView.PerGame)),
             new("Assists", StatFormat.Format("AST", totals?.Value("AST", StatView.PerGame), StatView.PerGame)),
+            new("Steals", StatFormat.Format("STL", totals?.Value("STL", StatView.PerGame), StatView.PerGame)),
+            new("Blocks", StatFormat.Format("BLK", totals?.Value("BLK", StatView.PerGame), StatView.PerGame)),
+            new("3P%", StatFormat.Format("3P%", totals?.Fg3Pct, StatView.PerGame)),
             new("TS%", StatFormat.Format("TS%", totals?.TsPct, StatView.PerGame)),
-            new("rTS%", StatFormat.Format("rTS%", ViewModel.CurrentRts, StatView.PerGame)),
+            new("rTS%", StatFormat.Format("rTS%", ViewModel.SeasonRts, StatView.PerGame)),
         };
+    }
+
+    private void RenderBreakdown()
+    {
+        ChartCard.Visibility = SplitsCard.Visibility = Visible(ViewModel.SeasonTotals != null);
+        RenderChart();
+        string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
+        var group = "";
+        SplitsRepeater.ItemsSource = ViewModel.Splits.Select(s =>
+        {
+            var apart = group.Length > 0 && s.Group != group;
+            group = s.Group;
+            return new SplitItem(s.Label, s.Games.ToString(CultureInfo.CurrentCulture), s.Score ?? double.NaN, F("PTS", s.Pts), F("REB", s.Reb), F("AST", s.Ast), F("TS%", s.TsPct),
+                new Thickness(0, apart ? 12 : 0, 0, 0));
+        }).ToList();
+    }
+
+    private void RenderChart()
+    {
+        if (ChartBox.SelectedIndex is not (>= 0 and var i)) return;
+        Bars.Show(ViewModel.SeasonGames, ChartStats[i].Value, ChartStats[i].Unit, scores: i == 0);
+    }
+
+    private void RenderHighs()
+    {
+        HighsCard.Visibility = Visible(ViewModel.Highs.Count > 0);
+        HighsNote.Text = ViewModel.PartialCareer ? "Playoffs included, from 1996-97 on" : "Playoffs included";
+        HighsList.ItemsSource = ViewModel.Highs.Select(h => new HighItem(h)).ToList();
     }
 
     private void RenderCareer()
     {
-        var items = ViewModel.Career.Select(r =>
+        CareerItem Item(CareerSeasonRow r, bool part)
         {
             string F(string key, double? v) => StatFormat.Format(key, v, StatView.PerGame);
-            var item = new CareerItem(r.Season, r.Teams, r.Games.ToString(CultureInfo.InvariantCulture),
+            var item = new CareerItem(r, part, r.Games.ToString(CultureInfo.InvariantCulture),
                 F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "", r.Score ?? double.NaN);
             return item with
             {
-                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {PerformanceScore.SpokenAverage(r.Score)}, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
+                AutomationName = $"{r.Season}, {string.Join(" and ", r.Teams.Select(t => t.Abbr))}: {item.Games} games, {PerformanceScore.SpokenAverage(r.Score)}, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
                     $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}, relative TS {item.RtsPct}",
             };
-        }).ToList();
+        }
+        var items = ViewModel.Career.SelectMany(r => r.ByTeam.Select(t => Item(t, true)).Prepend(Item(r, false))).ToList();
         CareerList.ItemsSource = items;
         CareerScroll.Visibility = Collapsed(items.Count == 0);
         NoCareerText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
@@ -223,6 +301,9 @@ public sealed partial class PlayerPage : Page, IPageState
         _syncingSeasons = true;
         try
         {
+            SeasonBox.ItemsSource = ViewModel.SeasonOptions;
+            SeasonBox.SelectedItem = ViewModel.SeasonOptions.Contains(ViewModel.Season) ? ViewModel.Season : null;
+            SeasonBox.Visibility = Visible(ViewModel.SeasonOptions.Count > 1);
             LogSeasonBox.ItemsSource = ViewModel.LogSeasons;
             LogSeasonBox.SelectedItem = ViewModel.LogSeasons.Contains(ViewModel.LogSeason) ? ViewModel.LogSeason : null;
             LogSeasonBox.Visibility = Collapsed(ViewModel.LogSeasons.Count == 0);
@@ -299,6 +380,24 @@ public sealed partial class PlayerPage : Page, IPageState
         }
     }
 
+    private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSeasons || SeasonBox.SelectedItem is not string season) return;
+        ViewModel.Season = season; // rebuilt from the games already read
+    }
+
+    private void ChartBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => RenderChart();
+
+    private void CareerBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
+        ViewModel.CareerPlayoffs = sender.SelectedItem == CareerPlayoffs;
+
+    private void Bars_Open(object? sender, string gameId) => _navigator.Go("Game", gameId);
+
+    private void High_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is HighItem { High.GameId: var id }) _navigator.Go("Game", id);
+    }
+
     /// <summary>The career list fills the viewport; its MinWidth makes the viewer scroll when the viewport is narrower.</summary>
     private void CareerScroll_SizeChanged(object sender, SizeChangedEventArgs e) => CareerList.Width = e.NewSize.Width;
 
@@ -317,6 +416,12 @@ public sealed partial class PlayerPage : Page, IPageState
         Grid.SetRow(ScorePanel, narrow ? 1 : 0);
         Grid.SetColumn(ScorePanel, narrow ? 0 : 2);
         Grid.SetColumnSpan(ScorePanel, narrow ? 4 : 1);
+        // In the narrowest windows the buttons go below too, so the name has the whole width.
+        var tight = e.NewSize.Width < 640;
+        Grid.SetColumnSpan(NamePanel, tight ? 3 : 1);
+        Grid.SetRow(HeaderButtons, tight ? 2 : 0);
+        Grid.SetColumn(HeaderButtons, tight ? 0 : 3);
+        Grid.SetColumnSpan(HeaderButtons, tight ? 4 : 1);
     }
 
     private void RenderStar()

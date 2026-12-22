@@ -20,6 +20,7 @@ public static class StatChips
         if (q.Won is { } won) chips.Add(new(won ? "In wins" : "In losses", q with { Won = null }));
         chips.Add(new(q.Period.Label, q.Period == StatPeriod.AllTime ? null : q with { Period = StatPeriod.AllTime }));
         if (q.SeasonType is { } type) chips.Add(new(type == SeasonTypes.Regular ? "Regular season" : type, q with { SeasonType = null }));
+        if (q.Active) chips.Add(new("Still going", q with { Active = false }));
         if (minGames > 1) chips.Add(new($"At least {minGames} games", q with { MinGames = 1 }));
         return chips;
     }
@@ -31,6 +32,7 @@ public static class StatChips
         return q.Show switch
         {
             StatShow.Averages => $"{who} averages{each}", StatShow.Totals => $"{who} totals{each}",
+            StatShow.Streaks => $"{who} streaks{each}",
             StatShow.Counts => $"Most matching games{each}", _ => $"{who} games",
         };
     }
@@ -40,6 +42,7 @@ public static class StatChips
     {
         static string N(int n, string word) => $"{n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} {word}{(n == 1 ? "" : "s")}";
         var who = q.Teams ? "team" : "player";
+        if (q.Show == StatShow.Streaks) return r.Total == r.Subjects ? N(r.Total, who) : N(r.Total, "streak");
         if (q.Show != StatShow.Games) return q.BySeason ? N(r.Total, "season") : N(r.Total, who);
         return r.Total == 0 || q.Players.Count == 1 || q.Team is not null && q.Teams ? N(r.Total, "game") : $"{N(r.Total, "game")} by {N(r.Subjects, who)}";
     }

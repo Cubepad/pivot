@@ -9,6 +9,7 @@ public class NavTransitionsTests
     [InlineData("Home")]
     [InlineData("Games")]
     [InlineData("Standings")]
+    [InlineData("Playoffs")]
     [InlineData("Teams")]
     [InlineData("Compare")]
     [InlineData("Saved")]

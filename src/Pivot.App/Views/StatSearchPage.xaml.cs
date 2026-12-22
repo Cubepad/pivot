@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Pivot.App.Controls;
 using Pivot.Core.StatSearch;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
@@ -29,8 +30,11 @@ public sealed partial class StatSearchPage : Page, IPageState
         "Triple-doubles with no turnovers this season",
         "Players averaging 25 points and 10 rebounds",
         "Most 40 point games since 2020",
+        "Longest streak of 30 point games",
         "Teams that held opponents under 90 points",
     };
+
+    public const string RecordsTitle = "Records and milestones";
 
     private readonly Navigator _navigator;
     private readonly ScrollRestore _scroll;
@@ -38,15 +42,21 @@ public sealed partial class StatSearchPage : Page, IPageState
     private IReadOnlyList<string> _columns = [];
 
     public StatSearchViewModel ViewModel { get; }
+    public RecordsViewModel Records { get; }
+
+    /// <summary>Nothing asked: the page shows the records.</summary>
+    private bool Browsing => ViewModel.Question.Length == 0;
 
     public StatSearchPage()
     {
         var services = ((App)Application.Current).Services;
         ViewModel = services.GetRequiredService<StatSearchViewModel>(); // transient: owned by this page
         _navigator = services.GetRequiredService<Navigator>();
+        Records = services.GetRequiredService<RecordsViewModel>();
         InitializeComponent();
         HeaderRow.MinName = StatResultRow.NameWidth;
-        _scroll = new ScrollRestore(() => ScrollRestore.Inside(ResultsList));
+        _scroll = new ScrollRestore(() => Browsing ? RecordsScroll : ScrollRestore.Inside(ResultsList));
+        Loaded += (_, _) => { if (Browsing) _scroll.TryApply(); };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         foreach (var example in Examples)
         {
@@ -59,23 +69,38 @@ public sealed partial class StatSearchPage : Page, IPageState
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _ = ViewModel.Ask(e.Parameter as string ?? "");
+        var question = e.Parameter as string ?? "";
+        if (System.Text.RegularExpressions.Regex.IsMatch(question, @"^\s*(?:records?|milestones?|records? (?:and|&) milestones?)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) question = "";
+        if (question.Trim().Length > 0) _ = ViewModel.Ask(question);
+        else ShowRecords();
         Render();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        Records.Cancel();
         ViewModel.Cancel(); // the model may still be thinking
     }
 
     private sealed record State(StatQuery Query, StatReading Reading, string Unread, double Scroll);
 
-    public object? SaveState() => ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, _scroll.Offset) : null;
+    private sealed record RecordsState(bool AllTime, double Scroll);
+
+    public object? SaveState() => Browsing ? new RecordsState(Records.AllTime, _scroll.Offset) : ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, _scroll.Offset) : null;
 
     /// <summary>Runs the kept query, so removed filters, the order and what the model found come back without reading again.</summary>
     public void RestoreState(object state)
     {
+        if (state is RecordsState r)
+        {
+            _scroll.Request(r.Scroll);
+            if (!r.AllTime) return;
+            Records.AllTime = true;
+            ScopeBar.SelectedItem = ScopeAll; // raises its change later, when there is nothing left to do
+            FillRecords();
+            return;
+        }
         if (state is not State s) return;
         ViewModel.Restore(ViewModel.Question, s.Reading, s.Unread);
         _scroll.Request(s.Scroll);
@@ -102,7 +127,8 @@ public sealed partial class StatSearchPage : Page, IPageState
     private void Render()
     {
         var vm = ViewModel;
-        QuestionText.Text = vm.Question.Length > 0 ? char.ToUpper(vm.Question[0]) + vm.Question[1..] : "What are you looking for?";
+        QuestionText.Text = Browsing ? RecordsTitle : char.ToUpper(vm.Question[0]) + vm.Question[1..];
+        RecordsPanel.Visibility = Visible(Browsing);
         if (!ReferenceEquals(ChipsRepeater.Tag, vm.Chips))
         {
             ChipsRepeater.Tag = vm.Chips;
@@ -125,7 +151,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         ResultsPanel.Opacity = vm.Loading && !vm.Thinking ? 0.5 : 1; // the old results stay while a changed search runs
         LoadingPanel.Visibility = Visible(vm.Loading && !found);
         LoadingText.Text = vm.Thinking ? "Reading your question with on-device AI…" : "Searching…";
-        var done = !vm.Loading && !found && string.IsNullOrEmpty(vm.Error);
+        var done = !Browsing && !vm.Loading && !found && string.IsNullOrEmpty(vm.Error);
         EmptyPanel.Visibility = Visible(done);
         if (done)
         {
@@ -158,6 +184,56 @@ public sealed partial class StatSearchPage : Page, IPageState
 
         StatResultRow.FillHeader(HeaderRow, query, columns, stat => _ = ViewModel.SortBy(stat));
         ResultsList.ItemsSource = result.Rows.Select(r => new StatResultItem(r, query, columns, asked)).ToList();
+    }
+
+    // ---- Records ----
+
+    private readonly Dictionary<RecordPick, RecordCard> _cards = [];
+
+    /// <summary>Lays out every card at once; each is filled in when its holder is found, so nothing moves.</summary>
+    private void ShowRecords()
+    {
+        Records.Found += h => { if (_cards.TryGetValue(h.Pick, out var card)) card.Show(h); };
+        Records.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(RecordsViewModel.Error)) return;
+            RecordsError.Message = Records.Error ?? "";
+            RecordsError.IsOpen = Records.Error is not null;
+        };
+        ScopeBar.SelectedItem = ScopeSeason; // builds the cards
+        FillRecords();
+    }
+
+    private void FillRecords()
+    {
+        _cards.Clear();
+        RecordGroups.Children.Clear();
+        foreach (var group in Records.Picks.GroupBy(p => p.Group))
+        {
+            var cards = new List<UIElement>();
+            foreach (var pick in group)
+            {
+                var card = _cards[pick] = new RecordCard(pick);
+                card.Click += (_, _) => _navigator.Go("StatSearch", pick.Question);
+                cards.Add(card);
+            }
+            RecordGroups.Children.Add(new StackPanel
+            {
+                Spacing = 12,
+                Children = { new TextBlock { Text = group.Key, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] },
+                    new ItemsRepeater { ItemsSource = cards, Layout = new CardGridLayout { MinItemWidth = 320 } } },
+            });
+        }
+        _ = Records.Load();
+        _scroll.TryApply();
+    }
+
+    private void ScopeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        var all = sender.SelectedItem == ScopeAll;
+        if (all == Records.AllTime) return;
+        Records.AllTime = all;
+        FillRecords();
     }
 
     private void ResultsPanel_SizeChanged(object sender, SizeChangedEventArgs e) => ShowRows();

@@ -129,6 +129,13 @@ internal static class AppServices
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<AppSettings>()));
 
+        services.AddSingleton<StatRecordsCache>();
+        services.AddTransient(sp => new RecordsViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<StatRecordsCache>()));
+
         services.AddTransient(sp => new StatSearchViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
@@ -156,6 +163,11 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a()),
             details: sp.GetRequiredService<GameDetailsService>()));
+
+        services.AddTransient(sp => new PlayoffsViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
 
         services.AddTransient(sp => new TeamsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

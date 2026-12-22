@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.RecordCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    IsTabStop="False">
+
+    <!-- A record and who holds it. Filled in by Show. -->
+    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" ToolTipService.ToolTip="See the whole list">
+        <Grid ColumnSpacing="12" MinHeight="64">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="Picture" Width="64" Height="64" VerticalAlignment="Center">
+                <controls:TeamTile x:Name="Tile" Width="64" Height="64" />
+                <controls:Headshot x:Name="Photo" Size="64" IsCutout="True" Visibility="Collapsed" />
+                <controls:TeamLogo x:Name="Logo" Size="44" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="TitleText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <TextBlock x:Name="NameText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <TextBlock x:Name="ContextText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            </StackPanel>
+            <TextBlock x:Name="ValueText" Grid.Column="2" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                       Typography.NumeralAlignment="Tabular" />
+            <controls:ScoreBadge x:Name="Badge" Grid.Column="2" VerticalAlignment="Center" Visibility="Collapsed" />
+        </Grid>
+    </controls:Card>
+</UserControl>

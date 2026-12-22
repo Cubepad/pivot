@@ -8,11 +8,13 @@ namespace Pivot.Core.StatSearch;
 
 /// <summary>
 /// One result. A game row has <see cref="GameId"/>, <see cref="Date"/> and the opponent; a row over several games has
-/// <see cref="Games"/>. PlayerId is 0 for a team's row.
+/// <see cref="Games"/>. PlayerId is 0 for a team's row. A streak also has the days it began and last went on,
+/// and no TeamAbbr when it carried over to another team.
 /// </summary>
 public sealed record StatRow(int Rank, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season, int Games,
     IReadOnlyDictionary<string, double?> Values, string GameId = "", DateOnly? Date = null, string SeasonType = "",
-    int OpponentId = 0, string OpponentAbbr = "", bool Home = false, bool Won = false, int TeamPts = 0, int OpponentPts = 0);
+    int OpponentId = 0, string OpponentAbbr = "", bool Home = false, bool Won = false, int TeamPts = 0, int OpponentPts = 0,
+    DateOnly? From = null, DateOnly? To = null, bool Active = false);
 
 /// <summary>The rows shown, how many matched in all, and by how many different players or teams.</summary>
 public sealed record StatResult(IReadOnlyList<StatRow> Rows, int Total, int Subjects, IReadOnlyList<string> Columns, int MinGames)
@@ -48,6 +50,7 @@ public static class StatQueryRunner
         return q.Show switch
         {
             StatShow.Games => Games(db, q, Abbr, TeamName),
+            StatShow.Streaks => Streaks(db, q, Abbr, TeamName),
             StatShow.Counts => Counts(db, q, Abbr, TeamName),
             _ => Combined(db, q, Abbr, TeamName),
         };
@@ -56,9 +59,11 @@ public static class StatQueryRunner
     /// <summary>The value columns: the usual ones, plus any stat the question limits or sorts by.</summary>
     internal static IReadOnlyList<string> ColumnsFor(StatQuery q)
     {
+        if (q.Brief) return q.Show is StatShow.Counts or StatShow.Streaks ? [StatNames.Games] : [q.Sort];
         var asked = q.Conditions.Select(c => c.Stat).Append(q.Sort)
             .Where(s => s != StatNames.Games && s != StatNames.Doubles && !(q.Teams && s == StatNames.Score)).Distinct().ToList();
         if (q.Show == StatShow.Counts) return [StatNames.Games, .. asked];
+        if (q.Show == StatShow.Streaks) return [StatNames.Games, .. (q.Teams ? new[] { "PTS", StatNames.OppPts } : ["PTS", "REB", "AST"]).Union(asked)];
         var usual = q.Teams ? TeamColumns : GameColumns;
         return [.. usual, .. asked.Where(s => !usual.Contains(s))];
     }
@@ -83,7 +88,7 @@ public static class StatQueryRunner
             var (team, season, home) = (r.GetInt32(2), r.GetString(3), r.GetInt32(8) != 0);
             var (homePts, awayPts) = (r.GetInt32(10), r.GetInt32(11));
             return new StatRow(++rank, q.Teams ? 0 : r.GetInt32(0), q.Teams ? teamName(team, season) : r.GetString(1), team, abbr(team, season), season, 1,
-                Read(r, columns, 12), r.GetString(4), DateOnly.ParseExact(r.GetString(5), "yyyy-MM-dd", CultureInfo.InvariantCulture), r.GetString(6),
+                Read(r, columns, 12), r.GetString(4), Day(r.GetString(5)), r.GetString(6),
                 r.GetInt32(7), abbr(r.GetInt32(7), season), home, r.GetInt32(9) != 0, home ? homePts : awayPts, home ? awayPts : homePts);
         });
         return new StatResult(rows, total, subjects, columns, 0);
@@ -123,18 +128,98 @@ public static class StatQueryRunner
         return new StatRow(0, q.Teams ? 0 : r.GetInt32(0), q.Teams ? teamName(team, season) : r.GetString(1), team, abbr(team, season), season, games, values);
     }
 
+    // ---- Games in a row ----
+
+    /// <summary>A run of matching games while it is being counted.</summary>
+    private sealed class Streak(string from, int stats)
+    {
+        public readonly string From = from;
+        public readonly double[] Sums = new double[stats];
+        public readonly int[] Known = new int[stats];
+        public string To = "", Season = "";
+        public int Team, Games;
+        public bool Ended, Moved;
+    }
+
+    /// <summary>
+    /// The longest run of matching games of each player or team, or every run when the question names who. Games a player
+    /// missed don't break a run, and neither does a new season unless the list goes season by season.
+    /// </summary>
+    private static StatResult Streaks(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
+    {
+        var where = Where(q, conditions: false, match: true);
+        var columns = ColumnsFor(q);
+        var stats = columns.Skip(1).ToList();
+        var sql = $"SELECT {Subject(q)}, g.date, g.season, l.team_id, {where.Match}" + string.Concat(stats.Select(s => $", {StatNames.GameSql(s)}")) +
+            From(q) + where.Sql + $" ORDER BY {Subject(q)}, g.date, g.game_id";
+        var least = Math.Max(2, q.MinGames ?? 2);
+        var found = new List<(int Id, Streak Run)>();
+        var (id, season, latest) = (0, "", "");
+        Streak? run = null;
+        void Close(bool ended)
+        {
+            if (run is { } done && done.Games >= least)
+            {
+                done.Ended = ended;
+                found.Add((id, done));
+            }
+            run = null;
+        }
+        db.Each(sql, where.Parameters, r =>
+        {
+            var (subject, day, year) = (r.GetInt32(0), r.GetString(1), r.GetString(2));
+            if (subject != id || q.BySeason && year != season) Close(ended: false);
+            (id, season) = (subject, year);
+            if (string.CompareOrdinal(year, latest) > 0) latest = year;
+            if (r.IsDBNull(4) || r.GetInt32(4) == 0)
+            {
+                Close(ended: true);
+                return;
+            }
+            run ??= new Streak(day, stats.Count);
+            run.Moved |= run.Games > 0 && run.Team != r.GetInt32(3);
+            (run.To, run.Season, run.Team) = (day, year, r.GetInt32(3));
+            run.Games++;
+            for (var i = 0; i < stats.Count; i++)
+                if (!r.IsDBNull(5 + i))
+                {
+                    run.Sums[i] += stats[i] == StatNames.Score ? Math.Min(PerformanceScore.Ten, r.GetDouble(5 + i)) : r.GetDouble(5 + i);
+                    run.Known[i]++;
+                }
+        });
+        Close(ended: false);
+
+        var names = q.Teams ? [] : db.Query("SELECT player_id, name FROM players", [], r => (r.GetInt32(0), r.GetString(1))).ToDictionary(x => x.Item1, x => x.Item2);
+        var rows = found.Select(f =>
+        {
+            var x = f.Run;
+            var values = new Dictionary<string, double?> { [StatNames.Games] = x.Games };
+            for (var i = 0; i < stats.Count; i++) values[stats[i]] = x.Known[i] == 0 ? null : x.Sums[i] / x.Known[i];
+            // A run nobody ended is only still going in the newest season: a retired player's last one isn't.
+            return new StatRow(0, q.Teams ? 0 : f.Id, q.Teams ? teamName(x.Team, x.Season) : names.GetValueOrDefault(f.Id, ""), x.Team,
+                x.Moved && !q.Teams ? "" : abbr(x.Team, x.Season), x.Season, // no one team to name after a trade
+               
+                x.Games, values, From: Day(x.From), To: Day(x.To), Active: !x.Ended && x.Season == latest);
+        }).Where(x => !q.Active || x.Active);
+        var named = q.Players.Count > 0 || q.Teams && q.Team is not null;
+        if (!named && !q.BySeason) rows = rows.GroupBy(x => q.Teams ? x.TeamId : x.PlayerId).Select(g => g.OrderByDescending(x => x.Games).ThenByDescending(x => x.To).First());
+        return Rank(q, rows, columns, q.MinGames ?? 1);
+    }
+
+    private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     // ---- Averages and totals ----
 
     private static StatResult Combined(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName)
     {
         var where = Where(q, conditions: false);
         var columns = ColumnsFor(q);
+        var wanted = columns.Concat(q.Conditions.Select(c => c.Stat)).Append(q.Sort).Distinct().ToList();
         var counting = StatNames.Counting.Where(s => !(q.Teams && s == "MIN")).ToList();
-        var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), SUM({StatNames.GameSql(StatNames.OppPts)}), {(q.Teams ? "NULL" : StatNames.AverageSql(StatNames.Score))}" +
+        var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), SUM({StatNames.GameSql(StatNames.OppPts)}), {(q.Teams || !wanted.Contains(StatNames.Score) ? "NULL" : StatNames.AverageSql(StatNames.Score))}" +
             string.Concat(counting.Select(s => $", SUM(l.{StatNames.Column(s)})")) + From(q) + where.Sql +
             $" GROUP BY {Subject(q)}{(q.BySeason ? ", g.season" : "")}";
         var totals = q.Show == StatShow.Totals;
-        var wanted = columns.Concat(q.Conditions.Select(c => c.Stat)).Append(q.Sort).Distinct().ToList();
         var rows = db.Query(sql, where.Parameters, r =>
         {
             var games = r.GetInt32(5);
@@ -229,9 +314,10 @@ public static class StatQueryRunner
         return last - first + 1;
     }
 
-    private sealed record Clause(string Sql, List<(string, object)> Parameters);
+    /// <param name="Match">Whether a game meets the limits, for a streak, whose other games count too.</param>
+    private sealed record Clause(string Sql, List<(string, object)> Parameters, string Match = "1");
 
-    private static Clause Where(StatQuery q, bool conditions)
+    private static Clause Where(StatQuery q, bool conditions, bool match = false)
     {
         var parameters = new List<(string, object)>();
         string Bind(object value)
@@ -267,14 +353,18 @@ public static class StatQueryRunner
             sql.Append($" AND (g.game_id, {id}) IN ({recent})");
         }
 
-        if (q.Won is { } won) sql.Append(" AND ").Append(Won).Append(" = ").Append(Bind(won ? 1 : 0));
-        if (conditions)
+        var limits = new List<string>();
+        if (q.Won is { } won) limits.Add($"{Won} = {Bind(won ? 1 : 0)}");
+        if (conditions || match)
             foreach (var c in q.Conditions)
             {
                 if (q.Teams && c.Stat == StatNames.Score) continue; // teams have none
                 var op = c.Op switch { StatOp.AtLeast => ">=", StatOp.Over => ">", StatOp.AtMost => "<=", StatOp.Under => "<", _ => "=" };
-                sql.Append(" AND ").Append(c.Stat == StatNames.Score ? $"ROUND({StatNames.GameSql(c.Stat)}, 1)" : StatNames.GameSql(c.Stat)).Append(' ').Append(op).Append(' ').Append(Bind(c.Value));
+                limits.Add($"{(c.Stat == StatNames.Score ? $"ROUND({StatNames.GameSql(c.Stat)}, 1)" : StatNames.GameSql(c.Stat))} {op} {Bind(c.Value)}");
             }
+        var all = string.Join(" AND ", limits);
+        if (match) return new Clause(sql.ToString(), parameters, all.Length > 0 ? $"({all})" : "1");
+        if (all.Length > 0) sql.Append(" AND ").Append(all);
         return new Clause(sql.ToString(), parameters);
     }
 

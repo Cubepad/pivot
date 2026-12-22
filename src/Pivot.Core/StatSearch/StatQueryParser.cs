@@ -130,6 +130,14 @@ public static class StatQueryParser
     private static readonly Regex StatNumList = R(@"(?<![\d%+] ?)(?:\{[A-Z0-9_%]+\} \d+ ?%?(?: and| ~)* ?){2,}(?!\{)");
     private static readonly Regex Best = R(@"\b(best|top|greatest|finest|biggest|worst)\b(?:[ ~]+(?:rookies?(?= )|individual|single|overall|all|around|nba|player(?= )|rated))*[ ~]+(players?|rookies?|performers?|guys?|performances?|games?|nights?|outings?|showings?|teams?)\b");
 
+    // Games in a row. How long comes before the word: "5 straight games", "a 10 game winning streak", "3 in a row".
+    private static readonly Regex StreakLength = R(@"(?:<g[et]> ?)?\b(\d{1,3})(?: ?\+)?(?:(?=(?: games?)? (?:straight|consecutive)\b)|[- ]game(?=(?: [a-z]+)? (?:win(?:ning)? |los(?:ing|s) )?(?:streaks?|skids?)\b)|(?: (?:games?|times?|nights?|(wins?|loss(?:es)?)))? (?=in a row\b))");
+    private static readonly Regex StreakWord = R(@"\b(?:streaks?|straight|consecutive(?:ly)?|in a row|back[- ]to[- ]back(?= (?:games?|\d|\{)))\b");
+    private static readonly Regex Skid = R(@"\bskids?\b");
+    private static readonly Regex StillGoing = R(@"\b(?:active|current|ongoing|live|still going|still alive)\b");
+    private static readonly Regex AStat = R(@"(?<!\bwithout )\b(?:an?|at least one|<ge> one) \{(PTS|REB|OREB|DREB|AST|STL|BLK|TOV|PF|FGM|FG3M|FTM)\}");
+    private static readonly Regex DoubleDigits = R(@"\bdouble[- ](?:digits?|figures?)(?:[- ](?:scoring|\{PTS\}))?(?= (?:streaks?|games?)\b)");
+
     public static StatParse Parse(PivotDb db, string text, DateOnly today)
     {
         var entities = new StatEntities(db);
@@ -163,6 +171,24 @@ public static class StatQueryParser
         t = Regex.Replace(t, @"\battempts?\b", t.Contains("{3P", StringComparison.Ordinal) || t.Contains("{FG3M}", StringComparison.Ordinal) ? "{FG3A}"
             : t.Contains("{FT", StringComparison.Ordinal) ? "{FTA}" : "{FGA}");
         t = Numbers(t);
+        int? inARow = null;
+        t = Skid.Replace(t, "losing streak");
+        t = StreakLength.Replace(t, m =>
+        {
+            inARow = Math.Max(2, (int)Value(m.Groups[1].Value) + (m.Value.StartsWith("<gt>", StringComparison.Ordinal) ? 1 : 0));
+            return $" {m.Groups[2].Value} ";
+        }, 1);
+        var streak = inARow is not null || StreakWord.IsMatch(t);
+        var active = false;
+        if (streak)
+        {
+            active = Cut(ref t, StillGoing);
+            t = DoubleDigits.Replace(t, "10 {PTS}");
+            t = AStat.Replace(t, "<ge> 1 {$1}"); // "straight games with a block"
+            t = Regex.Replace(t, @"\ba 3\b(?! ?\{)", "<ge> 1 {FG3M}"); // "with a three"
+            t = Regex.Replace(StreakWord.Replace(t, " "), @"\b(?:longest|long|biggest|current)\b", " ");
+            t = Regex.Replace(t, @"\s+", " ");
+        }
         var period = StatPeriods.Take(ref t, today, out var bySeason);
         var periodGiven = period is not null;
         string? type = Cut(ref t, Playoffs) ? SeasonTypes.Playoffs : Cut(ref t, Regular) ? SeasonTypes.Regular : null;
@@ -331,6 +357,14 @@ public static class StatQueryParser
         if (players.Count == 1 && conditions.Count == 0 && sort is null)
             t = Regex.Replace(t, @"(?<![\d.<>] ?)\b([2-9]\d|100)\b(?! ?[%\d])", m => { Add("PTS", "ge", Value(m.Value), false); return Gap; });
 
+        if (streak)
+        {
+            // A streak of nothing in particular is one of wins, and wins are a team's unless a player is named.
+            if (conditions.Count == 0 && sort is null) won ??= true;
+            if (conditions.Count == 0) teamsHinted = true;
+            minGames = inARow ?? minGames;
+        }
+
         var saysTeams = Regex.IsMatch(t, @"\bteams?\b") && !Regex.IsMatch(t, @"\bplayers?\b|\bwho\b") && players.Count == 0;
         var saysPlayers = players.Count > 0 || rookies || leaders || Regex.IsMatch(t, @"\bplayers?\b|\bwho\b|\banyone\b|\bsomeone\b|\bguys?\b");
         var teams = saysTeams || !saysPlayers && (teamsHinted
@@ -346,8 +380,10 @@ public static class StatQueryParser
         if (averaging && conditions.RemoveAll(c => c is { Stat: StatNames.Doubles, Value: 3 }) > 0) // averaging a triple-double
             foreach (var stat in new[] { "PTS", "REB", "AST" }) Add(stat, "ge", 10, false);
         var doubles = conditions.Any(c => c.Stat == StatNames.Doubles);
+        streak &= conditions.Count > 0 || won is not null;
         var show =
-            totals || beyondOneGame ? StatShow.Totals
+            streak ? StatShow.Streaks
+            : totals || beyondOneGame ? StatShow.Totals
             : averaging && !doubles ? StatShow.Averages
             : leaders && conditions.Count > 0 && !singleGame && minGames is null && !doubles ? StatShow.Averages
             : players.Count > 1 && conditions.Count == 0 && sort is null && !singleGame && period is null ? StatShow.Averages
@@ -367,7 +403,7 @@ public static class StatQueryParser
         period ??= DefaultPeriod(db, today, type, players);
         if (period is { LastGames: not null, FirstSeason: null } && DefaultPeriod(db, today, type, players) is { FirstSeason: { } only })
             period = period with { FirstSeason = only, LastSeason = only };
-        if (type is null && show is StatShow.Averages or StatShow.Totals) type = SeasonTypes.Regular;
+        if (type is null && show is StatShow.Averages or StatShow.Totals or StatShow.Streaks) type = SeasonTypes.Regular;
         var meaningful = conditions.Count > 0 || sort is not null || players.Count > 0 || team is not null || opponent is not null
             || won is not null || home is not null || rookies || minGames is not null;
 
@@ -379,8 +415,8 @@ public static class StatQueryParser
         {
             Teams = teams, Show = show, Conditions = conditions, Period = period, SeasonType = type, Players = teams ? [] : players,
             Team = team, Opponent = opponent, Home = home, Won = won, Rookies = rookies && !teams, BySeason = bySeason,
-            MinGames = minGames, Limit = limit, Descending = descending,
-            Sort = sort ?? (show == StatShow.Counts ? StatNames.Games : DefaultSort(conditions)),
+            MinGames = minGames, Limit = limit, Descending = descending || show == StatShow.Streaks, Active = active && show == StatShow.Streaks,
+            Sort = show == StatShow.Streaks ? StatNames.Games : sort ?? (show == StatShow.Counts ? StatNames.Games : DefaultSort(conditions)),
         };
         return new StatParse(WithVolume(query), unread, meaningful, periodGiven);
     }
@@ -391,7 +427,7 @@ public static class StatQueryParser
     /// </summary>
     internal static StatQuery WithVolume(StatQuery q)
     {
-        if (q.Players.Count > 0 || q.Teams || q.Show is StatShow.Totals or StatShow.Counts) return q;
+        if (q.Players.Count > 0 || q.Teams || q.Show is StatShow.Totals or StatShow.Counts or StatShow.Streaks) return q;
         var percent = StatNames.IsPercent(q.Sort) ? q.Sort : q.Conditions.FirstOrDefault(c => StatNames.IsPercent(c.Stat))?.Stat;
         if (percent is null || q.Conditions.Any(c => !StatNames.IsPercent(c.Stat))) return q;
         var game = q.Show == StatShow.Games;

@@ -153,9 +153,11 @@ public sealed record SearchRecentRow(RecentSearch Recent) : SearchRow
 }
 
 /// <summary>An example question for the advanced search.</summary>
-public sealed record SearchExampleRow(string Text) : SearchRow
+/// <param name="Records">Opens the records and milestones instead of asking.</param>
+public sealed record SearchExampleRow(string Text, bool Records = false) : SearchRow
 {
-    public override string Label => $"{Text}, example question";
+    public string Glyph => Records ? "\uE734" : "\uE721";
+    public override string Label => Records ? Text : $"{Text}, example question";
 }
 
 /// <summary>Picks a row's template by its type.</summary>
