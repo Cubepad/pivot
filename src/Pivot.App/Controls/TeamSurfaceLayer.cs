@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using Pivot.Core.Images;
 using Pivot.Core.Teams;
 
 namespace Pivot.App.Controls;
@@ -24,10 +25,10 @@ public sealed partial class TeamSurfaceLayer : Grid
     // The picture is stretched to fit; a slow gradient needs no more detail than this.
     private const int PixelWidth = 480;
     private const int PixelHeight = 270;
-    private const int MaxCached = 64;
+    private const int MaxCached = 32; // half a megabyte each, and the graphics card keeps a second copy
 
     // UI thread only. Shared by every layer, so a card and the page it opens reuse one picture.
-    private static readonly Dictionary<object, ImageBrush> Cache = new();
+    private static readonly LruCache<object, ImageBrush> Cache = new(MaxCached);
 
     /// <summary>The Team colours switch on the Settings page. Off, every layer is empty and the plain card or page shows.</summary>
     public static bool Allowed { get; set; } = true;
@@ -181,10 +182,9 @@ public sealed partial class TeamSurfaceLayer : Grid
 
     private ImageBrush Picture(object key, bool dark)
     {
-        if (Cache.TryGetValue(key, out var cached)) return cached;
+        if (Cache.TryGet(key, out var cached)) return cached;
         var brush = Brush(SurfacePixels.Render(Spec(dark), PixelWidth, PixelHeight), PixelWidth, PixelHeight);
-        if (Cache.Count >= MaxCached) Cache.Clear(); // layers on screen keep their own brush
-        Cache[key] = brush;
+        Cache.Set(key, brush); // layers on screen keep their own brush
         return brush;
     }
 }

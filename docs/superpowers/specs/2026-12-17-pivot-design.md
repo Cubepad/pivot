@@ -219,3 +219,10 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 - **Week arrows (decided):** the arrows beside the week go to the next or previous day with games, so Sunday is followed by Monday. They do not jump a week.
 - **Game cards:** no outline in a team's colour; a favourite has a small star by its name. Before tip-off the start time stands where the score will be. On Home, the cards of your teams also give the day and each team's record and place.
 - **Opening a team or game page:** the page is not zoomed in, because rescaling the background on every frame makes its grain shimmer. The background fades in where it stands and the content comes in once, complete. "Loading team…" shows only when a load takes longer than 0.4 s.
+
+## Performance (measured 22 December 2026)
+
+- **At rest:** about half a percent of one processor core, on screen or minimised. Live scores ask only while a game is on and the window is on screen.
+- **Memory:** about 170 MB on Home, 350 to 420 MB once every page has been opened, and level from there. The app's own data is 7 MB of it; the rest is Windows' drawing memory. No page is leaked: Standings, Teams, Players and Saved are kept on purpose, one of each, so they come back at once.
+- **Installed build (decided):** `tools/install.ps1` installs the optimised, precompiled program files. Home fills in 1.5 s instead of 2.3 s, and pages open about twice as fast the first time.
+- **Tried and dropped:** giving memory back while minimised. It freed 15 MB of 277 and made coming back slower.
