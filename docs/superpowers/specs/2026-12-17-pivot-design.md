@@ -112,7 +112,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 - Bio, current season stats, career table by season, and game log, with a Compare action.
 
 **Home** *(my call)*
-- The latest results (last night's games, each with its sparkline), saved comparisons, and a quick standings snapshot.
+- The latest results (last night's games, each with its sparkline), favourite teams and players, and a quick standings snapshot.
 
 **Navigation**
 - Left-hand navigation: Home, Compare, Teams, Standings, Games, Saved, plus a global search box for players, teams and games.

@@ -26,6 +26,10 @@ public static class TeamBrushes
     public static SolidColorBrush Visible(int teamId, string season, ElementTheme theme) =>
         new(ToColor(TeamColors.Visible(teamId, season ?? "", Background(theme))));
 
+    /// <summary>A brush for each compared player or team, all told apart, from <see cref="CompareColors"/>.</summary>
+    public static IReadOnlyList<Brush> ForCompare(IEnumerable<(int TeamId, string Season)> teams, ElementTheme theme) =>
+        CompareColors.For(teams.ToList(), theme != ElementTheme.Light).Select(c => (Brush)new SolidColorBrush(ToColor(c))).ToList();
+
     private static Rgb Background(ElementTheme theme) => theme == ElementTheme.Dark ? DarkBackground : LightBackground;
 
     private static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);

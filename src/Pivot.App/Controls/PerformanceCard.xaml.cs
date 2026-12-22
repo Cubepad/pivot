@@ -40,7 +40,9 @@ public sealed partial class PerformanceCard : UserControl
         Photo.DisplayName = p.Name;
         Photo.PlayerId = p.PlayerId;
         NameText.Text = p.Name;
-        GameLine.Text = played ? $"{p.TeamAbbr} {p.GameText} \u00b7 {p.DateText}" : p.GameText;
+        var thisYear = $" {DateTime.Today.Year}"; // left out: the line is short of room
+        var date = p.DateText.EndsWith(thisYear, StringComparison.Ordinal) ? p.DateText[..^thisYear.Length] : p.DateText;
+        GameLine.Text = played ? $"{p.TeamAbbr} {p.GameText} \u00b7 {date}" : p.GameText;
         Badge.Score = p.Score ?? double.NaN;
         Pts.Text = p.Pts.ToString(CultureInfo.CurrentCulture);
         Reb.Text = p.Reb.ToString(CultureInfo.CurrentCulture);

@@ -183,6 +183,7 @@ public sealed partial class TeamComparePage : Page
         if (!show) return;
         AccentA.Background = TeamBrushes.Visible(_pair!.TeamA, _pair.Season, ActualTheme);
         AccentB.Background = TeamBrushes.Visible(_pair.TeamB, _pair.Season, ActualTheme);
+        TrendChart.Colors = TeamBrushes.ForCompare(new[] { (_pair.TeamA, _pair.Season), (_pair.TeamB, _pair.Season) }, ActualTheme);
         var (abbrA, abbrB) = ColumnNames();
         LogoA.TeamId = _pair.TeamA;
         LogoA.Season = _pair.Season;

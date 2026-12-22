@@ -337,6 +337,7 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderAccent()
     {
+        TrendChart.Colors = TeamBrushes.ForCompare(new[] { (ViewModel.TeamId, ViewModel.Season) }, ActualTheme);
         var show = ViewModel.TeamId != 0 && ViewModel.Title.Length > 0;
         HeaderLogo.Visibility = Visible(show);
         if (show)

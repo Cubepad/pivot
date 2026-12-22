@@ -211,8 +211,7 @@ public sealed partial class ComparePage : Page
         var players = ViewModel.Players;
         var names = players.Select(p => p.Name).ToList();
         var teams = players.Select((p, i) => i < ViewModel.Teams.Count ? ViewModel.Teams[i] : new PlayerTeam(0, p.Season, "")).ToList();
-        var brushes = CompareColors.For(teams.Select(t => (t.TeamId, t.Season)).ToList(), ActualTheme != ElementTheme.Light)
-            .Select(c => (Brush)new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B))).ToList();
+        var brushes = TeamBrushes.ForCompare(teams.Select(t => (t.TeamId, t.Season)), ActualTheme);
         var rows = ViewModel.Mode switch
         {
             "HeadToHead" => ViewModel.H2HData?.Rows,
