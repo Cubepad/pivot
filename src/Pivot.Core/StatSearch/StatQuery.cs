@@ -19,12 +19,21 @@ public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
 public sealed record StatCondition(string Stat, StatOp Op, double Value, bool Implied = false, string? Than = null);
 
 /// <summary>When: a date range, a season range, the last N games of each player or team, or nothing (all seasons).</summary>
+/// <param name="Only">Several seasons that need not follow each other, split by commas ("2015-16,2021-22"), within the season range.</param>
 public sealed record StatPeriod(string Label, DateOnly? From = null, DateOnly? To = null, string? FirstSeason = null,
-    string? LastSeason = null, int? LastGames = null)
+    string? LastSeason = null, int? LastGames = null, string? Only = null)
 {
     public static readonly StatPeriod AllTime = new("All seasons");
 
     public static StatPeriod Season(string season, string? label = null) => new(label ?? season, FirstSeason: season, LastSeason: season);
+
+    /// <summary>These seasons and none between them.</summary>
+    public static StatPeriod Seasons(IEnumerable<string> seasons)
+    {
+        var all = seasons.Distinct().Order(StringComparer.Ordinal).ToList();
+        return all.Count == 1 ? Season(all[0])
+            : new(string.Join(", ", all.SkipLast(1)) + " and " + all[^1], FirstSeason: all[0], LastSeason: all[^1], Only: string.Join(',', all));
+    }
 }
 
 /// <summary>A player or team named in the question.</summary>

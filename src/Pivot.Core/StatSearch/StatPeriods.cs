@@ -26,6 +26,44 @@ internal static class StatPeriods
     private static readonly Regex AllTime = R(@"\b(?:in |of )?(?:all[- ]?time|(?:nba |league )?history|(?:his |their |the |a )?careers?|ever)\b(?! high)");
     private static readonly Regex OneSeason = R(@"\b(?:in |during |over |for )?(?:a|any|one) (?:single |whole |full )?season\b|\bsingle[- ]season\b|\b(?:by|per|each|every) season\b");
 
+    // "2016 and 2022", "2012-13 vs 2015-16", "2012 finals and 2016 finals": years with nothing but joining words between them.
+    private static readonly Regex YearWord = R(@"(?<![-/\d>])\b((?:19|20)\d{2})(?:[-/](\d{2})(?!\d))?\b(?![-/%\d]| ?\{)");
+    private static readonly Regex Between = R(@"^(?:[\s~,&]|\b(?:and|or|vs|versus|v|against|with|then|compared|to|the|his|their|in|nba|seasons?|regular|finals?|playoffs?|post[- ]?season|conference|eastern|western|semi[- ]?finals|first|second|round)\b)*(?:(?<=\b(?:and|vs|versus|against|with|to) )[a-z]+ (?:[a-z]+ )?(?:in )?)?$");
+    private static readonly Regex Joining = R(@"\b(?:and|or|vs|versus|v|against|with|then|compared to|compared)\b|[,&]");
+    private static readonly Regex OpenYear = R(@"\b(?:since|after|before|until|from|between|to|through) (?:the )?$|\b(?:" + Months + @")\.? (?:\d{1,2}(?:st|nd|rd|th)?,? )?$");
+    private static readonly Regex SeasonSpan = R(@"(?<!\b(?:from|between) )(?<![-/\d])\b((?:19|20)\d{2}) ?(?:-|to|through|until) ?((?:19|20)\d{2})\b(?![-/%\d]| ?\{)");
+
+    private static readonly Regex SlashedYears = R(@"(?<![-/\d])\b((?:19|20)\d{2})/((?:19|20)\d{2})\b(?![-/%\d])");
+
+    private static StatPeriod? TakeSeveral(ref string text)
+    {
+        if (SeasonSpan.Match(text) is { Success: true } span && Int(span.Groups[2].Value) - Int(span.Groups[1].Value) is not (0 or 1))
+        {
+            text = text.Remove(span.Index, span.Length).Insert(span.Index, Gap);
+            return SeasonsBetween(Int(span.Groups[1].Value), Int(span.Groups[2].Value));
+        }
+        // "2016/2022" is two seasons, "2015/2016" one.
+        text = SlashedYears.Replace(text, m => Int(m.Groups[2].Value) == Int(m.Groups[1].Value) + 1 ? m.Value : $"{m.Groups[1].Value} and {m.Groups[2].Value}");
+        var years = YearWord.Matches(text).ToList();
+        if (years.Count < 2 || OpenYear.IsMatch(text[..years[0].Index])) return null;
+        for (var i = 1; i < years.Count; i++)
+        {
+            var between = text[(years[i - 1].Index + years[i - 1].Length)..years[i].Index];
+            if (!Between.IsMatch(between) || OpenYear.IsMatch(between) || Regex.IsMatch(between, @"^ to $")) return null;
+        }
+        // The rounds named between them still count.
+        var (start, end) = (years[0].Index, years[^1].Index + years[^1].Length);
+        text = text[..start] + Gap + Joining.Replace(YearWord.Replace(text[start..end], Gap), " ") + Gap + text[end..];
+        return StatPeriod.Seasons(years.Select(y => Id(Int(y.Groups[1].Value) - (y.Groups[2].Success ? 0 : 1))));
+    }
+
+    /// <summary>The seasons that ended in these years and all between.</summary>
+    public static StatPeriod SeasonsBetween(int a, int b)
+    {
+        var (first, last) = (Id(Math.Min(a, b) - 1), Id(Math.Max(a, b) - 1));
+        return new StatPeriod($"{first} to {last}", FirstSeason: first, LastSeason: last);
+    }
+
     private static Regex R(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>Takes the period out of <paramref name="text"/>. Null when it names none; bySeason for "in a season".</summary>
@@ -44,6 +82,7 @@ internal static class StatPeriods
             return Since(era.Groups[1].Value[0] switch { 'p' or 'm' => Seasons.PlayByPlayStartYear, 'b' => Seasons.BoxScoreStartYear, _ => 1954 });
         if (Cut(ref text, LastGames) is { } games)
             return new StatPeriod($"Last {games.Groups[1].Value} games", LastGames: Math.Clamp(Int(games.Groups[1].Value), 1, 82));
+        if (TakeSeveral(ref text) is { } several) return several;
         if (Cut(ref text, IsoDate) is { } iso && Date(Int(iso.Groups[1].Value), Int(iso.Groups[2].Value), Int(iso.Groups[3].Value)) is { } isoDay)
             return OneDay(isoDay);
         if (Cut(ref text, SeasonRange) is { } season)

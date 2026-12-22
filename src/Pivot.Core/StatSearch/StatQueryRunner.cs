@@ -314,7 +314,8 @@ public static class StatQueryRunner
         if (Core.Seasons.First(q.Era) is { } era && string.CompareOrdinal(era, first) > 0) first = era;
         if (first is not null && Core.Seasons.HasBoxScores(first)) return null; // from here on the logs have it all
         return db.GetSeasonGaps().Where(g => g.SeasonType == q.SeasonType && (q.Team is null || g.TeamId == q.Team.Id)
-                && (first is null || string.CompareOrdinal(g.Season, first) >= 0) && (p.LastSeason is null || string.CompareOrdinal(g.Season, p.LastSeason) <= 0))
+                && (first is null || string.CompareOrdinal(g.Season, first) >= 0) && (p.LastSeason is null || string.CompareOrdinal(g.Season, p.LastSeason) <= 0)
+                && (p.Only is null || p.Only.Split(',').Contains(g.Season)))
             .ToLookup(g => (g.PlayerId, q.BySeason ? g.Season : ""));
     }
 
@@ -378,6 +379,7 @@ public static class StatQueryRunner
     private static int Seasons(StatQuery q)
     {
         var p = q.Period;
+        if (p.Only is { } only) return only.Split(',').Length;
         var first = p.From?.Year ?? (p.FirstSeason is { } a ? Core.Seasons.StartYear(a) : Core.Seasons.First(q.Era) is { } era ? Core.Seasons.StartYear(era) : Core.Seasons.FirstStartYear);
         var last = p.To?.Year ?? (p.LastSeason is { } b ? Core.Seasons.StartYear(b) : 9999);
         return last - first + 1;
@@ -408,6 +410,7 @@ public static class StatQueryRunner
             if (p.FirstSeason is { } a) sql.Append(" AND g.season >= ").Append(Bind(a));
             if (p.LastSeason is { } b) sql.Append(" AND g.season <= ").Append(Bind(b));
         }
+        if (p.Only is { } only) sql.Append(" AND g.season IN (").Append(string.Join(", ", only.Split(',').Select(x => Bind(x)))).Append(')');
         if (Core.Seasons.First(q.Era) is { } era) sql.Append(" AND g.season >= ").Append(Bind(era));
         if (q.SeasonType == SeasonTypes.Cup)
             // Only the final counts for nothing else: the others are regular season games as well, known by their label.

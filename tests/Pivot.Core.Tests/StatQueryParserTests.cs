@@ -270,6 +270,32 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Theory]
+    [InlineData("2016 and 2022 curry seasons", "2015-16 and 2021-22")]
+    [InlineData("curry 2016 and 2022", "2015-16 and 2021-22")]
+    [InlineData("curry 2016 vs 2022", "2015-16 and 2021-22")]
+    [InlineData("curry 2016 vs curry 2022", "2015-16 and 2021-22")]
+    [InlineData("curry 2016/2022 seasons", "2015-16 and 2021-22")]
+    [InlineData("curry 2015-16 and 2021-22 seasons", "2015-16 and 2021-22")]
+    [InlineData("compare curry 2016, 2017 and 2022", "2015-16, 2016-17 and 2021-22")]
+    [InlineData("curry 2015 to 2018 seasons", "2014-15 to 2017-18")]
+    [InlineData("curry seasons from 2015 to 2018", "2014-15 to 2017-18")]
+    [InlineData("2015-2018 curry seasons", "2014-15 to 2017-18")]
+    public void SeveralSeasons_AreListedOneByOne_InOrder(string text, string period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal(("Stephen Curry", period, StatShow.Averages, true, "DATE", false),
+            (Assert.Single(p.Query.Players).Name, p.Query.Period.Label, p.Query.Show, p.Query.BySeason, p.Query.Sort, p.Query.Descending));
+    }
+
+    [Theory]
+    [InlineData("curry 2015/2016", "2015-16")]
+    [InlineData("curry 2015-16", "2015-16")]
+    [InlineData("30 points between 2016 and 2018", "2016 to 2018")]
+    [InlineData("lebron 2012 finals vs 2016 finals", "2011-12 and 2015-16")]
+    public void OtherYears(string text, string period) => Assert.Equal(period, Parse(text).Query.Period.Label);
+
+    [Theory]
     [InlineData("best games this season")]
     [InlineData("best game of the season")]
     [InlineData("players with over 40 points this season")]

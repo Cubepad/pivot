@@ -65,6 +65,7 @@ public partial class StatSearchViewModel : ObservableObject
             read = read with { Query = read.Query.Within(era) };
 
             StatQuery? better = null;
+            StatResult? first = null;
             string? reworded = null;
             // Words that are understood but can't be answered are not worth the model's time.
             var stuck = read.Puzzling;
@@ -72,7 +73,7 @@ public partial class StatSearchViewModel : ObservableObject
             if (state == LocalModelState.Ready)
             {
                 // What could be read shows at once; the model's additions follow in a few seconds.
-                var first = read.Meaningful ? Run(read.Query) : null;
+                first = read.Meaningful ? Run(read.Query) : null;
                 Post(version, () =>
                 {
                     Thinking = true;
@@ -96,7 +97,9 @@ public partial class StatSearchViewModel : ObservableObject
 
             var helped = better is not null && (!read.Meaningful || !Same(better, read.Query));
             var query = helped ? better! : read.Meaningful ? read.Query : null;
-            var result = query is null ? null : Run(query);
+            var result = query is null ? null : !helped && first is not null ? first : Run(query);
+            // Results that are there are never given up for a reading that finds nothing.
+            if (helped && result is { Total: 0 } && first is { Total: > 0 }) (helped, query, result) = (false, read.Query, first);
             Post(version, () =>
             {
                 Reading = helped ? StatReading.Model : StatReading.Words;

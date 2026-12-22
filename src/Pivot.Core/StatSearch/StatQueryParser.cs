@@ -550,7 +550,10 @@ public static class StatQueryParser
             t = Regex.Replace(t, @"(?<![\d.<>] ?)\b([2-9]\d|100)\b(?! ?[%\d])", m => { Add("PTS", "ge", Value(m.Value), false); return Gap; });
 
         // "Curry vs LeBron": the games they played against each other, when there are any.
-        var faceOff = players.Count > 1 && opponent is null && Versus.IsMatch(t) && Met(db, players);
+        // Whole seasons, not the calendar years they fall in: "seasons from 2015 to 2018".
+        if ((bySeason || bySeries) && period is { From: { Month: 1, Day: 1 } opens, To: { Month: 12, Day: 31 } closes } && opens.Year != closes.Year) period = StatPeriods.SeasonsBetween(opens.Year, closes.Year);
+        var several = period is { FirstSeason: { } opening, LastSeason: { } closing } && opening != closing && (period.Only is not null || period.Label.Contains(" to ", StringComparison.Ordinal));
+        var faceOff = players.Count > 1 && !several && opponent is null && Versus.IsMatch(t) && Met(db, players);
 
         if (streak)
         {
@@ -586,7 +589,7 @@ public static class StatQueryParser
         // "Curry 2016 season", "LeBron this season", "Kobe career stats": who and which season, and nothing about games.
         var summary = !unit && !streak && !singleGame && conditions.Count == 0 && sort is null && !superlative && !most && !howMany && !ofSeries && round is null && type != SeasonTypes.Playoffs
             && opponent is null && home is null && won is null && minGames is null && (players.Count > 0 || team is not null)
-            && (period is { FirstSeason: { } from, LastGames: null } && from == period.LastSeason || period is { From: { Month: 1, Day: 1 } d1, To: { Month: 12, Day: 31 } d2 } && d1.Year == d2.Year || career || seasonStats || rookieSeason);
+            && (period is { FirstSeason: { } from, LastGames: null } && from == period.LastSeason || several || period is { From: { Month: 1, Day: 1 } d1, To: { Month: 12, Day: 31 } d2 } && d1.Year == d2.Year || career || seasonStats || rookieSeason);
         if (summary && rookieSeason) period ??= StatPeriod.AllTime;
         if (summary && period is null) (unit, bySeason) = (true, true); // "Kobe season averages"
         if (teams && sort == StatNames.Score) sort = "PLUS_MINUS"; // teams have no performance score
@@ -619,6 +622,12 @@ public static class StatQueryParser
         if (period is { From: { Month: 1, Day: 1 } january, To: { Month: 12, Day: 31 } december } && january.Year == december.Year
             && show is StatShow.Averages or StatShow.Totals or StatShow.Counts && period is not null && type is null or SeasonTypes.Regular && (unit || bySeason || show != StatShow.Counts))
             period = StatPeriod.Season(Seasons.Format(january.Year - 1));
+        // Several seasons named are meant one by one, in order.
+        if (several && show is (StatShow.Averages or StatShow.Totals or StatShow.Counts))
+        {
+            bySeason = !bySeries;
+            if ((sort is null || sort == StatNames.Date && unit) && show == StatShow.Averages && conditions.Count == 0 && players.Count + (team is null ? 0 : 1) > 0) (sort, descending) = (StatNames.Date, false);
+        }
         if (winTotal > 0)
         {
             bySeason = true;
@@ -633,7 +642,7 @@ public static class StatQueryParser
         if (whoWon) period ??= DefaultPeriod(db, today, SeasonTypes.Playoffs, []);
         // One player's or team's series, game by game.
         if (sort is null && conditions.Count == 0 && show == StatShow.Games && (round is not null || ofPlayoffs || type == SeasonTypes.Playoffs) && seriesGame is null && (players.Count > 0 || team is not null)
-            && period is { FirstSeason: { } year } && year == period.LastSeason) (sort, descending) = (StatNames.Date, false);
+            && period is { FirstSeason: { } year } && (year == period.LastSeason || several)) (sort, descending) = (StatNames.Date, false);
         // "The last time" and numbers no one season holds look back over everything.
         if (sort == StatNames.Date || show == StatShow.Totals && !teams && conditions.Any(c => c.Than is null && c.Value >= c.Stat switch
         {

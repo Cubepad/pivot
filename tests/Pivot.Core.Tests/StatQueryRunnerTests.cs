@@ -141,6 +141,22 @@ public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Fact]
+    public void SeveralSeasons_LeaveOutTheOnesBetween()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate();
+        db.UpsertTeamSeasons([new(1, "2015-16", "", "One Aces", "ONE"), new(2, "2015-16", "", "Two Bees", "TWO")]);
+        db.UpsertPlayers([new(10, "Gus Guard", 2015, 2022)]);
+        for (var y = 2015; y <= 2021; y++)
+        {
+            db.UpsertGames([new Game($"002{y % 100}00001", Seasons.Format(y), "Regular Season", new DateOnly(y, 12, 1), 1, 2, 100, 90)]);
+            db.UpsertPlayerGameLines([new PlayerGameLine($"002{y % 100}00001", 10, 1, 30, y - 2000, 2, 0, 2, 2, 1, 0, 1, 1, 5, 10, 0, 2, 0, 0, 1)]);
+        }
+        var r = StatQueryRunner.Run(db, StatQueryParser.Parse(db, "2016 and 2022 gus guard seasons", Today).Query);
+        Assert.Equal(["2015-16 15", "2021-22 21"], r.Rows.Select(x => $"{x.Season} {x.Values["PTS"]:0}"));
+    }
+
+    [Fact]
     public void AllTimeSeasons_FillEveryColumnOfTheRowsShown()
     {
         var r = Run("best scoring seasons of all time min 1 game");

@@ -65,6 +65,18 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
     }
 
     [Fact]
+    public async Task AReadingThatFindsNothing_DoesNotReplaceResults()
+    {
+        _model.State = LocalModelState.Ready;
+        _model.Answer = "players with over 20 points and zero steals this month"; // LeBron had one
+        var vm = Create();
+        await vm.Ask("over 20 points with a squeaky clean sheet this month");
+        Assert.Equal((1, StatReading.Words, "1 game by 1 player"), (_model.Asked, vm.Reading, vm.CountText));
+        Assert.Equal(["Player games", "Over 20 points", "This month"], vm.Chips.Select(c => c.Text));
+        Assert.NotEqual("", vm.Unread);
+    }
+
+    [Fact]
     public async Task AQuestionTheParserCannotRead_UsesTheModelsWording()
     {
         _model.State = LocalModelState.Ready;
