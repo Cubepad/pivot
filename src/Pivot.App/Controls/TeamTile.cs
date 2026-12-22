@@ -15,6 +15,10 @@ public sealed partial class TeamTile : Grid
     /// <summary>The 76ers' logo is their own dark blue and red, so on a dark tile of either colour half of it disappears.</summary>
     private const int Sixers = 1610612755;
 
+    /// <summary>The Jazz's logo is all dark purple. It stands on their light blue; a player's photo keeps the purple tile.</summary>
+    private const int Jazz = 1610612762;
+    private static readonly Windows.UI.Color JazzBlue = Windows.UI.Color.FromArgb(255, 0x6C, 0xAE, 0xDF);
+
     private int _teamId;
     private string _season = "";
 
@@ -36,7 +40,13 @@ public sealed partial class TeamTile : Grid
         var light = ActualTheme == ElementTheme.Light;
         if (_teamId == Sixers && !light && TeamSurfaceLayer.Allowed)
         {
-            Background = new SolidColorBrush(Microsoft.UI.Colors.White) { Opacity = 0.5 };
+            Background = new SolidColorBrush(Microsoft.UI.Colors.White) { Opacity = 0.28 };
+            return;
+        }
+
+        if (_teamId == Jazz && !light && TeamSurfaceLayer.Allowed && Children.Count > 0) // the logo is a child, a photo isn't
+        {
+            Background = new SolidColorBrush(JazzBlue) { Opacity = 0.42 };
             return;
         }
 
