@@ -10,9 +10,10 @@ public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
 
 /// <summary>
 /// One limit on a stat, e.g. points over 30. Percentages are fractions (0.7). <see cref="Implied"/> marks one the app
-/// added itself, such as a minimum number of shots for a shooting percentage.
+/// added itself, such as a minimum number of shots for a shooting percentage. With <see cref="Than"/> the stat is compared
+/// with that other stat instead of the value: more assists than points.
 /// </summary>
-public sealed record StatCondition(string Stat, StatOp Op, double Value, bool Implied = false);
+public sealed record StatCondition(string Stat, StatOp Op, double Value, bool Implied = false, string? Than = null);
 
 /// <summary>When: a date range, a season range, the last N games of each player or team, or nothing (all seasons).</summary>
 public sealed record StatPeriod(string Label, DateOnly? From = null, DateOnly? To = null, string? FirstSeason = null,
@@ -47,6 +48,10 @@ public sealed record StatQuery
     public bool? Home { get; init; }
     public bool? Won { get; init; }
     public bool Rookies { get; init; }
+    /// <summary>Only players listed at this position: "G", "F" or "C".</summary>
+    public string? Position { get; init; }
+    /// <summary>Only this playoff round: 1 for the first to 4 for the NBA Finals.</summary>
+    public int? Round { get; init; }
     /// <summary>Averages and totals season by season rather than over the whole period.</summary>
     public bool BySeason { get; init; }
     /// <summary>Fewest games for a row that spans games; null lets the runner choose for averages.</summary>
@@ -66,6 +71,15 @@ public sealed record StatQuery
 
 /// <summary>
 /// A parsed question. <see cref="Unread"/> holds the words that weren't understood; <see cref="Meaningful"/> is false when
-/// nothing in the text said what to look for.
+/// nothing in the text said what to look for. <see cref="Missing"/> says why some of the unread words can't be answered;
+/// <see cref="Puzzling"/> is whether others might still mean something, put another way.
 /// </summary>
-public sealed record StatParse(StatQuery Query, IReadOnlyList<string> Unread, bool Meaningful, bool PeriodGiven);
+public sealed record StatParse(StatQuery Query, IReadOnlyList<string> Unread, bool Meaningful, bool PeriodGiven)
+{
+    public IReadOnlyList<string> Missing { get; init; } = [];
+    /// <summary>The unread words that <see cref="Missing"/> explains.</summary>
+    public IReadOnlyList<string> Impossible { get; init; } = [];
+    public bool Puzzling { get; init; }
+    /// <summary>The question said what to sort by, rather than leaving it to the reader.</summary>
+    public bool SortGiven { get; init; }
+}

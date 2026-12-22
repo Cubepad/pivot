@@ -21,7 +21,7 @@ public sealed class SettingsTests : IDisposable
         public int Asked, Prepared;
         public void Prepare() => Prepared++;
         public Task<bool> SetUpAsync(CancellationToken ct) { State = LocalModelState.Ready; return Task.FromResult(true); }
-        public Task<string?> AskAsync(string prompt, string schema, CancellationToken ct) { Asked++; return Task.FromResult<string?>("{}"); }
+        public Task<string?> AskAsync(string prompt, CancellationToken ct) { Asked++; return Task.FromResult<string?>("{}"); }
     }
 
     private sealed class Offline : HttpMessageHandler
@@ -96,12 +96,12 @@ public sealed class SettingsTests : IDisposable
         var m = new SwitchedModel(_model, () => on);
         m.Prepare();
         Assert.Equal(LocalModelState.Unavailable, m.State);
-        Assert.Null(await m.AskAsync("", "", default));
+        Assert.Null(await m.AskAsync("", default));
         Assert.Equal((0, 0), (_model.Asked, _model.Prepared));
         on = true;
         m.Prepare();
         Assert.Equal(LocalModelState.Ready, m.State);
-        Assert.Equal("{}", await m.AskAsync("", "", default));
+        Assert.Equal("{}", await m.AskAsync("", default));
         Assert.Equal((1, 1), (_model.Asked, _model.Prepared));
     }
 

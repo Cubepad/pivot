@@ -131,8 +131,8 @@
                     <FontIcon Glyph="&#xE72A;" FontSize="14" />
                 </Button>
             </StackPanel>
-            <!-- The search box and the switch to asking in your own words. In that mode the box has an accent outline and its
-                 own prompt, and the switch is filled in. -->
+            <!-- The search box and the switch to asking in your own words. In that mode both take the look of Windows' own AI
+                 search: a pill with the AI colours along its bottom edge and on its icon. -->
             <Grid x:Name="SearchArea" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="6" PreviewKeyDown="SearchArea_PreviewKeyDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -145,6 +145,20 @@
                                 TextChanged="SearchBox_TextChanged"
                                 SuggestionChosen="SearchBox_SuggestionChosen"
                                 QuerySubmitted="SearchBox_QuerySubmitted">
+                    <AutoSuggestBox.Resources>
+                        <ResourceDictionary>
+                            <!-- The Store's popout: far more see-through than WinUI's own, which is all but solid. -->
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#202020" TintOpacity="0.35" TintLuminosityOpacity="0.55" FallbackColor="#2C2C2C" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <AcrylicBrush x:Key="AutoSuggestBoxSuggestionsListBackground" TintColor="#FCFCFC" TintOpacity="0.3" TintLuminosityOpacity="0.75" FallbackColor="#F9F9F9" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </AutoSuggestBox.Resources>
                     <AutoSuggestBox.ItemTemplateSelector>
                         <local:SearchRowTemplateSelector Header="{StaticResource SearchHeaderTemplate}"
                                                          Empty="{StaticResource SearchEmptyTemplate}"
@@ -156,16 +170,59 @@
                                                          Example="{StaticResource SearchExampleTemplate}" />
                     </AutoSuggestBox.ItemTemplateSelector>
                 </AutoSuggestBox>
-                <Border x:Name="AdvancedOutline" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="2" CornerRadius="4"
-                        IsHitTestVisible="False" Visibility="Collapsed" />
-                <ToggleButton x:Name="AdvancedToggle" Grid.Column="1" Height="32" Padding="10,0" Checked="AdvancedToggle_Changed" Unchecked="AdvancedToggle_Changed"
+                <Grid x:Name="AiBoxLook" CornerRadius="16" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Rectangle Height="2" VerticalAlignment="Bottom" Fill="{ThemeResource AiGradientBrush}" />
+                    <Canvas Width="14" Height="14" Margin="13,0,0,1" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Path Data="M7.3,1.35 A4.88,4.88 0 1 0 8.9,9.1 L12.8,13" Stroke="{ThemeResource AiIconBrush}" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <Path Data="M8.9,0 Q9.3,2.7 11.9,3.1 Q9.3,3.5 8.9,6.1 Q8.5,3.5 5.9,3.1 Q8.5,2.7 8.9,0 Z M11.7,5.4 Q12,7.2 13.8,7.5 Q12,7.8 11.7,9.6 Q11.4,7.8 9.6,7.5 Q11.4,7.2 11.7,5.4 Z"
+                              Fill="{ThemeResource AiIconBrush}" />
+                    </Canvas>
+                </Grid>
+                <ToggleButton x:Name="AdvancedToggle" Grid.Column="1" Height="32" Padding="12,0" Checked="AdvancedToggle_Changed" Unchecked="AdvancedToggle_Changed"
                               ToolTipService.ToolTip="Advanced search: ask about stats in your own words" AutomationProperties.Name="Advanced search">
+                    <ToggleButton.Resources>
+                        <ResourceDictionary>
+                            <!-- Switched on, the AI colours say so instead of a solid accent fill. -->
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </ToggleButton.Resources>
                     <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="M8,0.5 C8.7,4.9 11.1,7.3 15.5,8 C11.1,8.7 8.7,11.1 8,15.5 C7.3,11.1 4.9,8.7 0.5,8 C4.9,7.3 7.3,4.9 8,0.5 Z"
-                                  Width="16" Height="16" VerticalAlignment="Center" />
+                        <Grid Width="16" Height="16" VerticalAlignment="Center">
+                            <PathIcon x:Name="AdvancedIcon" Data="M8,0.5 C8.7,4.9 11.1,7.3 15.5,8 C11.1,8.7 8.7,11.1 8,15.5 C7.3,11.1 4.9,8.7 0.5,8 C4.9,7.3 7.3,4.9 8,0.5 Z" />
+                            <Path x:Name="AdvancedAiIcon" Data="M8,0.5 C8.7,4.9 11.1,7.3 15.5,8 C11.1,8.7 8.7,11.1 8,15.5 C7.3,11.1 4.9,8.7 0.5,8 C4.9,7.3 7.3,4.9 8,0.5 Z"
+                                  Fill="{ThemeResource AiIconBrush}" Visibility="Collapsed" />
+                        </Grid>
                         <TextBlock x:Name="AdvancedLabel" Text="Advanced" VerticalAlignment="Center" />
                     </StackPanel>
                 </ToggleButton>
+                <Grid x:Name="AiToggleLook" Grid.Column="1" CornerRadius="16" IsHitTestVisible="False" Visibility="Collapsed">
+                    <Rectangle Height="2" VerticalAlignment="Bottom" Fill="{ThemeResource AiGradientBrush}" />
+                </Grid>
             </Grid>
             <StackPanel x:Name="TitleRight" Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <StackPanel.Resources>

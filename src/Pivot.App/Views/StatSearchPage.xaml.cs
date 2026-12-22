@@ -83,11 +83,11 @@ public sealed partial class StatSearchPage : Page, IPageState
         ViewModel.Cancel(); // the model may still be thinking
     }
 
-    private sealed record State(StatQuery Query, StatReading Reading, string Unread, double Scroll);
+    private sealed record State(StatQuery Query, StatReading Reading, string Unread, string Missing, string ReadAs, double Scroll);
 
     private sealed record RecordsState(bool AllTime, double Scroll);
 
-    public object? SaveState() => Browsing ? new RecordsState(Records.AllTime, _scroll.Offset) : ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, _scroll.Offset) : null;
+    public object? SaveState() => Browsing ? new RecordsState(Records.AllTime, _scroll.Offset) : ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, ViewModel.Missing, ViewModel.ReadAs, _scroll.Offset) : null;
 
     /// <summary>Runs the kept query, so removed filters, the order and what the model found come back without reading again.</summary>
     public void RestoreState(object state)
@@ -102,7 +102,7 @@ public sealed partial class StatSearchPage : Page, IPageState
             return;
         }
         if (state is not State s) return;
-        ViewModel.Restore(ViewModel.Question, s.Reading, s.Unread);
+        ViewModel.Restore(ViewModel.Question, s.Reading, s.Unread, s.Missing, s.ReadAs);
         _scroll.Request(s.Scroll);
         _ = ViewModel.Change(s.Query);
     }
@@ -139,7 +139,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         ErrorBar.Message = vm.Error ?? "";
         ErrorBar.IsOpen = !string.IsNullOrEmpty(vm.Error);
         UnreadBar.Title = vm.Unread.Length > 0 ? $"Left out: {vm.Unread}" : "";
-        UnreadBar.Message = vm.Unread.Length > 0 ? "Pivot couldn't match this to a stat it has." : "";
+        UnreadBar.Message = vm.Unread.Length == 0 ? "" : vm.Missing.Length > 0 ? vm.Missing : "Pivot couldn't match this to a stat it has.";
         UnreadBar.IsOpen = vm.Unread.Length > 0 && vm.Query != null;
         ModelBar.IsOpen = vm.OfferModel || vm.SettingUp;
         SetUpButton.IsEnabled = !vm.SettingUp;
@@ -156,14 +156,14 @@ public sealed partial class StatSearchPage : Page, IPageState
         if (done)
         {
             EmptyTitle.Text = vm.NotUnderstood ? "Pivot didn't understand that" : "Nothing matches";
-            EmptyDetail.Text = vm.NotUnderstood ? "Ask about players or teams, their stats and when. For example:"
+            EmptyDetail.Text = vm.NotUnderstood ? (vm.Missing.Length > 0 ? vm.Missing + " " : "") + "Ask about players or teams, their stats and when. For example:"
                 : "Take out a filter above, or search all time.";
             ExamplesPanel.Visibility = Visible(vm.NotUnderstood);
         }
 
         if (!found) return;
         var more = result!.Total > result.Rows.Count ? $" · showing the first {result.Rows.Count}" : "";
-        CountText.Text = vm.CountText + more + (vm.Reading == StatReading.Model ? " · Read with on-device AI, so check the filters above" : "")
+        CountText.Text = vm.CountText + more + (vm.Reading == StatReading.Model ? " · On-device AI read this as \u201c" + vm.ReadAs + "\u201d" : "")
             + (vm.Thinking ? " · Reading the rest with on-device AI…" : "");
         if (ReferenceEquals(_rendered, result)) return;
         _rendered = result;
@@ -176,7 +176,7 @@ public sealed partial class StatSearchPage : Page, IPageState
     private void ShowRows()
     {
         if (_rendered is not { } result || ViewModel.Query is not { } query) return;
-        var asked = query.Conditions.Select(c => c.Stat).Append(query.Sort).ToHashSet();
+        var asked = query.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat]).Append(query.Sort).ToHashSet();
         var width = ResultsPanel.ActualWidth > 0 ? ResultsPanel.ActualWidth : ActualWidth > 0 ? ActualWidth - 64 : 1200;
         var columns = StatResultRow.Fit(result.Columns, asked, width - 24);
         if (columns.SequenceEqual(_columns)) return;

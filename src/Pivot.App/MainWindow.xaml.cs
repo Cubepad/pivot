@@ -53,6 +53,8 @@ public sealed partial class MainWindow : Window
         // the inner TextBox handles the press, hence handledEventsToo.
         SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SearchBox_PointerPressed), true);
 
+        SearchBox.Loaded += (_, _) => SetUpPopout();
+
         navigator.HistoryChanged += (_, _) =>
         {
             UpdateHistoryButtons();
@@ -326,7 +328,7 @@ public sealed partial class MainWindow : Window
     // ---- Advanced search: a question about stats, answered on its own page ----
 
     private const string SearchPrompt = "Search players, teams and games";
-    private const string AdvancedPrompt = "Ask about stats, like \u201cover 40 points this month\u201d";
+    private const string AdvancedPrompt = "Try \u201cover 40 points this month\u201d";
     private bool _onAnswer; // the advanced search page is showing
 
     private bool Advanced => AdvancedToggle.IsChecked == true;
@@ -334,7 +336,7 @@ public sealed partial class MainWindow : Window
     private void AdvancedToggle_Changed(object sender, RoutedEventArgs e)
     {
         var on = Advanced;
-        AdvancedOutline.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        ShowAiLook(on);
         SearchBox.PlaceholderText = on ? AdvancedPrompt : SearchPrompt;
         var name = on ? "Advanced search, ask about stats in your own words" : SearchPrompt;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SearchBox, name);
@@ -350,12 +352,47 @@ public sealed partial class MainWindow : Window
         if (on && SearchBox.Text.Length == 0) ShowRecents(); // the examples
     }
 
-    private static TextBox? InnerTextBox(DependencyObject root)
+    private Thickness? _boxPadding;
+
+    /// <summary>The look of Windows' own AI search while questions can be asked, and the ordinary box otherwise.</summary>
+    private void ShowAiLook(bool on)
+    {
+        AiBoxLook.Visibility = AiToggleLook.Visibility = AdvancedAiIcon.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedIcon.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        AdvancedToggle.CornerRadius = SearchBox.CornerRadius = on ? new CornerRadius(16) : (CornerRadius)Application.Current.Resources["ControlCornerRadius"];
+        SearchBox.QueryIcon = on ? new FontIcon { Glyph = "\uE72A", FontSize = 12 } : new SymbolIcon(Symbol.Find); // the AI magnifier is on the left
+        if (InnerTextBox(SearchBox) is not { } inner) return;
+        // An open list has already given the inner box corners of its own, which no longer follow the search box's.
+        var radius = SearchBox.CornerRadius;
+        inner.CornerRadius = Find<Microsoft.UI.Xaml.Controls.Primitives.Popup>(SearchBox) is { IsOpen: true } ? new CornerRadius(radius.TopLeft, radius.TopRight, 0, 0) : radius;
+        var usual = _boxPadding ??= inner.Padding;
+        inner.Padding = on ? new Thickness(36, usual.Top, usual.Right, usual.Bottom) : usual;
+    }
+
+    /// <summary>
+    /// Makes the suggestion list open like the Store's: it unrolls from under the box, over a strong blur of the page. The
+    /// blur only reaches what is in the same window, hence keeping the list inside it.
+    /// </summary>
+    private void SetUpPopout()
+    {
+        if (Find<Microsoft.UI.Xaml.Controls.Primitives.Popup>(SearchBox) is not { Child: FrameworkElement list } popup) return;
+        popup.ShouldConstrainToRootBounds = true;
+        popup.Opened += (_, _) =>
+        {
+            AiBoxLook.CornerRadius = new CornerRadius(16, 16, 0, 0); // the box squares its corners where the list joins it
+            Motion.Unroll(list);
+        };
+        popup.Closed += (_, _) => AiBoxLook.CornerRadius = new CornerRadius(16);
+    }
+
+    private static TextBox? InnerTextBox(DependencyObject root) => Find<TextBox>(root);
+
+    private static T? Find<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if ((child as TextBox ?? InnerTextBox(child)) is { } box) return box;
+            if ((child as T ?? Find<T>(child)) is { } found) return found;
         }
         return null;
     }

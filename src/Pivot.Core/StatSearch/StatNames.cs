@@ -9,6 +9,8 @@ public static class StatNames
     public const string Doubles = "DOUBLES";
     public const string OppPts = "OPP_PTS";
     public const string Games = "GAMES";
+    /// <summary>Sorts games by when they were played. Not a stat, so it has no column.</summary>
+    public const string Date = "DATE";
     /// <summary>The performance score; players only, and its SQL needs the season's score_seasons row (ss).</summary>
     public const string Score = "SCORE";
 
@@ -96,6 +98,7 @@ public static class StatNames
     /// <summary>"Over 30 points", "At least 70% true shooting", "Triple-double".</summary>
     public static string Describe(StatCondition c)
     {
+        if (c.Than is { } than) return $"{(c.Op == StatOp.Under ? "Fewer" : "More")} {Plural(c.Stat)} than {Plural(than)}";
         if (c is { Stat: Doubles, Op: StatOp.AtLeast, Value: 2 or 3 })
             return c.Value == 3 ? "Triple-double" : "Double-double";
         if (c is { Stat: Score, Op: StatOp.AtLeast, Value: PerformanceScore.Legendary }) return "Legendary performances (10+)";

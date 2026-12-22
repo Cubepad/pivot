@@ -31,6 +31,10 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private StatReading _reading;
     /// <summary>Words nobody understood, for "Didn't understand: …"; empty when all is well.</summary>
     [ObservableProperty] private string _unread = "";
+    /// <summary>The model's plainer wording of the question, when it was used; empty otherwise.</summary>
+    [ObservableProperty] private string _readAs = "";
+    /// <summary>Why some of them can't be answered; empty when Pivot simply doesn't know them.</summary>
+    [ObservableProperty] private string _missing = "";
     /// <summary>The question said nothing about stats.</summary>
     [ObservableProperty] private bool _notUnderstood;
     /// <summary>The model would help here but Windows hasn't set it up.</summary>
@@ -57,7 +61,9 @@ public partial class StatSearchViewModel : ObservableObject
             using (var db = _openDb()) read = StatQueryParser.Parse(db, Question, today);
 
             StatQuery? better = null;
-            var stuck = !read.Meaningful || read.Unread.Count > 0;
+            string? reworded = null;
+            // Words that are understood but can't be answered are not worth the model's time.
+            var stuck = read.Puzzling;
             var state = stuck && Question.Length > 0 ? SafeState() : LocalModelState.Unavailable;
             if (state == LocalModelState.Ready)
             {
@@ -67,16 +73,17 @@ public partial class StatSearchViewModel : ObservableObject
                 {
                     Thinking = true;
                     Reading = StatReading.Words;
-                    Unread = "";
+                    Unread = Missing = "";
                     NotUnderstood = false;
                     Show(first is null ? null : read.Query, first);
                 });
                 try
                 {
-                    if (await _model.AskAsync(StatQueryModel.Prompt(Question, today), StatQueryModel.Schema, ct).ConfigureAwait(false) is { } json)
+                    if (await _model.AskAsync(StatQueryModel.Prompt(Question), ct).ConfigureAwait(false) is { } answer)
                     {
                         using var db = _openDb();
-                        better = StatQueryModel.Merge(db, Question, read, json, today);
+                        better = StatQueryModel.Merge(db, Question, read, answer, today);
+                        reworded = StatQueryModel.Sentence(answer);
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -89,7 +96,10 @@ public partial class StatSearchViewModel : ObservableObject
             Post(version, () =>
             {
                 Reading = helped ? StatReading.Model : StatReading.Words;
-                Unread = query is null ? "" : string.Join(", ", read.Unread.Where(w => !helped || !Uses(query, w)));
+                ReadAs = helped ? reworded ?? "" : "";
+                // Once the model has had its say, only what Pivot has no data for is left out.
+                Unread = query is null ? "" : string.Join(", ", helped ? read.Impossible : read.Unread);
+                Missing = string.Join(" ", read.Missing);
                 NotUnderstood = query is null;
                 OfferModel = state == LocalModelState.NeedsSetup;
                 Show(query, result);
@@ -128,22 +138,20 @@ public partial class StatSearchViewModel : ObservableObject
     public void Cancel() => _cts?.Cancel();
 
     /// <summary>Brings back a page's state without reading the question again.</summary>
-    public void Restore(string question, StatReading reading, string unread)
+    public void Restore(string question, StatReading reading, string unread, string missing = "", string readAs = "")
     {
         Question = question;
         Reading = reading;
         Unread = unread;
+        Missing = missing;
+        ReadAs = readAs;
     }
-
-    /// <summary>Whether a number the words alone couldn't place ended up in one of the model's limits.</summary>
-    private static bool Uses(StatQuery query, string word) =>
-        double.TryParse(word.TrimEnd('%'), System.Globalization.CultureInfo.InvariantCulture, out var n)
-        && query.Conditions.Any(c => Math.Abs((StatNames.IsPercent(c.Stat) ? c.Value * 100 : c.Value) - n) < 0.01);
 
     /// <summary>Whether the model changed nothing: it only ever fills these.</summary>
     private static bool Same(StatQuery a, StatQuery b) =>
         a.Conditions.SequenceEqual(b.Conditions) && a.Players.SequenceEqual(b.Players) && a.Period == b.Period
-        && a.SeasonType == b.SeasonType && a.Team == b.Team && a.Opponent == b.Opponent && a.Home == b.Home && a.Won == b.Won;
+        && a.SeasonType == b.SeasonType && a.Team == b.Team && a.Opponent == b.Opponent && a.Home == b.Home && a.Won == b.Won
+        && (a.Sort, a.Descending, a.Show, a.Position, a.Round) == (b.Sort, b.Descending, b.Show, b.Position, b.Round);
 
     private LocalModelState SafeState()
     {

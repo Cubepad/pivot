@@ -1,0 +1,28 @@
+using System.Text.RegularExpressions;
+
+namespace Pivot.Core.StatSearch;
+
+/// <summary>What people ask for that Pivot's data can't answer, with the reason, so a question is never quietly half answered.</summary>
+internal static class StatGaps
+{
+    private static readonly (Regex Words, string Why)[] All = new (string, string)[]
+    {
+        ("quarters?|half|halves|overtime|ot|clutch|buzzer|1st|2nd|3rd|4th", "Pivot searches whole games, not quarters, halves or overtime."),
+        ("bench|starters?|starting|started|starts|reserves?|subs?|substitutes?|sixth", "Pivot doesn't know who started for most games."),
+        ("young|younger|youngest|old|older|oldest|age|aged|teenagers?|teens?", "Pivot can't search by age."),
+        ("tall|taller|tallest|short|shorter|shortest|height|weight|heaviest|european|canadian|american|french|serbian|australian|german|spanish|greek|international|foreign|" +
+            "country|countries|college|drafted|undrafted|draft|lottery|pick|picks|handed|lefty|lefties", "Pivot can't search by height, country, college or draft."),
+        ("comebacks?|deficits?", "Pivot doesn't keep how the lead changed in a searchable form."),
+        ("improved|improvement|improving|sophomores?", "A search can't compare one season with the one before."),
+        ("defensive|defenders?|defender|defense|defence|lockdown", "There is no single stat for defence. Try steals, blocks or points allowed."),
+        ("allstar|star|stars", "Pivot doesn't know who the All-Stars were or when the break was."),
+        ("36|possessions?|per100", "Pivot has stats per game, not per 36 minutes or per possession."),
+        ("dunks?|dunked|layups?|midrange|paint|corner|assisted|unassisted|fastbreak|deflections?|charges?|screens?", "Box scores don't say what kind of play it was."),
+        ("salary|salaries|paid|contracts?|injur(?:ed|y|ies)|coach(?:es)?|refs?|referees?", "Pivot only has games and their stats."),
+    }.Select(x => (new Regex($"^(?:{x.Item1})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), x.Item2)).ToArray();
+
+    public const string Age = "Pivot can't search by age.";
+
+    /// <summary>Why the word can't be answered, or null when nothing here knows it.</summary>
+    public static string? Why(string word) => All.Where(x => x.Words.IsMatch(word)).Select(x => x.Why).FirstOrDefault();
+}

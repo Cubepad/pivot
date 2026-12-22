@@ -1,3 +1,4 @@
+using Pivot.Core.Data;
 using Pivot.Core.StatSearch;
 
 namespace Pivot.Core.Tests;
@@ -82,6 +83,36 @@ public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchD
     {
         Assert.Equal("Shaquille O'Neal", Names(Run("30 points in the 2005 playoffs")));
         Assert.Empty(Run("30 points in the playoffs").Rows);
+    }
+
+    [Fact]
+    public void PositionsRoundsDatesAndStatsAgainstEachOther()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate();
+        db.UpsertTeamSeasons([new(1, "1998-99", "", "One Aces", "ONE"), new(2, "1998-99", "", "Two Bees", "TWO"), new(3, "1998-99", "", "Three Cats", "THR")]);
+        db.UpsertPlayers([new(10, "Gus Guard", 1998, 2016), new(11, "Cy Center", 1998, 2016)]);
+        db.SetPlayerPositions([(10, "G"), (11, "F-C")]);
+        // Before 2001-02 the ids say nothing about the round: the last two teams standing played the Finals.
+        (string Id, string Season, DateOnly Date, int Home, int Away)[] games =
+        [
+            ("0049800001", "1998-99", new(1999, 5, 1), 1, 3), ("0049800087", "1998-99", new(1999, 6, 10), 1, 2), ("0049800088", "1998-99", new(1999, 6, 12), 2, 1),
+            ("0041500301", "2015-16", new(2016, 5, 20), 1, 3), ("0041500401", "2015-16", new(2016, 6, 2), 1, 2),
+        ];
+        db.UpsertGames(games.Select(g => new Game(g.Id, g.Season, "Playoffs", g.Date, g.Home, g.Away, 100, 90)).ToList());
+        db.UpsertPlayerGameLines(games.SelectMany((g, i) => new[]
+        {
+            new PlayerGameLine(g.Id, 10, 1, 30, 10 + i, 2, 0, 2, 12, 1, 0, 1, 1, 5, 10, 0, 2, 0, 0, 1),
+            new PlayerGameLine(g.Id, 11, 1, 30, 4, 11, 2, 9, 1, 1, 3, 1, 1, 2, 5, 0, 0, 0, 0, 1),
+        }).ToList());
+        string Ids(string question) => string.Join(" ", StatQueryRunner.Run(db, StatQueryParser.Parse(db, question, Today).Query).Rows.Select(r => r.GameId[3..5] + r.GameId[^2..] + r.Name[0]));
+
+        Assert.Equal("1501G 9888G 9887G", Ids("finals games by guards all time"));
+        Assert.Equal("1501C", Ids("centers in the 2016 finals"));
+        Assert.Equal("1501G", Ids("guards in the conference finals"));
+        Assert.Equal("9887G 9801G", Ids("guards with more assists than points all time")); // 12 against 11 and 10
+        Assert.Equal("1501C 1501C 9888C 9887C 9801C", Ids("last time a center had 10 rebounds"));
+        Assert.Equal("Cy Center", StatQueryRunner.Run(db, StatQueryParser.Parse(db, "players averaging more rebounds than points all time in the playoffs", Today).Query).Rows.Single().Name);
     }
 
     [Fact]

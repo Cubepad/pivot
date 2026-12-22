@@ -43,7 +43,7 @@ internal sealed class LocalLanguageModel : ILocalModel
         finally { _gate.Release(); }
     });
 
-    public async Task<string?> AskAsync(string prompt, string schema, CancellationToken ct)
+    public async Task<string?> AskAsync(string prompt, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(Limit);
@@ -53,9 +53,26 @@ internal sealed class LocalLanguageModel : ILocalModel
         {
             var model = _model ??= await LanguageModel.CreateAsync().AsTask(timeout.Token).ConfigureAwait(false);
             var options = new LanguageModelOptions { Temperature = 0.1f, TopK = 1 }; // the same question, the same answer
-            var result = await model.GenerateStructuredJsonResponseAsync(prompt, schema, options).AsTask(timeout.Token).ConfigureAwait(false);
-            if (result.Status == GenerateStructuredJsonResponseStatus.Complete) return result.Text;
-            App.Log(result.ExtendedError, $"The on-device model gave no answer: {result.Status}");
+            // One line is all there is to say; anything after it is the model talking to itself.
+            var text = "";
+            var lineDone = false;
+            var asking = model.GenerateResponseAsync(prompt, options);
+            asking.Progress = (operation, part) =>
+            {
+                text += part;
+                if (lineDone || !StatQueryModel.IsDone(text)) return;
+                lineDone = true;
+                operation.Cancel();
+            };
+            try
+            {
+                var result = await asking.AsTask(timeout.Token).ConfigureAwait(false);
+                if (result.Status == LanguageModelResponseStatus.Complete) return result.Text;
+                // Refusing is an answer too: "10 bombs" sets off its content filter.
+                if (result.Status is LanguageModelResponseStatus.PromptBlockedByContentModeration or LanguageModelResponseStatus.ResponseBlockedByContentModeration) return null;
+                App.Log(result.ExtendedError, $"The on-device model gave no answer: {result.Status}");
+            }
+            catch (OperationCanceledException) when (lineDone) { return text; }
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

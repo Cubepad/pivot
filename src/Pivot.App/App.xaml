@@ -11,6 +11,28 @@
                 <!-- Templated control styles (Card). -->
                 <ResourceDictionary Source="ms-appx:///Themes/Generic.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The colours Windows gives its AI features (measured from the search boxes of Settings and the taskbar), for
+                 whatever the on-device AI has a hand in. The second is for 14 px icons. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <LinearGradientBrush x:Key="AiGradientBrush" StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#0074D4" />
+                        <GradientStop Offset="0.5" Color="#464FEB" />
+                        <GradientStop Offset="0.75" Color="#D15FFE" />
+                        <GradientStop Offset="1" Color="#FFA27A" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="AiIconBrush" MappingMode="Absolute" StartPoint="0,3" EndPoint="14,11">
+                        <GradientStop Offset="0" Color="#0074D4" />
+                        <GradientStop Offset="0.5" Color="#464FEB" />
+                        <GradientStop Offset="0.75" Color="#D15FFE" />
+                        <GradientStop Offset="1" Color="#FFA27A" />
+                    </LinearGradientBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="AiGradientBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="AiIconBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
             <!-- Every page's root padding; the content sits in a PageColumn inside it. -->
             <Thickness x:Key="PagePadding">32,24,32,0</Thickness>
             <!-- Spacing scale: use these for Spacing, RowSpacing and ColumnSpacing instead of ad hoc numbers. -->

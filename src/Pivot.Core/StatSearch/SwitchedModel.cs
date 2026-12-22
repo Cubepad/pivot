@@ -15,6 +15,6 @@ public sealed class SwitchedModel(ILocalModel inner, Func<bool> isOn) : ILocalMo
         if (isOn()) inner.Prepare();
     }
 
-    public Task<string?> AskAsync(string prompt, string schema, CancellationToken ct) =>
-        isOn() ? inner.AskAsync(prompt, schema, ct) : Task.FromResult<string?>(null);
+    public Task<string?> AskAsync(string prompt, CancellationToken ct) =>
+        isOn() ? inner.AskAsync(prompt, ct) : Task.FromResult<string?>(null);
 }

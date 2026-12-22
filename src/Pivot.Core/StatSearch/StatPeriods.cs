@@ -14,7 +14,7 @@ internal static class StatPeriods
     private static readonly Regex ThisSpan = R(@"\b(?:in |during |so far )?(?:this|the current|current) (week|month|season|year)(?: so far)?\b");
     private static readonly Regex Day = R(@"\b(today|tonight|yesterday|last night)\b");
     private static readonly Regex SeasonRange = R(@"\b(?:in |during |since |from )?(?:the )?((?:19|20)\d{2})[-/](\d{4}|\d{2})\b(?: season)?");
-    private static readonly Regex EndingYear = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d{2}) (?=(?:nba )?(?:season|regular season|playoffs?|postseason)\b)");
+    private static readonly Regex EndingYear = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d{2}) (?=(?:nba )?(?:season|regular season|playoffs?|postseason|finals|conference finals)\b)");
     private static readonly Regex YearRange = R(@"\b(?:between|from) ((?:19|20)\d{2}) (?:and|to|through|until) ((?:19|20)\d{2})\b");
     private static readonly Regex SinceYear = R(@"\b(?:since|after|from) (?:the )?((?:19|20)\d{2})\b(?! ?-)");
     private static readonly Regex Decade = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d0|[019]0)s\b");

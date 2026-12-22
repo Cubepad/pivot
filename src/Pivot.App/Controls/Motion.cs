@@ -42,6 +42,43 @@ internal static class Motion
         visual.StartAnimation("Opacity", fade);
     }
 
+    /// <summary>A list unrolling downwards from the control above it, as Windows' own menus do: it slides out from under its top edge.</summary>
+    public static void Unroll(FrameworkElement element)
+    {
+        if (!Enabled) return;
+        element.UpdateLayout();
+        var hidden = (float)element.ActualHeight / 2;
+        if (hidden <= 0) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(0, 1));
+        var time = TimeSpan.FromMilliseconds(250);
+
+        var slide = compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0, new Vector3(0, -hidden, 0));
+        slide.InsertKeyFrame(1, Vector3.Zero, ease);
+        slide.Duration = time;
+        // What is still above the top edge stays out of sight; the clip goes once it has nothing left to hide.
+        var clip = compositor.CreateInsetClip(0, hidden, 0, 0);
+        var uncover = compositor.CreateScalarKeyFrameAnimation();
+        uncover.InsertKeyFrame(0, hidden);
+        uncover.InsertKeyFrame(1, 0, ease);
+        uncover.Duration = time;
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, compositor.CreateLinearEasingFunction());
+        fade.Duration = TimeSpan.FromMilliseconds(83);
+
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        visual.Clip = clip;
+        visual.StartAnimation("Translation", slide);
+        clip.StartAnimation("TopInset", uncover);
+        visual.StartAnimation("Opacity", fade);
+        batch.Completed += (_, _) => { if (ReferenceEquals(visual.Clip, clip)) visual.Clip = null; };
+        batch.End();
+    }
+
     /// <summary>A quick swell and settle, for a toggle that was just pressed.</summary>
     public static void Pop(FrameworkElement element)
     {

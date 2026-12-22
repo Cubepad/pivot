@@ -22,7 +22,7 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 
 **Non-goals (for now)**
 - Live box scores and play-by-play during games. Live scores were added later (row 17).
-- Seasons before 1996–97.
+- Seasons before 1996–97 were left out at first; they are planned now (rows 26 to 29).
 - Mobile, web, accounts or cloud sync.
 - Publishing to the Microsoft Store (possible later, but nothing is designed around it).
 
@@ -163,6 +163,11 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 | 22 | Player page: a season picker on the Overview with averages, a game by game bar chart (performance score, points, rebounds, assists or minutes), splits (home, away, wins, losses, months) and career highs. The Career table names every team of a season, the one with most games first, with a row for each after a trade; regular season or playoffs; a whole-career row | Done |
 | 23 | Records and milestones in advanced search: before anything is asked, the page shows the holders of single-game, streak, total and best-season records and how many reached each milestone, for this season or since 1996-97; each opens its full list. Questions can ask about games in a row ("longest streak of 30 point games", "current winning streaks") | Done |
 | 24 | Favourite players on Saved are player cards with the averages of the last season they played in; Home shows a favourite player's latest game only when it was in the past three days, and hides the section when nobody has played. NBA Cup winners in a closed list below the champions on Playoffs, each opening the final | Done |
+| 25 | Search look and reading: the suggestion list blurs the page behind it and unrolls from under the box, like the Store's. With Advanced on, the search box and its button take the look of Windows' own AI search (pill, gradient underline and icon). Questions can name positions, playoff rounds, one stat against another, "last time" and all-time totals, and far more everyday wordings. What Pivot has no data for is said, with the reason. The on-device model now rewords a question the reader is stuck on instead of filling in a form, and the page shows its wording | Done |
+| 26 | All of NBA history 1: a stat that wasn't recorded is stored as missing, never as 0; seasons from 1946-47 download once in the background | Planned |
+| 27 | All of NBA history 2: player, team, game, standings and Compare pages for old seasons, former franchises, and the era filter | Planned |
+| 28 | All of NBA history 3: advanced search and records over every season | Planned |
+| 29 | All of NBA history 4: playoff brackets in their old formats, and performance scores from 1983-84 | Planned |
 
 **Team logos and player headshots (added 2026-12-18, owner's request).** Show team logos in Standings, team pages, game pages and Compare, and player headshots on player chips, the player page and search results. Images come from NBA.com's public image CDN, keyed by the `TEAM_ID` and `PLAYER_ID` already stored. Each one is downloaded the first time it's shown, through the same paced client rules, then cached on disk so it works offline. Show initials or the abbreviation until an image arrives, and when none exists. Plan 2 already uses `PersonPicture` for players, so headshots can be added there without layout changes. Planned for Plan 5, or earlier if a plan touches those screens anyway.
 
@@ -178,3 +183,23 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
   - Text must stay readable: keep the wash subtle, check contrast in light and dark themes, and use the same `TeamColors` pairing rules as the accents.
   - Respect the system transparency setting, and fall back to a plain tint when Mica isn't available.
 - **rTS% (relative true shooting):** a new player stat, defined as the player's TS% minus the league-average TS% for the same season and season type. Show it with a sign, for example +4.2. The league average comes from the synced player lines. Add it to the player page, Compare and the league stat lists.
+
+**All of NBA history (added 2026-12-22, owner's request; not built yet).**
+- **What NBA.com has:** every game since 1946-47 with its score and each player's points, field goals and free throws. Other stats begin later:
+
+  | Stat | First season |
+  |---|---|
+  | Assists (season totals) | 1946-47 |
+  | Rebounds (season totals) | 1950-51 |
+  | Minutes | 1951-52 |
+  | Steals, blocks, offensive and defensive rebounds | 1973-74 |
+  | Turnovers | 1977-78 |
+  | Threes | 1979-80 |
+  | Complete box score for every game, except plus-minus | 1983-84 |
+  | Plus-minus and play-by-play | 1996-97 |
+
+- **Missing is not zero (decided):** a stat nobody recorded shows as a dash and never counts in averages, limits or records. Where the game logs have gaps, the official season totals are used.
+- **Performance scores (decided):** from 1983-84 on and none before, because with fewer stats the score would be much less accurate.
+- **Era filter (decided):** a control in search and in the other filters (Players, Compare, records, Playoffs) that keeps only players and stats of one era: all seasons, complete box scores (1983-84 on) or play-by-play (1996-97 on). The choice is remembered.
+- **Download:** about 200 to 300 requests, once, in the background through the usual paced client; an estimated 5 to 15 minutes and 70 MB. The app stays usable, and the download carries on where it stopped.
+- **Watch for:** 15 former franchises; standings by division, as old seasons have no conferences in the data; no photo for most old players; all-time records are slow to work out (about 16 s when measured), so they are worked out ahead of time; playoff formats before 1983-84. The ABA is left out.

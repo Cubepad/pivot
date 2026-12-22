@@ -60,8 +60,8 @@ public static class StatQueryRunner
     internal static IReadOnlyList<string> ColumnsFor(StatQuery q)
     {
         if (q.Brief) return q.Show is StatShow.Counts or StatShow.Streaks ? [StatNames.Games] : [q.Sort];
-        var asked = q.Conditions.Select(c => c.Stat).Append(q.Sort)
-            .Where(s => s != StatNames.Games && s != StatNames.Doubles && !(q.Teams && s == StatNames.Score)).Distinct().ToList();
+        var asked = q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat]).Append(q.Sort)
+            .Where(s => s != StatNames.Games && s != StatNames.Date && s != StatNames.Doubles && !(q.Teams && s == StatNames.Score)).Distinct().ToList();
         if (q.Show == StatShow.Counts) return [StatNames.Games, .. asked];
         if (q.Show == StatShow.Streaks) return [StatNames.Games, .. (q.Teams ? new[] { "PTS", StatNames.OppPts } : ["PTS", "REB", "AST"]).Union(asked)];
         var usual = q.Teams ? TeamColumns : GameColumns;
@@ -81,7 +81,7 @@ public static class StatQueryRunner
         var sort = StatNames.IsKnown(q.Sort) && q.Sort != StatNames.Games && !(q.Teams && q.Sort == StatNames.Score) ? q.Sort : "PTS";
         var sql = $"SELECT {subject}, {name}, l.team_id, g.season, g.game_id, g.date, g.season_type, {Opponent}, {Home}, {Won}, g.home_pts, g.away_pts, " +
             string.Join(", ", columns.Select(StatNames.GameSql)) + from +
-            $" ORDER BY {StatNames.GameSql(sort)} {(q.Descending ? "DESC" : "ASC")} NULLS LAST, {(sort == "PTS" ? "" : "l.pts DESC, ")}g.date DESC, g.game_id, {subject} LIMIT {Limit(q)}";
+            $" ORDER BY {(q.Sort == StatNames.Date ? "g.date" : StatNames.GameSql(sort))} {(q.Descending ? "DESC" : "ASC")} NULLS LAST, {(sort == "PTS" ? "" : "l.pts DESC, ")}g.date DESC, g.game_id, {subject} LIMIT {Limit(q)}";
         var rank = 0;
         var rows = db.Query(sql, where.Parameters, r =>
         {
@@ -214,7 +214,7 @@ public static class StatQueryRunner
     {
         var where = Where(q, conditions: false);
         var columns = ColumnsFor(q);
-        var wanted = columns.Concat(q.Conditions.Select(c => c.Stat)).Append(q.Sort).Distinct().ToList();
+        var wanted = columns.Concat(q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat])).Append(q.Sort).Distinct().ToList();
         var counting = StatNames.Counting.Where(s => !(q.Teams && s == "MIN")).ToList();
         var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), SUM({StatNames.GameSql(StatNames.OppPts)}), {(q.Teams || !wanted.Contains(StatNames.Score) ? "NULL" : StatNames.AverageSql(StatNames.Score))}" +
             string.Concat(counting.Select(s => $", SUM(l.{StatNames.Column(s)})")) + From(q) + where.Sql +
@@ -238,7 +238,8 @@ public static class StatQueryRunner
             var played = TeamGames(db, q);
             rows = rows.Where(x => x.Games >= share * played.GetValueOrDefault(x.TeamId) - 1e-9).ToList();
         }
-        return Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => Meets(c, x.Values.GetValueOrDefault(c.Stat)))), columns, least);
+        return Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => c.Than is not { } than ? Meets(c, x.Values.GetValueOrDefault(c.Stat))
+            : x.Values.GetValueOrDefault(c.Stat) is { } a && x.Values.GetValueOrDefault(than) is { } b && (c.Op == StatOp.Under ? a < b : a > b))), columns, least);
     }
 
     /// <summary>How many of the query's games each team has played.</summary>
@@ -346,6 +347,9 @@ public static class StatQueryRunner
         if (q.Home is { } home) sql.Append(" AND ").Append(Home).Append(" = ").Append(Bind(home ? 1 : 0));
         if (q.Rookies && !q.Teams) sql.Append(" AND p.from_year = CAST(substr(g.season, 1, 4) AS INTEGER)");
 
+        if (q.Position is { } position && !q.Teams) sql.Append(" AND instr(p.position, ").Append(Bind(position)).Append(") > 0");
+        if (q.Round is { } round) sql.Append(" AND ").Append(InRound(Bind(round.ToString(CultureInfo.InvariantCulture)), round));
+
         if (p.LastGames is { } n)
         {
             var id = Subject(q);
@@ -359,6 +363,11 @@ public static class StatQueryRunner
             foreach (var c in q.Conditions)
             {
                 if (q.Teams && c.Stat == StatNames.Score) continue; // teams have none
+                if (c.Than is { } than)
+                {
+                    limits.Add($"{StatNames.GameSql(c.Stat)} {(c.Op == StatOp.Under ? "<" : ">")} {StatNames.GameSql(than)}");
+                    continue;
+                }
                 var op = c.Op switch { StatOp.AtLeast => ">=", StatOp.Over => ">", StatOp.AtMost => "<=", StatOp.Under => "<", _ => "=" };
                 limits.Add($"{(c.Stat == StatNames.Score ? $"ROUND({StatNames.GameSql(c.Stat)}, 1)" : StatNames.GameSql(c.Stat))} {op} {Bind(c.Value)}");
             }
@@ -366,6 +375,18 @@ public static class StatQueryRunner
         if (match) return new Clause(sql.ToString(), parameters, all.Length > 0 ? $"({all})" : "1");
         if (all.Length > 0) sql.Append(" AND ").Append(all);
         return new Clause(sql.ToString(), parameters);
+    }
+
+    /// <summary>
+    /// A playoff game's id gives its round from 2001-02 on. Before that only the Finals can be told: the season's last two teams.
+    /// </summary>
+    private static string InRound(string value, int round)
+    {
+        const string byId = "g.season_type = 'Playoffs' AND g.season >= '2001-02' AND substr(g.game_id, 8, 1) = ";
+        if (round != 4) return $"({byId}{value})";
+        return $"({byId}{value} OR g.season < '2001-02' AND g.game_id IN (SELECT a.game_id FROM games a JOIN " +
+            "(SELECT season, home_team_id AS one, away_team_id AS two, MAX(date) FROM games WHERE season_type = 'Playoffs' AND season < '2001-02' GROUP BY season) f " +
+            "ON f.season = a.season WHERE a.season_type = 'Playoffs' AND a.home_team_id IN (f.one, f.two) AND a.away_team_id IN (f.one, f.two)))";
     }
 
     private static string Text(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

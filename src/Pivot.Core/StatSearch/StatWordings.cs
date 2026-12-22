@@ -16,9 +16,27 @@ internal static class StatWordings
     // In order; the text is lower case, without apostrophes, and commas are "~".
     private static readonly (Regex Pattern, string Plain)[] Plainer = new (string, string)[]
     {
+        (@"\bhead[- ]to[- ]head\b|\bh2h\b", " "),
+        // Slang the reader can place by itself
+        (@"\b(\d|1[0-5]) (?:bombs|triples|treys)\b", " $1 threes "), (@"\btreys?\b", " threes "),
+        (@"\bcharity stripe\b", " free throw line "), (@"\bswat(?:s|ted|ting)?\b|\breject(?:s|ed|ing|ions?)\b", " blocks "),
+        (@"\bpick[- ]?pockets?\b|\bpicked pockets\b|\bswipes?\b", " steals "), (@"\bball ?hogs?\b|\bchuckers?\b", " most field goal attempts leaders "),
+        (@"\b(?:snipers?|sharp ?shooters?)\b", " three point shooters "), (@"\bcrash(?:es|ed|ing)? the (?:boards|glass)\b", " rebounds "), (@"\bthe offensive glass\b", " offensive rebounds "),
+        (@"\b(?:could|can)(?:nt| not|not) miss\b", " best field goal percentage "), (@"\b(?:could|can)(?:nt| not|not) (?:hit (?:anything|a shot)|make a shot|buy a (?:bucket|shot))\b", " worst field goal percentage "),
+        (@"\bcough(?:s|ed|ing)? up the (?:ball|rock)(?! (?:the )?(?:most|least))\b", " most turnovers "),
+        (@"\bdid it all\b|\bdoing it all\b", " best performances "), (@"\bshar(?:es?|ing) the (?:ball|rock)(?: the)?(?: (?:best|most|well))?\b", " most assists "),
+        (@"\bbuckets\b", " points "),
+        // One stat against nothing: "without a three", "without making a three"
+        (@"\b(?:without|not) (?:(?:making|hitting|a|any|single) )+(?:three|3|threes|3s)(?:[- ]?pointers?)?\b(?! (?:points?|rebounds?|assists?))", " no threes made "),
+        (@"\bfoul(?:s|ed|ing)? out(?: the)? most\b", " most games with at least 6 fouls "), (@"\bfoul(?:s|ed|ing)? out\b", " at least 6 fouls "),
         // Shooting lines
         ($@"\b(?:the )?50{Break}40{Break}90\b(?: (?:shooting|splits?|club|players?|guys|lines?))*(?: (seasons?))?", " averaging at least 50% from the field ~ at least 40% from three ~ at least 90% from the line ~ $1 "),
         (@"(?<=from the line ~) seasons?\b", " in a season "),
+        // Two or three numbers: "20/10 guys", "20 20 games"
+        ($@"(?<!\d{Break})\b(\d{{2}})[/ -](\d{{1,2}})[/ -](\d{{1,2}}) (?:guys|players|seasons?|averages)\b", " players averaging $1 points ~ $2 rebounds ~ $3 assists "),
+        ($@"(?<!\d{Break})\b(\d{{2}})[/ -](\d{{1,2}}) (?:guys|players|seasons?|averages)\b", " players averaging $1 points ~ $2 rebounds "),
+        (@"(?<!(?:last|past|previous|top|than|over|under|least|most) )\b(\d{2}) (\d{2}) (?=games?\b)", " $1/$2 "),
+        (@"\b(\d{2})\+[ /~]+(\d{1,2})\+[ /~]+(\d{1,2})\+(?=$| games?\b)", " at least $1 points ~ at least $2 rebounds ~ at least $3 assists "), (@"\b(\d{2})\+[ /~]+(\d{1,2})\+(?=$| games?\b)", " at least $1 points ~ at least $2 rebounds "),
         (@"\b(?:didnt|did not|doesnt|dont|never|without|not) miss(?:ed|ing|es)?(?: (?:a|any|one|single|his|their))* free throws?\b", " 100% free throw percentage "),
         (@"\b(?:didnt|did not|doesnt|dont|never|without|not) miss(?:ed|ing|es)?(?: (?:a|any|one|single|his|their|from))* (?:three|3|threes|3s)(?:[- ]?pointers?)?\b", " 100% three point percentage "),
         (@"\b(?:didnt|did not|doesnt|dont|never|without|not) miss(?:ed|ing|es)?(?: (?:a|any|one|single|his|their))*(?: (?:shots?|field goals?))?\b|\bperfect (?:shooting|from the (?:field|floor))\b", " 100% field goal percentage "),
@@ -32,15 +50,23 @@ internal static class StatWordings
         (@"\b(?:in|for) scoring\b", " in points "),
         (@"\bscoring (?:champ(?:ion)?s?|titles?|race|kings?)\b", " scoring leaders "), (@"\b(rebound|assist|steal|block)(?:s|ing)? (?:champ(?:ion)?s?|titles?|race|kings?)\b", " $1 leaders "),
         (@"\b(?:scores?|scored|scoring)(?: the)? most\b(?! (?:points?|pts|threes|3s|field|free|games))", " most points "),
-        (@"\b(?:turn(?:s|ed|ing)? (?:it|the ball) over|cough(?:s|ed|ing)? (?:it|the ball) up)(?: the)? (most|least)\b", " $1 turnovers "), (@"\bturn(?:s|ed|ing)? (?:it|the ball) over\b", " turnovers "),
+        (@"\b(?:turn(?:s|ed|ing)? (?:it|the (?:ball|rock)) over|cough(?:s|ed|ing)? (?:it|the (?:ball|rock)) up|cough(?:s|ed|ing)? up the (?:ball|rock))(?: the)? (most|least)\b", " $1 turnovers "), (@"\bturn(?:s|ed|ing)? (?:it|the ball) over\b", " turnovers "),
         (@"\b(?:takes?|taking|took|shoots?|attempts?|attempted|jacks? up)(?: the)? (most|fewest|least) (?:threes|3s|(?:three|3)[- ]?pointers?)\b", " $1 three point attempts "),
+        (@"\b(?:takes?|taking|took|shoots?|attempts?|attempted)(?: the)? (most|fewest|least) (?:free throws|fts)\b", " $1 free throw attempts "), (@"\b(?:gets?|got|getting|goes|go) to the (?:line|stripe)(?: the)? (most|least)\b", " $1 free throw attempts "),
+        (@"\bshot(?: the)? (best|worst)\b", " $1 field goal percentage in a game "),
         (@"\bmost efficient(?: scorers?| players?| shooters?)?\b", " best true shooting leaders "), (@"\bleast efficient(?: scorers?| players?| shooters?)?\b|\bmost inefficient(?: scorers?| players?| shooters?)?\b", " worst true shooting leaders "),
+        (@"\biron ?m[ae]n\b", " "), (@"\bmost (?:games played|games all time)\b|\bplay(?:s|ed)?(?: in)? the most games\b", " most total {GAMES} "),
         // Teams and results
+        (@"\b(?:the )?(?:best|top) (home|road|away) (?:teams?|records?)\b", " teams with the most $1 wins "), (@"\b(?:the )?worst (home|road|away) (?:teams?|records?)\b", " teams with the most $1 losses "),
+        (@"\b(?:the )?(best|top|worst) (?:(?:regular season|win[- ]loss|overall) )?records?\b", " most record$1 "), (@"\brecord(?:best|top)\b", " wins "), (@"\brecordworst\b", " losses "),
+        (@"\b(?:biggest|largest) (?:wins?|victor(?:y|ies)|margins?(?: of victory)?)\b", " teams that won with the highest plus minus in a game "),
+        (@"\b(?:biggest|worst|heaviest) (?:loss(?:es)?|defeats?)\b", " teams that lost with the lowest plus minus in a game "),
         (@"\b(?:best|top) (?:defen[sc]es?|defensive teams?)\b", " teams allowing the fewest points "), (@"\bworst (?:defen[sc]es?|defensive teams?)\b", " teams allowing the most points "),
         (@"\b(?:best|top) (?:offen[sc]es?|offensive teams?)\b", " highest scoring teams "), (@"\bworst (?:offen[sc]es?|offensive teams?)\b", " lowest scoring teams "),
-        (@"\b(?:games? )?decided by\b", " teams that won by "), (@"\b(?:close|closest|tight) games?\b|\bnail[- ]?biters?\b", " teams that won by at most 5 "),
+        (@"\b(?:games? )?decided by\b", " teams that won by "), (@"\bclosest games?\b", " teams that won by at most 5 with the lowest plus minus in a game "), (@"\b(?:close|tight) games?\b|\bnail[- ]?biters?\b", " teams that won by at most 5 "),
         (@"\bblow ?outs?(?: (?:wins?|games?))?\b", " teams that won by at least 20 "),
         // Who stands out
+        (@"\brookie of the year(?: (?:race|ladder|candidates?|favou?rites?))?\b|\broty\b", " best rookies "),
         (@"\bmvps?(?: (?:ladder|race|candidates?|favou?rites?|frontrunners?|contenders?|rankings?))?\b", " best players "),
         (@"\b(?:monster|huge|insane|crazy|massive|elite|standout|incredible|amazing) (games?|nights?|performances?|outings?)\b", " best $1 "), (@"\bstat[- ]?stuff(?:ers?|ing)\b|\bcarried\b", " best performances "),
         (@"\b(best|greatest|top|worst) (?:(?:individual|single|player|statistical) )*seasons?\b(?! averages?)", " $1 players in a season "),
@@ -48,12 +74,13 @@ internal static class StatWordings
         (@"\b(?:right now|currently|at the moment|these days|as of now)\b", " "),
         (@"\bcompar(?:e|ed|ing|ison)(?: (?:of|between))?\b", " averaging "),
         // When
+        (@"\b(?:yesterday|last night)(?: ~)? (?:or|and) (?:today|tonight)\b|\b(?:today|tonight)(?: ~)? (?:or|and) (?:yesterday|last night)\b", " last 1 days "),
         (@"\b(?:christmas|xmas)(?: (?:day|games?))*\b", " 25 december "), (@"\bnew years?(?: day)\b", " 1 january "),
         (@"\btwice\b|\bmore than once\b", " 2 times "),
     }.Select(p => (R(p.Item1), p.Item2)).ToArray();
 
     private static readonly Regex Lately = R(@"\b(?:lately|recently|of late)\b"), OtherPeriod = R(@"\b(?:last|past|this|since|in) (?:the )?(?:\d|night|week|month|season|year|few)");
-    private static readonly Regex ShortSeason = R(@"\b((?:19|20)\d{2}) (\d{2})\b"), BareYear = R(@"(?<!\b(?:in|since|after|from|during|and|to|through|until|between|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec|\d|st|nd|rd|th) )(?<![-/\d])\b((?:19|20)\d{2})\b(?![-/%]| (?:nba |points?|season|regular|playoff|postseason|to |and |or |career|total))");
+    private static readonly Regex ShortSeason = R(@"\b((?:19|20)\d{2}) (\d{2})\b"), BareYear = R(@"(?<!\b(?:in|since|after|from|during|and|to|through|until|between|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec|\d|st|nd|rd|th) )(?<![-/\d])\b((?:19|20)\d{2})\b(?![-/%]| (?:nba |points?|pts|rebounds?|boards|assists?|dimes|steals?|blocks?|threes|three|3|turnovers?|minutes|fouls|field|free|shots|made|season|regular|playoff|postseason|to |and |or |career|total))");
 
     public static string Plain(string t, DateOnly today)
     {
@@ -81,7 +108,7 @@ internal static class StatWordings
         "defensive offensive center centers guard guards forward forwards country college drafted height tall short young older younger passes passer passers playmaker playmakers corner paint clutch quarter quarters half " +
         "halves overtime straight consecutive streak streaks final finals round rounds east west eastern western conference division coach field floor stripe downtown behind beyond through until between least better worse " +
         "under above below exactly equal minus plus boards board dimes dime triples combined total totals percent true three threes legendary perfect shots shot blowout blowouts close hosted carried monster people where " +
-        "there these those their which while would could should about after before since every other another really little great scoreless").Split(' '));
+        "there these those their which while would could should about after before since every other another really little great scoreless brick bricks bricking buckets bucket cooked cooking torched feasting hustle hustles unstoppable").Split(' '));
 
     /// <summary>"asists" → "assists", "leborn" → "lebron". Only words nothing knows, one slip away (two for long ones) from one that is.</summary>
     public static string Spell(string t, Func<string, bool> isKnown, IEnumerable<string> names)

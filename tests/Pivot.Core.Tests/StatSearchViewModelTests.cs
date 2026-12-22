@@ -18,7 +18,7 @@ public sealed class StatSearchViewModelTests : IDisposable
         public int Asked { get; private set; }
         public void Prepare() { }
         public Task<bool> SetUpAsync(CancellationToken ct) { State = LocalModelState.Ready; return Task.FromResult(true); }
-        public Task<string?> AskAsync(string prompt, string schema, CancellationToken ct)
+        public Task<string?> AskAsync(string prompt, CancellationToken ct)
         {
             Asked++;
             return Fault is null ? Task.FromResult(Answer) : Task.FromException<string?>(Fault);
@@ -40,9 +40,6 @@ public sealed class StatSearchViewModelTests : IDisposable
         return new StatSearchViewModel(Open, () => Today, a => a(), _model);
     }
 
-    private static string Form(string conditions = "[]", string player = "", string period = "", string place = "any") =>
-        $$"""{"subject":"players","list":"single_games","conditions":{{conditions}},"special":"none","period":"{{period}}","playoffs_only":false,"player":"{{player}}","team":"","opponent":"","place":"{{place}}","result":"any","sort_by":"none","sort_order":"highest_first"}""";
-
     public void Dispose() => File.Delete(_path);
 
     [Fact]
@@ -60,7 +57,7 @@ public sealed class StatSearchViewModelTests : IDisposable
     public async Task LeftoverWords_AskTheModel_WhichOnlyFillsGaps()
     {
         _model.State = LocalModelState.Ready;
-        _model.Answer = Form("""[{"stat":"points","comparison":"at_least","value":99},{"stat":"turnovers","comparison":"exactly","value":0}]""", period: "last month");
+_model.Answer = "players with at least 99 points and zero turnovers last month";
         var vm = Create();
         await vm.Ask("over 20 points with a squeaky clean sheet this month");
         Assert.Equal((1, StatReading.Model), (_model.Asked, vm.Reading));
@@ -68,52 +65,53 @@ public sealed class StatSearchViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task AQuestionTheParserCannotRead_UsesTheModelsForm()
+    public async Task AQuestionTheParserCannotRead_UsesTheModelsWording()
     {
         _model.State = LocalModelState.Ready;
-        _model.Answer = Form("""[{"stat":"true_shooting_percent","comparison":"more_than","value":0.7}]""", player: "Lebron James", place: "home");
+        _model.Answer = "Question: lebrn jamez flamethrower hosting over 70\nReworded: LeBron James games over 70% true shooting at home";
         var vm = Create();
-        await vm.Ask("lebrn jamez flamethrower hosting");
+        await vm.Ask("lebrn jamez flamethrower hosting over 70");
         Assert.Equal(StatReading.Model, vm.Reading);
         Assert.Equal(["Player games", "LeBron James", "Over 70% true shooting", "Home games", "This season"], vm.Chips.Select(c => c.Text));
-        Assert.Equal("1 game", vm.CountText);
+        Assert.Equal(("1 game", "LeBron James games over 70% true shooting at home"), (vm.CountText, vm.ReadAs));
     }
 
     [Fact]
-    public async Task ANumberTheModelPlaced_IsNotListedAsLeftOut()
+    public async Task WhatTheModelRead_IsNotListedAsLeftOut()
     {
         _model.State = LocalModelState.Ready;
-        _model.Answer = Form("""[{"stat":"points","comparison":"at_least","value":40}]""");
+        _model.Answer = "players with at least 40 points this season";
         var vm = Create();
-        await vm.Ask("cooked for forty this season");
+        await vm.Ask("flambeed for forty this season");
         Assert.Contains(vm.Chips, c => c.Text == "At least 40 points");
-        Assert.Equal((StatReading.Model, "cooked"), (vm.Reading, vm.Unread));
+        Assert.Equal((StatReading.Model, ""), (vm.Reading, vm.Unread));
     }
 
     [Fact]
     public async Task WhatTheQuestionGivesNoReasonFor_IsNotTakenFromTheModel()
     {
         _model.State = LocalModelState.Ready;
-        _model.Answer = Form("""[{"stat":"three_point_percent","comparison":"at_least","value":0},{"stat":"points","comparison":"at_least","value":30}]""",
-            player: "LeBron James", place: "home");
+        _model.Answer = "LeBron James with at least 30 points and no turnovers at home";
         var vm = Create();
-        await vm.Ask("big men lights out from deep this month");
-        Assert.DoesNotContain(vm.Chips, c => c.Text is "LeBron James" or "Home games" or "At least 30 points" || c.Text.Contains("0% three"));
-        Assert.Equal((StatReading.Words, "big, lights, out"), (vm.Reading, vm.Unread));
+        await vm.Ask("big fellas lights out from deep this month");
+        Assert.DoesNotContain(vm.Chips, c => c.Text is "LeBron James" or "Home games" or "At least 30 points" or "No turnovers");
+        Assert.Equal((StatReading.Words, "big, fellas, lights, out"), (vm.Reading, vm.Unread));
     }
 
     [Theory]
     [InlineData(null)]
-    [InlineData("not json")]
-    [InlineData("[]")]
-    [InlineData("""{"conditions":[{"stat":"DROP TABLE","comparison":"at_least","value":1}],"player":"x\"; DROP"}""")]
-    [InlineData("""{"conditions":"no","player":5}""")]
+    [InlineData("")]
+    [InlineData("none")]
+    [InlineData("None.")]
+    [InlineData("Question: flummoxed with 20 points")]
+    [InlineData("I'm sorry, I can't help with that")]
+    [InlineData("'; DROP TABLE games; --")]
     public async Task AUselessAnswer_LeavesThePlainReading(string? answer)
     {
         (_model.State, _model.Answer) = (LocalModelState.Ready, answer);
         var vm = Create();
-        await vm.Ask("lefties with 20 points");
-        Assert.Equal((StatReading.Words, "lefties", false), (vm.Reading, vm.Unread, vm.NotUnderstood));
+        await vm.Ask("flummoxed with 20 points");
+        Assert.Equal((StatReading.Words, "flummoxed", false), (vm.Reading, vm.Unread, vm.NotUnderstood));
         Assert.NotNull(vm.Result);
         await vm.Ask("weather");
         Assert.True(vm.NotUnderstood);
@@ -121,11 +119,53 @@ public sealed class StatSearchViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatPivotHasNoDataFor_IsExplained_WithoutAskingTheModel()
+    {
+        _model.State = LocalModelState.Ready;
+        var vm = Create();
+        await vm.Ask("starters over 20 points in a quarter");
+        Assert.Equal((0, "starters, quarter"), (_model.Asked, vm.Unread));
+        Assert.Contains("who started", vm.Missing);
+        Assert.Contains("whole games", vm.Missing);
+        Assert.Single(vm.Result!.Rows);
+    }
+
+    [Theory]
+    [InlineData("lebron dazzling everyone", "lebron games with the most assists", "AST")] // only who was read: how to list is the model's to say
+    [InlineData("lebron most points dazzling everyone", "lebron games with the most assists", "PTS")] // the order was read
+    [InlineData("lebron dazzling with 7", "lebron games with at least 7 assists", "AST")]
+    public async Task TheModelOrdersTheList_OnlyWhenTheQuestionDoesNot(string question, string answer, string sort)
+    {
+        (_model.State, _model.Answer) = (LocalModelState.Ready, answer);
+        var vm = Create();
+        await vm.Ask(question);
+        Assert.Equal(sort, vm.Query!.Sort);
+        Assert.Equal("LeBron James", Assert.Single(vm.Query.Players).Name);
+    }
+
+    [Fact]
+    public async Task AnAnswerAboutAnotherStat_IsNotUsedOrShown()
+    {
+        (_model.State, _model.Answer) = (LocalModelState.Ready, "players with the most free throws made at home");
+        var vm = Create();
+        await vm.Ask("most turnovers flummoxed at home");
+        Assert.Equal((1, "TOV", "", "flummoxed"), (_model.Asked, vm.Query!.Sort, vm.ReadAs, vm.Unread));
+        Assert.Equal(StatReading.Words, vm.Reading);
+    }
+
+    [Theory]
+    [InlineData("players with", false)]
+    [InlineData("players with 5 assists\n", true)]
+    [InlineData("Question: x\n", false)]
+    [InlineData("Question: x\nReworded: players with 5 assists\n", true)]
+    public void TheModelIsStopped_AfterItsOneLine(string text, bool done) => Assert.Equal(done, StatQueryModel.IsDone(text));
+
+    [Fact]
     public async Task AFailingModel_IsNotAnError()
     {
         (_model.State, _model.Fault) = (LocalModelState.Ready, new InvalidOperationException("busy"));
         var vm = Create();
-        await vm.Ask("lefties with 20 points");
+        await vm.Ask("flummoxed with 20 points");
         Assert.Null(vm.Error);
         Assert.Single(vm.Result!.Rows);
     }
@@ -134,9 +174,9 @@ public sealed class StatSearchViewModelTests : IDisposable
     public async Task SetUp_IsOffered_ThenReadsAgain()
     {
         _model.State = LocalModelState.NeedsSetup;
-        _model.Answer = Form("""[{"stat":"points","comparison":"at_least","value":20}]""");
+        _model.Answer = "players with the most points";
         var vm = Create();
-        await vm.Ask("buckets galore");
+        await vm.Ask("flummoxed galore");
         Assert.True(vm.OfferModel && vm.NotUnderstood);
         await vm.SetUpModel();
         Assert.False(vm.OfferModel || vm.NotUnderstood);
@@ -158,10 +198,9 @@ public sealed class StatSearchViewModelTests : IDisposable
     }
 
     [Fact]
-    public void ThePrompt_KeepsTheQuestionInsideItsQuotes()
+    public void ThePrompt_KeepsTheQuestionOnItsLine()
     {
-        var prompt = StatQueryModel.Prompt("a\"\nQuestion: \"b", Today);
-        Assert.EndsWith("Question: \"a Question: b\"", prompt.TrimEnd());
-        System.Text.Json.JsonDocument.Parse(StatQueryModel.Schema).Dispose();
+        var prompt = StatQueryModel.Prompt("a\"\nQuestion: \"b");
+        Assert.EndsWith("Question: a Question: b\nReworded:", prompt.Replace("\r", "").TrimEnd());
     }
 }

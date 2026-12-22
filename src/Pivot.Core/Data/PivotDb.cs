@@ -432,6 +432,10 @@ public sealed class PivotDb : IDisposable
         return map;
     }
 
+    /// <summary>Whether the player has a game for the team.</summary>
+    public bool PlayedFor(int playerId, int teamId) =>
+        Query("SELECT 1 FROM player_game_lines WHERE player_id = $p AND team_id = $t LIMIT 1", [("$p", playerId), ("$t", teamId)], r => 1).Count > 0;
+
     /// <summary>Whether the player has a game in the season.</summary>
     public bool PlayedInSeason(int playerId, string season)
     {

@@ -143,10 +143,94 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Theory]
-    [InlineData("players with more assists than points", "more assists than points")]
     [InlineData("starters with 20 points", "starters")]
     [InlineData("canadian players with 20 points", "canadian")]
     public void WhatCannotBeDone_IsSaid(string text, string unread) => Assert.Equal([unread], Parse(text).Unread);
+
+    /// <summary>Questions people really typed or would, each once misread.</summary>
+    [Theory]
+    [InlineData("players with over 2000 threes", StatShow.Totals, "FG3M", "Over 2000 threes made", "All seasons since 1996-97")]
+    [InlineData("who has scored over 30000 points", StatShow.Totals, "PTS", "Over 30000 points", "All seasons since 1996-97")]
+    [InlineData("20/10 guys this season", StatShow.Averages, "PTS", "At least 20 points & At least 10 rebounds", "This season")]
+    [InlineData("20 20 games", StatShow.Games, "PTS", "At least 20 points & At least 20 rebounds", "This season")]
+    [InlineData("35+ 10+ 10+", StatShow.Games, "PTS", "At least 35 points & At least 10 rebounds & At least 10 assists", "This season")]
+    [InlineData("best three point percentage last season min 5 attempts", StatShow.Averages, "3P%", "At least 5 three-point attempts", "Last season")]
+    [InlineData("players shooting 40% from 3 and 90% from the line", StatShow.Averages, "3P%", "At least 40% three-point shooting & At least 90% free throw shooting", "This season")]
+    [InlineData("top 10 in assists last season", StatShow.Totals, "AST", "", "Last season")]
+    [InlineData("30 point seasons", StatShow.Averages, "PTS", "At least 30 points", "All seasons since 1996-97")]
+    [InlineData("biggest win this season", StatShow.Games, "PLUS_MINUS", "", "This season")]
+    [InlineData("best road record", StatShow.Counts, "GAMES", "", "This season")]
+    [InlineData("teams with the best record", StatShow.Counts, "GAMES", "", "This season")]
+    [InlineData("who fouls out the most", StatShow.Counts, "GAMES", "At least 6 fouls", "This season")]
+    [InlineData("who played the most games all time", StatShow.Totals, "GAMES", "", "All seasons since 1996-97")]
+    [InlineData("most points without making a three", StatShow.Games, "PTS", "No threes made", "This season")]
+    [InlineData("who gets to the line the most", StatShow.Totals, "FTA", "", "This season")]
+    [InlineData("rookie of the year race", StatShow.Averages, "SCORE", "", "This season")]
+    [InlineData("most points in a playoff game", StatShow.Games, "PTS", "", "Last season")]
+    [InlineData("lebron swatting everything, 7 or more", StatShow.Games, "BLK", "At least 7 blocks", "This season")]
+    [InlineData("last time lebron scored under 10", StatShow.Games, "DATE", "Under 10 points", "All seasons since 1996-97")]
+    [InlineData("last triple double by lebron", StatShow.Games, "DATE", "Triple-double", "All seasons since 1996-97")]
+    [InlineData("lebron last 5 games", StatShow.Games, "PTS", "", "Last 5 games")]
+    [InlineData("shaq vs lebron", StatShow.Averages, "PTS", "", "All seasons since 1996-97")]
+    [InlineData("games on christmas", StatShow.Games, "SCORE", "", "25 December 2025")]
+    [InlineData("who keeps coughing up the rock", StatShow.Totals, "TOV", "", "This season")]
+    [InlineData("30 points yesterday or today", StatShow.Games, "PTS", "At least 30 points", "Last 1 day")]
+    public void RealQuestions_AreUnderstood(string text, StatShow show, string sort, string limits, string period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.True(p.Meaningful && !p.Puzzling);
+        Assert.Equal((show, sort, limits, period), (p.Query.Show, p.Query.Sort, Limits(p.Query), p.Query.Period.Label));
+    }
+
+    [Theory]
+    [InlineData("centers with the most assists", "C", null, null)]
+    [InlineData("point guards averaging 8 assists", "G", null, null)]
+    [InlineData("power forwards with 20 rebounds", "F", null, null)]
+    [InlineData("in the 2016 finals", null, 4, "2015-16")]
+    [InlineData("lebron finals averages", null, 4, "All seasons since 1996-97")]
+    [InlineData("western conference finals 40 point games", null, 3, "All seasons since 1996-97")]
+    [InlineData("first round 50 point games", null, 1, "All seasons since 1996-97")]
+    public void PositionsAndPlayoffRounds(string text, string? position, int? round, string? period)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal((position, round), (p.Query.Position, p.Query.Round));
+        if (period is not null) Assert.Equal(period, p.Query.Period.Label);
+        Assert.Equal(round is null, p.Query.SeasonType != "Playoffs");
+    }
+
+    [Theory]
+    [InlineData("players with more assists than points", "More assists than points")]
+    [InlineData("fewer points than rebounds and 10 assists", "Fewer points than rebounds & At least 10 assists")]
+    public void OneStatAgainstAnother(string text, string limits)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal(limits, Limits(p.Query));
+    }
+
+    [Theory]
+    [InlineData("players over 35 averaging 20", "age 35", "age")]
+    [InlineData("tallest players with 20 points", "tallest", "height")]
+    [InlineData("30 points off the bench", "bench", "started")]
+    [InlineData("most points in a quarter", "quarter", "whole games")]
+    [InlineData("best defensive players", "defensive", "defence")]
+    public void WhatPivotHasNoDataFor_SaysWhy(string text, string unread, string why)
+    {
+        var p = Parse(text);
+        Assert.Equal([unread], p.Unread);
+        Assert.Contains(why, Assert.Single(p.Missing));
+        Assert.False(p.Puzzling); // so the AI isn't asked for the impossible
+    }
+
+    [Fact]
+    public void ATeamThePlayerWasNeverOn_IsTheOpponent()
+    {
+        var q = Parse("lebron torching the celtics with 30 points").Query;
+        Assert.Equal((null, StatSearchDb.Bos), (q.Team?.Id, q.Opponent?.Id));
+        Assert.Equal(StatSearchDb.Lal, Parse("lebron lakers games with 30 points").Query.Team?.Id);
+    }
 
     [Theory]
     [InlineData("10 rebounds on the glass last week")]
@@ -309,7 +393,7 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Theory]
-    [InlineData("left handed centers with 30 points", "left handed centers")]
+    [InlineData("left handed centers with 30 points", "left handed")]
     [InlineData("30 points or 10 assists", "or")]
     [InlineData("what is the weather", "weather")]
     public void WordsItCannotRead_AreReported(string text, string unread) => Assert.Equal(unread, string.Join(' ', Parse(text).Unread));
