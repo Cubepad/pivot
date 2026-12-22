@@ -107,6 +107,7 @@ public sealed class Navigator
     {
         "Home" => (typeof(HomePage), parameter),
         "Compare" => (typeof(ComparePage), parameter),
+        "Players" => (typeof(PlayersPage), parameter),
         "Saved" => (typeof(SavedPage), parameter),
         "Standings" => (typeof(StandingsPage), parameter),
         "Games" => (typeof(GamesPage), parameter),

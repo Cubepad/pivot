@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Pivot.App.Views.PlayersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    xmlns:views="using:Pivot.App.Views">
+
+    <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space12}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Players" Style="{StaticResource TitleTextBlockStyle}" />
+
+        <!-- Wraps in a narrow window. -->
+        <controls:WrapRow Grid.Row="1" Spacing="12">
+            <ComboBox x:Name="RankingBox" MinWidth="200" SelectionChanged="RankingBox_SelectionChanged" AutomationProperties.Name="Rank by" />
+            <ComboBox x:Name="SeasonBox" MinWidth="120" SelectionChanged="SeasonBox_SelectionChanged" AutomationProperties.Name="Season" />
+            <ComboBox x:Name="TypeBox" MinWidth="160" SelectionChanged="TypeBox_SelectionChanged" AutomationProperties.Name="Games" />
+            <SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged" AutomationProperties.Name="Per game or totals">
+                <SelectorBarItem x:Name="PerGameItem" Text="Per game" />
+                <SelectorBarItem x:Name="TotalsItem" Text="Totals" />
+            </SelectorBar>
+        </controls:WrapRow>
+
+        <InfoBar x:Name="ErrorBar" Grid.Row="2" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False"
+                 Title="Couldn't load the players" />
+
+        <Grid Grid.Row="3">
+            <Grid x:Name="TablePanel" Visibility="Collapsed" SizeChanged="TablePanel_SizeChanged">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="NoteText" Margin="0,0,0,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                <Border Grid.Row="1" Padding="12,0" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <controls:StatRowPanel x:Name="HeaderRow" />
+                </Border>
+                <ListView x:Name="PlayersList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Player_Click"
+                          ItemContainerStyle="{StaticResource StatResultRowStyle}" Padding="0,4,0,32" AutomationProperties.Name="Players">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="views:StatResultItem">
+                            <views:StatResultRow Item="{x:Bind}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                    <ListView.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,12,0,0">
+                            <Button x:Name="MoreButton" Content="Show more" Click="More_Click" />
+                            <Button x:Name="FewerButton" Content="Back to top 20" Click="Fewer_Click" />
+                        </StackPanel>
+                    </ListView.Footer>
+                </ListView>
+            </Grid>
+
+            <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64" Visibility="Collapsed">
+                <FontIcon Glyph="&#xE77B;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <TextBlock Text="No games to rank yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock Text="Pick another season or game type." Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
+            <ProgressRing x:Name="LoadingRing" IsActive="False" VerticalAlignment="Top" Margin="0,64,0,0" />
+        </Grid>
+    </Grid>
+</Page>

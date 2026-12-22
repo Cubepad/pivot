@@ -112,6 +112,11 @@ internal static class AppServices
             Path.Combine(dir, "pivot.db"),
             a => ui.TryEnqueue(() => a())));
 
+        services.AddTransient(sp => new PlayersViewModel(
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
+
         services.AddTransient(sp => new StatSearchViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),

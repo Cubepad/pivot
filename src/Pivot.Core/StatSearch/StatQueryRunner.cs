@@ -137,9 +137,9 @@ public static class StatQueryRunner
             return SpanRow(q, r, values, games, abbr, teamName);
         });
 
-        // An average over a game or two says little: unless told otherwise, ask for a quarter of the busiest player's games.
+        // An average over a game or two says little: unless told otherwise, ask for a share of the busiest player's games.
         var least = q.MinGames ?? (totals || q.Players.Count > 0 || q.Teams || rows.Count == 0 ? 1
-            : q.BySeason ? 20 : Math.Max(1, (int)Math.Ceiling(rows.Max(x => x.Games) * 0.25)));
+            : q.BySeason ? 20 : Math.Max(1, (int)Math.Ceiling(rows.Max(x => x.Games) * q.MinGamesShare)));
         return Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => Meets(c, x.Values.GetValueOrDefault(c.Stat)))), columns, least);
     }
 

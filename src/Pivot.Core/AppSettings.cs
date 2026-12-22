@@ -11,7 +11,7 @@ namespace Pivot.Core;
 public sealed partial class AppSettings : ObservableObject
 {
     public static readonly IReadOnlyList<string> Themes = ["System", "Light", "Dark"];
-    public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Teams", "Compare", "Saved"];
+    public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Teams", "Players", "Compare", "Saved"];
 
     /// <summary>How often to sync while the app is open, in minutes; 0 is never.</summary>
     public static readonly IReadOnlyList<int> SyncIntervals = [0, 15, 30, 60, 180];

@@ -239,6 +239,9 @@
                 <NavigationViewItem Tag="Teams" AutomationProperties.Name="Teams">
                     <controls:RailIcon Kind="Teams" Label="Teams" />
                 </NavigationViewItem>
+                <NavigationViewItem Tag="Players" AutomationProperties.Name="Players">
+                    <controls:RailIcon Kind="Players" Label="Players" />
+                </NavigationViewItem>
                 <NavigationViewItem Tag="Compare" AutomationProperties.Name="Compare">
                     <controls:RailIcon Kind="Compare" Label="Compare" />
                 </NavigationViewItem>

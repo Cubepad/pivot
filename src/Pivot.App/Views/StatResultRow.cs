@@ -124,6 +124,35 @@ public sealed partial class StatResultRow : UserControl
         }
     }
 
+    /// <summary>The headings above the rows: each sorts by its column, and the sorted one stands out with an arrow.</summary>
+    public static void FillHeader(StatRowPanel header, StatQuery query, IReadOnlyList<string> columns, Action<string> sort)
+    {
+        var resources = Application.Current.Resources;
+        header.Children.Clear();
+        header.Children.Add(new TextBlock
+        {
+            Text = query.Teams ? "Team" : "Player", Margin = new Thickness(96, 0, 0, 0),
+            Style = (Style)resources["StatHeaderTextStyle"], HorizontalAlignment = HorizontalAlignment.Left,
+        });
+        foreach (var stat in columns)
+        {
+            var sorted = query.Sort == stat;
+            var button = new Button
+            {
+                Style = (Style)resources["StatSortHeaderStyle"],
+                Content = new TextBlock
+                {
+                    Text = StatNames.Short(stat) + (sorted ? query.Descending ? " ↓" : " ↑" : ""), FontSize = 12, TextWrapping = TextWrapping.NoWrap,
+                    FontWeight = sorted ? FontWeights.SemiBold : FontWeights.Normal,
+                },
+            };
+            AutomationProperties.SetName(button, $"Sort by {StatNames.Plural(stat)}" + (sorted ? query.Descending ? ", sorted highest first" : ", sorted lowest first" : ""));
+            ToolTipService.SetToolTip(button, $"Sort by {StatNames.Plural(stat)}");
+            button.Click += (_, _) => sort(stat);
+            header.Children.Add(button);
+        }
+    }
+
     /// <summary>
     /// The columns that fit: every stat the question named, then the usual ones in order while there is room.
     /// </summary>

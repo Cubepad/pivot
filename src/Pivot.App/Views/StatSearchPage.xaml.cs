@@ -1,11 +1,8 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using Pivot.App.Controls;
 using Pivot.Core.StatSearch;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
@@ -159,40 +156,13 @@ public sealed partial class StatSearchPage : Page, IPageState
         if (columns.SequenceEqual(_columns)) return;
         _columns = columns;
 
-        HeaderRow.Children.Clear();
-        HeaderRow.Children.Add(new TextBlock
-        {
-            Text = query.Teams ? "Team" : "Player", Margin = new Thickness(96, 0, 0, 0),
-            Style = (Style)Application.Current.Resources["StatHeaderTextStyle"], HorizontalAlignment = HorizontalAlignment.Left,
-        });
-        foreach (var stat in columns)
-        {
-            var sorted = query.Sort == stat;
-            var button = new Button
-            {
-                Style = (Style)Resources["SortHeaderStyle"], Tag = stat,
-                Content = new TextBlock
-                {
-                    Text = StatNames.Short(stat) + (sorted ? query.Descending ? " ↓" : " ↑" : ""), FontSize = 12, TextWrapping = TextWrapping.NoWrap,
-                    FontWeight = sorted ? FontWeights.SemiBold : FontWeights.Normal,
-                },
-            };
-            AutomationProperties.SetName(button, $"Sort by {StatNames.Plural(stat)}" + (sorted ? query.Descending ? ", sorted highest first" : ", sorted lowest first" : ""));
-            ToolTipService.SetToolTip(button, $"Sort by {StatNames.Plural(stat)}");
-            button.Click += SortHeader_Click;
-            HeaderRow.Children.Add(button);
-        }
+        StatResultRow.FillHeader(HeaderRow, query, columns, stat => _ = ViewModel.SortBy(stat));
         ResultsList.ItemsSource = result.Rows.Select(r => new StatResultItem(r, query, columns, asked)).ToList();
     }
 
     private void ResultsPanel_SizeChanged(object sender, SizeChangedEventArgs e) => ShowRows();
 
     // ---- UI → view model and navigation ----
-
-    private void SortHeader_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string stat }) _ = ViewModel.SortBy(stat);
-    }
 
     private void Chip_Click(object sender, RoutedEventArgs e)
     {

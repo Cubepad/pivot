@@ -48,6 +48,8 @@ public sealed record StatQuery
     public bool BySeason { get; init; }
     /// <summary>Fewest games for a row that spans games; null lets the runner choose for averages.</summary>
     public int? MinGames { get; init; }
+    /// <summary>The share of the busiest player's games the runner asks for when it chooses.</summary>
+    public double MinGamesShare { get; init; } = 0.25;
     public string Sort { get; init; } = "PTS";
     public bool Descending { get; init; } = true;
     public int Limit { get; init; } = DefaultLimit;

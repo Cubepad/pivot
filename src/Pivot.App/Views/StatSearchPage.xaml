@@ -6,25 +6,6 @@
     xmlns:controls="using:Pivot.App.Controls"
     xmlns:views="using:Pivot.App.Views">
 
-    <Page.Resources>
-        <Style x:Key="ResultRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="MinHeight" Value="56" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        <!-- A column heading that sorts by its column. -->
-        <Style x:Key="SortHeaderStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="4,0,0,0" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Right" />
-        </Style>
-    </Page.Resources>
-
     <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space12}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -88,7 +69,7 @@
                     <controls:StatRowPanel x:Name="HeaderRow" />
                 </Border>
                 <ListView x:Name="ResultsList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Result_Click"
-                          ItemContainerStyle="{StaticResource ResultRowStyle}" Padding="0,4,0,32" AutomationProperties.Name="Results">
+                          ItemContainerStyle="{StaticResource StatResultRowStyle}" Padding="0,4,0,32" AutomationProperties.Name="Results">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="views:StatResultItem">
                             <views:StatResultRow Item="{x:Bind}" />

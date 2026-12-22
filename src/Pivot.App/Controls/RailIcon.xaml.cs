@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 namespace Pivot.App.Controls;
 
 /// <summary>The rail's destinations; each has an outline and a filled look, and its own selection animation.</summary>
-public enum RailIconKind { Home, Games, Standings, Teams, Compare, Saved, Settings }
+public enum RailIconKind { Home, Games, Standings, Teams, Players, Compare, Saved, Settings }
 
 /// <summary>
 /// Content for one rail item: an outline icon over a label. <see cref="SetSelected"/> fills the icon, hides the label
@@ -20,6 +20,7 @@ public sealed partial class RailIcon : UserControl
     {
         [RailIconKind.Home] = ("\uE80F", "\uEA8A"),
         [RailIconKind.Games] = ("\uE787", "\uEA89"),
+        [RailIconKind.Players] = ("\uE77B", "\uEA8C"),
         [RailIconKind.Saved] = ("\uE734", "\uE735"),
         [RailIconKind.Settings] = ("\uE713", "\uF8B0"),
     };

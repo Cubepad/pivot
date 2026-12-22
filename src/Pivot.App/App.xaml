@@ -32,6 +32,23 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="HorizontalAlignment" Value="Right" />
             </Style>
+            <!-- Rows and sortable headings of the ranked tables (advanced search, Players). -->
+            <Style x:Key="StatResultRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="MinHeight" Value="56" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+            <!-- A column heading that sorts by its column. -->
+            <Style x:Key="StatSortHeaderStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="4,0,0,0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Right" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
