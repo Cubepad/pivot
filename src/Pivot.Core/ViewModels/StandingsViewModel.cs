@@ -61,11 +61,17 @@ public partial class StandingsViewModel : ObservableObject
     public IReadOnlyList<string> SeasonOptions { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlayIn))]
     public partial string SelectedSeason { get; set; }
 
     /// <summary>"East", "West" or "League".</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasZones), nameof(HasPlayIn))]
     public partial string View { get; set; } = "East";
+
+    /// <summary>Whether this view marks playoff places, and whether the season had a play-in.</summary>
+    public bool HasZones => StandingsFormat.Zone(1, View, SelectedSeason) == StandingsZone.Playoff;
+    public bool HasPlayIn => StandingsFormat.Zone(7, View, SelectedSeason) == StandingsZone.PlayIn;
 
     [ObservableProperty]
     public partial string SortColumn { get; set; } = "Rank";
@@ -78,12 +84,13 @@ public partial class StandingsViewModel : ObservableObject
 
     public ObservableCollection<StandingRowVm> Rows { get; } = new();
 
-    public StandingsViewModel(Func<PivotDb> openDb, Func<DateOnly> today)
+    public StandingsViewModel(Func<PivotDb> openDb, Func<DateOnly> today, string view = "East")
     {
         _openDb = openDb;
         var now = today();
         SeasonOptions = Seasons.All(now);
         SelectedSeason = Seasons.Current(now); // loads the rows
+        View = view; // again only when it isn't the East
     }
 
     partial void OnSelectedSeasonChanged(string value) => ResetAndLoad();

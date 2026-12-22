@@ -191,6 +191,19 @@ public sealed class StandingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Opens_on_the_chosen_view_and_says_which_zones_it_marks()
+    {
+        SeedSeason("2026-27");
+        var vm = new StandingsViewModel(Open, () => new DateOnly(2026, 12, 17), "League");
+        Assert.Equal(("League", false, false), (vm.View, vm.HasZones, vm.HasPlayIn));
+        Assert.Equal(1, vm.Rows[0].Rank);
+        vm.View = "West";
+        Assert.Equal((true, true), (vm.HasZones, vm.HasPlayIn));
+        vm.SelectedSeason = "2010-11";
+        Assert.Equal((true, false), (vm.HasZones, vm.HasPlayIn));
+    }
+
+    [Fact]
     public void Refresh_picks_up_new_rows_and_keeps_season_view_and_sort()
     {
         SeedSeason("2025-26");

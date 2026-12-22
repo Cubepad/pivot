@@ -55,40 +55,4 @@ internal static class Motion
         pop.Period = TimeSpan.FromMilliseconds(55);
         visual.StartAnimation("Scale", pop);
     }
-
-    /// <summary>Turns an icon round and round.</summary>
-    public static void Spin(FrameworkElement icon)
-    {
-        if (!Enabled) return;
-        var visual = Centred(icon);
-        var turn = visual.Compositor.CreateScalarKeyFrameAnimation();
-        turn.InsertKeyFrame(0, 0);
-        turn.InsertKeyFrame(1, 360, visual.Compositor.CreateLinearEasingFunction());
-        turn.Duration = TimeSpan.FromMilliseconds(1000);
-        turn.IterationBehavior = AnimationIterationBehavior.Forever;
-        visual.StartAnimation("RotationAngleInDegrees", turn);
-    }
-
-    /// <summary>Lets a spinning icon run on to upright and stop there.</summary>
-    public static void Settle(FrameworkElement icon)
-    {
-        var visual = Centred(icon);
-        if (!Enabled)
-        {
-            visual.StopAnimation("RotationAngleInDegrees");
-            visual.RotationAngleInDegrees = 0;
-            return;
-        }
-        var rest = visual.Compositor.CreateScalarKeyFrameAnimation(); // no first key frame: it starts from the current angle
-        rest.InsertKeyFrame(1, 360, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0.6f), new Vector2(0.3f, 1)));
-        rest.Duration = TimeSpan.FromMilliseconds(600);
-        visual.StartAnimation("RotationAngleInDegrees", rest);
-    }
-
-    private static Visual Centred(FrameworkElement element)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        visual.CenterPoint = new Vector3((float)element.ActualWidth / 2, (float)element.ActualHeight / 2, 0);
-        return visual;
-    }
 }

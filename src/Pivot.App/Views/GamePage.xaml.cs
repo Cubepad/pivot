@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
+using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Layout;
@@ -26,7 +27,7 @@ namespace Pivot.App.Views;
 /// </summary>
 public sealed record BoxLineItem(
     int PlayerId, string Name, string StarterMark, string Min, string Pts, string Reb, string Ast, string Stl, string Blk,
-    string Tov, string Pf, string Fg, string Fg3, string Ft, string PlusMinus,
+    string Tov, string Pf, string Fg, string Fg3, string Ft, string Ts, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
     string GameId = "", double Score = double.NaN)
@@ -51,7 +52,7 @@ public sealed record LeadersItem(int TeamId, string Season, string Abbr, string 
 public sealed partial class GamePage : Page, IPageState
 {
     private const int MainCells = 8;
-    private const int AllCells = 13;
+    private const int AllCells = 14;
     // A box score card's own padding and border around its columns.
     private const double BoxPadding = 34;
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
@@ -100,6 +101,8 @@ public sealed partial class GamePage : Page, IPageState
             _live.Changed -= OnLiveChanged;
             _note.Stop();
         };
+        MoreButton.IsChecked = services.GetRequiredService<AppSettings>().FullBoxScores;
+        SetBoxBreakpoint();
         // The bands and accents are built for one theme: build them again when it changes.
         ActualThemeChanged += (_, _) => RenderBox();
     }
@@ -365,13 +368,14 @@ public sealed partial class GamePage : Page, IPageState
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
     {
         string N(int v) => v.ToString(CultureInfo.InvariantCulture);
+        var ts = r.Ts is { } share ? (100 * share).ToString("0.0", CultureInfo.InvariantCulture) : "\u2014";
         var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{r.Min} minutes, {r.Pts} points, " +
             $"{r.Reb} rebounds, {r.Ast} assists, {r.Stl} steals, {r.Blk} blocks, {r.Tov} turnovers, {r.Pf} fouls, " +
-            $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, plus-minus {r.PlusMinus}";
+            $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, {(r.Ts is null ? "" : $"true shooting {ts} percent, ")}plus-minus {r.PlusMinus}";
         // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
         var link = !totals && r.PlayerId != 0;
         return new BoxLineItem(r.PlayerId, r.Name, starter ? "\u2002" + (r.Position.Length > 0 ? r.Position : "Starter") : "", r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
-            r.Fg, r.Fg3, r.Ft, r.PlusMinus,
+            r.Fg, r.Fg3, r.Ft, ts, r.PlusMinus,
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,

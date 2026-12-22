@@ -35,7 +35,12 @@ public sealed partial class MainWindow : Window
 
         // Settings that reach the whole window, now and whenever they change.
         Apply(settings);
-        settings.PropertyChanged += (_, _) => Apply(settings);
+        settings.PropertyChanged += (_, e) =>
+        {
+            Apply(settings);
+            if (e.PropertyName == nameof(AppSettings.LiveScores)) _ = live.TickAsync(); // show or clear them at once
+        };
+        viewModel.Follow(live);
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -74,14 +79,7 @@ public sealed partial class MainWindow : Window
         };
         AppTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
 
-        // The Refresh icon spins while a sync runs, then comes to rest upright.
-        ViewModel.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(ShellViewModel.IsSyncing)) UpdateRefreshIcon();
-        };
-        RefreshIcon.Loaded += (_, _) => { if (ViewModel.IsSyncing) UpdateRefreshIcon(); };
-
-        // "Last updated" wording depends on the clock ("yesterday" after midnight): re-read it every minute.
+        // The status depends on the clock ("5 min ago"): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
         _lastUpdatedTimer.Interval = TimeSpan.FromMinutes(1);
         _lastUpdatedTimer.Tick += (_, _) =>
@@ -247,20 +245,7 @@ public sealed partial class MainWindow : Window
         bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(0x5D, 0xFF, 0xFF, 0xFF) : Windows.UI.Color.FromArgb(0x5C, 0, 0, 0);
     }
 
-    /// <summary>The one status line in the title bar: "Syncing…" during a run, otherwise when data was last updated.</summary>
-    public string StatusLine(bool isSyncing, string lastUpdated) => isSyncing ? "Syncing…" : lastUpdated;
-
-    /// <summary>The status line's tooltip: the full sync status ("Syncing 2025-26 · 3 of 10", "Up to date") and the last update.</summary>
-    public string StatusDetail(bool isSyncing, string? syncStatus, string lastUpdated) =>
-        isSyncing ? (syncStatus is { } s && s.StartsWith("Syncing", StringComparison.Ordinal) ? s : "Syncing…")
-        : string.IsNullOrEmpty(syncStatus) || syncStatus == lastUpdated ? lastUpdated
-        : $"{syncStatus} · {lastUpdated}";
-
-    private void UpdateRefreshIcon()
-    {
-        if (ViewModel.IsSyncing) Motion.Spin(RefreshIcon);
-        else Motion.Settle(RefreshIcon);
-    }
+    public Visibility ShowUnless(bool hidden) => hidden ? Visibility.Collapsed : Visibility.Visible;
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => _ = ViewModel.StartSyncAsync();
 
@@ -282,6 +267,18 @@ public sealed partial class MainWindow : Window
     private void BackButton_Click(object sender, RoutedEventArgs e) => _navigator.GoBack();
 
     private void ForwardButton_Click(object sender, RoutedEventArgs e) => _navigator.GoForward();
+
+    private void RefreshAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = ViewModel.StartSyncAsync();
+    }
+
+    private void SearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        SearchBox.Focus(FocusState.Keyboard);
+    }
 
     private void BackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {

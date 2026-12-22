@@ -5,17 +5,24 @@ using Windows.UI;
 
 namespace Pivot.App.Views;
 
-/// <summary>Row tints for the standings zones: playoff spots stronger, play-in spots fainter, both in the accent colour.</summary>
+/// <summary>The standings zones in the accent colour: a strip beside the row and a faint tint behind it, weaker for the play-in.</summary>
 public static class ZoneBrushes
 {
     private static readonly Brush Transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-    private static Brush? _playoff;
-    private static Brush? _playIn;
+    private static readonly Brush PlayoffRow = Accent(0.09), PlayInRow = Accent(0.04);
 
-    public static Brush For(StandingsZone zone) => zone switch
+    /// <summary>How strongly the accent-coloured strip shows.</summary>
+    public static double Strip(StandingsZone zone) => zone switch
     {
-        StandingsZone.Playoff => _playoff ??= Accent(0.22),
-        StandingsZone.PlayIn => _playIn ??= Accent(0.09),
+        StandingsZone.Playoff => 1,
+        StandingsZone.PlayIn => 0.45,
+        _ => 0,
+    };
+
+    public static Brush Row(StandingsZone zone) => zone switch
+    {
+        StandingsZone.Playoff => PlayoffRow,
+        StandingsZone.PlayIn => PlayInRow,
         _ => Transparent,
     };
 

@@ -205,6 +205,12 @@ public class PerformanceScoreTests
             }
         foreach (var dark in new[] { true, false })
         {
+            foreach (var won in new[] { true, false })
+            {
+                var look = ScoreColors.Result(won, dark);
+                Assert.True(ScoreColors.Contrast(look.Fill, look.Text) >= 4.5);
+                Assert.True(won ? look.Text.G > look.Text.R : look.Text.R > look.Text.G);
+            }
             Assert.True(ScoreColors.Contrast(ScoreColors.Ten(dark).Fill, ScoreColors.Ten(dark).Text) >= 4.5);
             Assert.True(ScoreColors.Contrast(ScoreColors.TenEnd(dark), ScoreColors.Ten(dark).Text) >= 4.5);
             Assert.True(ScoreColors.Contrast(ScoreColors.Legendary(dark).Fill, ScoreColors.Legendary(dark).Text) >= 4.5);

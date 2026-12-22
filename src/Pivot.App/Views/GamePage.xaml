@@ -78,6 +78,7 @@
                                 <Button Tag="3PT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="PM" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="FT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="TS%" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="STL" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="BLK" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="TOV" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
@@ -129,6 +130,7 @@
                                                 <TextBlock Text="{x:Bind Fg3}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
                                                 <TextBlock Text="{x:Bind PlusMinus}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
                                                 <TextBlock Text="{x:Bind Ft}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Ts}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                                 <TextBlock Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                                 <TextBlock Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                                 <TextBlock Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />

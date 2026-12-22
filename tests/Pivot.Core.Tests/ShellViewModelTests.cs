@@ -85,7 +85,7 @@ public sealed class ShellViewModelTests : IDisposable
         Assert.Equal("Not synced yet", vm.LastUpdatedText);
         await vm.StartSyncAsync();
         Assert.Contains(nameof(ShellViewModel.LastUpdatedText), changed);
-        Assert.StartsWith("Last updated", vm.LastUpdatedText);
+        Assert.StartsWith("Stats updated", vm.LastUpdatedText);
     }
 
     [Fact]
@@ -101,7 +101,8 @@ public sealed class ShellViewModelTests : IDisposable
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         vm.RefreshLastUpdatedText();
 
-        Assert.Equal([nameof(ShellViewModel.LastUpdatedText)], changed);
+        Assert.Contains(nameof(ShellViewModel.LastUpdatedText), changed);
+        Assert.Contains(nameof(ShellViewModel.StatusText), changed);
         Assert.NotEqual(sameDay, vm.LastUpdatedText);
     }
 

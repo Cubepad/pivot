@@ -48,7 +48,11 @@ public sealed record StatTotals(
 
     private static double? Ratio(double num, double den) => den == 0 ? null : num / den;
 
-    public double? TsPct => Ratio(Pts, 2 * (Fga + 0.44 * Fta));
+    public double? TsPct => Ts(Pts, Fga, Fta);
+
+    /// <summary>True shooting: points per two shooting tries, free throws included. Null without a try.</summary>
+    public static double? Ts(double pts, double fga, double fta) => Ratio(pts, 2 * (fga + 0.44 * fta));
+
     public double? EfgPct => Ratio(Fgm + 0.5 * Fg3m, Fga);
     public double? UsgPct
     {

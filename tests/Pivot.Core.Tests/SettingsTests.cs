@@ -58,9 +58,16 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(("Dark", "Games", 30), (again.Theme, again.StartPage, again.SyncEveryMinutes));
         Assert.False(again.TeamColours || again.Animations || again.GamePreviews || again.OnDeviceAi);
 
+        Assert.True(again.LiveScores && again.FetchResults && !again.FullBoxScores);
+        again.LiveScores = again.FetchResults = false;
+        (again.FullBoxScores, again.StandingsView) = (true, "League");
+        var third = new AppSettings(Open);
+        Assert.Equal((false, false, true, "League"), (third.LiveScores, third.FetchResults, third.FullBoxScores, third.StandingsView));
+
         again.Reset();
         var reset = new AppSettings(Open);
         Assert.Equal(("System", "Home", 0), (reset.Theme, reset.StartPage, reset.SyncEveryMinutes));
+        Assert.Equal((true, true, false, "East"), (reset.LiveScores, reset.FetchResults, reset.FullBoxScores, reset.StandingsView));
         Assert.True(reset.TeamColours && reset.Animations && reset.GamePreviews && reset.OnDeviceAi);
     }
 

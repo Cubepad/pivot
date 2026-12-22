@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.Globalization;
 using Pivot.Core.Data;
+using Pivot.Core.Live;
 using Pivot.Core.Sync;
 
 namespace Pivot.Core.ViewModels;
@@ -18,10 +19,11 @@ public partial class ShellViewModel : ObservableObject
     private const string LastUpdatedKey = "sync.last_updated";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusDetail))]
     public partial string SyncStatusText { get; set; } = "Not synced yet";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanRefresh))]
+    [NotifyPropertyChangedFor(nameof(CanRefresh), nameof(StatusText), nameof(StatusDetail), nameof(ShowsLive))]
     public partial bool IsSyncing { get; set; }
 
     /// <summary>
@@ -37,20 +39,67 @@ public partial class ShellViewModel : ObservableObject
 
     /// <summary>When the last clean sync finished, or null if none is recorded.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LastUpdatedText))]
+    [NotifyPropertyChangedFor(nameof(LastUpdatedText), nameof(StatusText), nameof(StatusDetail))]
     public partial DateTimeOffset? LastUpdated { get; set; }
 
     public string LastUpdatedText =>
         SyncText.LastUpdated(LastUpdated, _time.GetUtcNow(), TimeZoneInfo.Local, CultureInfo.CurrentCulture);
 
-    /// <summary>Re-reads LastUpdatedText for the current time, so "yesterday" turns correct as the clock moves on.</summary>
-    public void RefreshLastUpdatedText() => OnPropertyChanged(nameof(LastUpdatedText));
+    /// <summary>Re-reads every text that depends on the clock, so "5 min ago" and "yesterday" stay correct.</summary>
+    public void RefreshLastUpdatedText()
+    {
+        OnPropertyChanged(nameof(LastUpdatedText));
+        LiveChanged();
+    }
+
+    private LiveScores? _live;
+
+    /// <summary>Shows these live scores in the status. Called once, after both exist: the live scores start this view model's sync.</summary>
+    public void Follow(LiveScores live)
+    {
+        _live = live;
+        live.Changed += (_, _) => LiveChanged();
+        LiveChanged();
+    }
+
+    private void LiveChanged()
+    {
+        OnPropertyChanged(nameof(LiveCount));
+        OnPropertyChanged(nameof(LiveDetail));
+        OnPropertyChanged(nameof(ShowsLive));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(StatusDetail));
+    }
+
+    /// <summary>How many games are being played now.</summary>
+    public int LiveCount => _live?.Games.Values.Count(g => !g.IsFinal) ?? 0;
+
+    /// <summary>Whether the status says that games are on.</summary>
+    public bool ShowsLive => LiveCount > 0 && !IsSyncing;
+
+    /// <summary>The one status in the title bar: a running update, then games being played, then the age of the stats.</summary>
+    public string StatusText => IsSyncing ? "Updating stats\u2026" : ShowsLive ? $"Live \u00b7 {Games(LiveCount)}" : LastUpdatedText;
+
+    /// <summary>The status in full, for its tooltip: a line for the update, for live scores and for the stats.</summary>
+    public string StatusDetail => string.Join("\n", new[]
+    {
+        IsSyncing ? SyncStatusText.StartsWith("Syncing", StringComparison.Ordinal) ? SyncStatusText : "Getting the latest stats from NBA.com" : null,
+        LiveCount > 0 ? $"Live scores from ESPN: {LiveDetail}" : null,
+        LastUpdatedText + (!IsSyncing && LastSyncError is not null ? ", with errors" : ""),
+    }.OfType<string>());
+
+    /// <summary>"3 games on now, checked 11:37 PM"; empty when nothing is on.</summary>
+    public string LiveDetail => LiveCount == 0 ? "" : $"{Games(LiveCount)} on now"
+        + (_live?.CheckedAt is { } at ? ", checked " + TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local).ToString("t", CultureInfo.CurrentCulture) : "");
+
+    private static string Games(int n) => n == 1 ? "1 game" : $"{n} games";
 
     /// <summary>Whether the app syncs when it starts. Changes are saved at once.</summary>
     [ObservableProperty]
     public partial bool SyncOnStartup { get; set; } = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusDetail))]
     public partial string? LastSyncError { get; set; }
 
     /// <summary>Raised on the UI thread whenever sync may have written new data, and once when a run ends.</summary>

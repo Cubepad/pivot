@@ -46,6 +46,9 @@ public static class ScoreColors
 
     public static ScoreLook Legendary(bool dark) => Paint(Rgb.Parse("9333EA"), dark, 1.6);
 
+    /// <summary>A won or lost game, in the scale's own green and red.</summary>
+    public static ScoreLook Result(bool won, bool dark) => Paint(won ? Stops[4].Color : Stops[0].Color, dark, 0);
+
     private static ScoreLook Paint(Rgb hue, bool dark, double strength)
     {
         var ground = dark ? DarkBase : White;

@@ -35,7 +35,7 @@ public readonly record struct PlayerSort(string Key, bool Descending)
         return key switch
         {
             "MIN" => l.Min, "PTS" => l.Pts, "REB" => l.Reb, "AST" => l.Ast, "STL" => l.Stl, "BLK" => l.Blk, "TOV" => l.Tov, "PF" => l.Pf,
-            "FG" => Shots(l.Fgm, l.Fga), "3PT" => Shots(l.Fg3m, l.Fg3a), "FT" => Shots(l.Ftm, l.Fta), "PM" => l.PlusMinus,
+            "FG" => Shots(l.Fgm, l.Fga), "3PT" => Shots(l.Fg3m, l.Fg3a), "FT" => Shots(l.Ftm, l.Fta), "TS%" => StatTotals.Ts(l.Pts, l.Fga, l.Fta), "PM" => l.PlusMinus,
             _ => null,
         };
     }

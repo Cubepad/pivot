@@ -3,12 +3,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
+using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
 
 /// <summary>One player (or the totals) in a box score. Min reads like "34:12", Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
 public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int Reb, int Ast, int Stl, int Blk,
-    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null);
+    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null);
 
 /// <summary>One team's box score. Without known starters everyone is in <see cref="Starters"/>, by minutes.</summary>
 public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
@@ -289,19 +290,22 @@ public partial class GameViewModel : ObservableObject
         var minutes = Math.Round(lines.Sum(b => b.Line.Min), MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (_teamLines.TryGetValue(teamId, out var t))
             return new BoxRow(0, "Totals", "", minutes, t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
-                Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus));
+                Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus),
+                Ts: StatTotals.Ts(t.Pts, t.Fga, t.Fta));
         var l = lines.Select(b => b.Line).ToList();
         return new BoxRow(0, "Totals", "", minutes, l.Sum(x => x.Pts), l.Sum(x => x.Reb), l.Sum(x => x.Ast),
             l.Sum(x => x.Stl), l.Sum(x => x.Blk), l.Sum(x => x.Tov), l.Sum(x => x.Pf),
             Shots(l.Sum(x => x.Fgm), l.Sum(x => x.Fga)), Shots(l.Sum(x => x.Fg3m), l.Sum(x => x.Fg3a)),
-            Shots(l.Sum(x => x.Ftm), l.Sum(x => x.Fta)), PlusMinus(l.Sum(x => x.PlusMinus)));
+            Shots(l.Sum(x => x.Ftm), l.Sum(x => x.Fta)), PlusMinus(l.Sum(x => x.PlusMinus)),
+            Ts: StatTotals.Ts(l.Sum(x => x.Pts), l.Sum(x => x.Fga), l.Sum(x => x.Fta)));
     }
 
     private static BoxRow ToRow(BoxLine b, string position)
     {
         var l = b.Line;
         return new BoxRow(l.PlayerId, b.Name, position, Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
-            Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l);
+            Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l,
+            StatTotals.Ts(l.Pts, l.Fga, l.Fta));
     }
 
     private static string Minutes(double min)

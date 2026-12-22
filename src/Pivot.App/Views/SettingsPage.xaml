@@ -63,7 +63,7 @@
                         <controls:SettingCard Glyph="&#xE8B0;" Title="Game previews" Description="Open a bigger preview when you rest the mouse on a game that has been played">
                             <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.GamePreviews, Mode=TwoWay}" />
                         </controls:SettingCard>
-                        <controls:SettingCard Glyph="&#xE945;" Title="Animations" Description="{x:Bind AnimationsDetail}">
+                        <controls:SettingCard Glyph="&#xE768;" Title="Animations" Description="{x:Bind AnimationsDetail}">
                             <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.Animations, Mode=TwoWay}" IsEnabled="{x:Bind WindowsAnimates}" />
                         </controls:SettingCard>
                     </StackPanel>
@@ -87,6 +87,16 @@
                     </StackPanel>
 
                     <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Tables" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE80A;" Title="Full box scores" Description="Open every box score with More stats on: free throws, true shooting, steals and the rest">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.FullBoxScores, Mode=TwoWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE8FD;" Title="Open Standings on" Description="The conference, or the whole league, you see first">
+                            <ComboBox x:Name="StandingsBox" Style="{StaticResource Choice}" SelectionChanged="StandingsBox_SelectionChanged" />
+                        </controls:SettingCard>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
                         <TextBlock Text="Advanced search" Style="{StaticResource SectionTitle}" />
                         <controls:SettingCard Glyph="&#xE99A;" Title="On-device AI" Description="{x:Bind ModelDetail(ViewModel.ModelState), Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="12">
@@ -103,15 +113,32 @@
 
                 <StackPanel x:Name="Second" Grid.Row="1" Spacing="{StaticResource Space24}">
                     <StackPanel Style="{StaticResource Section}">
+                        <TextBlock Text="Live scores" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE945;" Title="Live scores"
+                                              Description="{x:Bind LiveDetail(Settings.LiveScores, Shell.LiveDetail), Mode=OneWay}">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.LiveScores, Mode=TwoWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE7C1;" Title="Get the stats when a game ends"
+                                              Description="Update from NBA.com after a live game's final buzzer, for its box score">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.FetchResults, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind Settings.LiveScores, Mode=OneWay}" />
+                        </controls:SettingCard>
+                    </StackPanel>
+
+                    <StackPanel Style="{StaticResource Section}">
                         <TextBlock Text="Updating stats" Style="{StaticResource SectionTitle}" />
                         <controls:SettingCard Glyph="&#xE895;" Title="Stats from NBA.com"
                                               Description="{x:Bind SyncDetail(Shell.IsSyncing, Shell.SyncStatusText, Shell.LastUpdatedText), Mode=OneWay}">
-                            <Button Content="Update now" Click="SyncNow_Click" IsEnabled="{x:Bind Shell.CanRefresh, Mode=OneWay}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <ProgressRing Width="20" Height="20" MinWidth="0" MinHeight="0" IsActive="{x:Bind Shell.IsSyncing, Mode=OneWay}"
+                                              AutomationProperties.Name="Updating stats" />
+                                <Button Content="Update now" Click="SyncNow_Click" IsEnabled="{x:Bind Shell.CanRefresh, Mode=OneWay}" />
+                            </StackPanel>
                         </controls:SettingCard>
                         <controls:SettingCard Glyph="&#xE7B5;" Title="Update when Pivot opens" Description="When off, open with the stats already on this PC">
                             <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Shell.SyncOnStartup, Mode=TwoWay}" />
                         </controls:SettingCard>
-                        <controls:SettingCard Glyph="&#xE823;" Title="Update while Pivot is open" Description="Handy on game nights">
+                        <controls:SettingCard Glyph="&#xE823;" Title="Update while Pivot is open" Description="Box scores, standings and averages. Live scores don't wait for this">
                             <ComboBox x:Name="SyncBox" Style="{StaticResource Choice}" SelectionChanged="SyncBox_SelectionChanged" />
                         </controls:SettingCard>
                     </StackPanel>
@@ -157,13 +184,19 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="Alt + Left, or the mouse's back button" />
                                 <TextBlock Grid.Column="1" Text="Back" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <TextBlock Grid.Row="1" Text="Alt + Right, or the mouse's forward button" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="Forward" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Grid.Row="2" Text="Esc" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="Close a preview, or leave advanced search" TextWrapping="Wrap"
+                                <TextBlock Grid.Row="2" Text="Ctrl + F" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="Search" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="3" Text="F5" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="Update stats" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="4" Text="Esc" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="Close a preview, or leave advanced search" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Grid>
                         </Expander>

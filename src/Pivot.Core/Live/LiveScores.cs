@@ -26,6 +26,7 @@ public sealed class LiveScores
     private readonly Action<Action> _dispatch;
     private readonly Func<Task> _syncResults;
     private readonly TimeProvider _time;
+    private readonly Func<bool> _enabled, _fetchResults;
     private readonly HashSet<string> _ended = [];
     private int _busy;
     private DateTimeOffset _notBefore, _lastAnswer, _lastSync, _nextSync;
@@ -34,20 +35,27 @@ public sealed class LiveScores
     /// <summary>By game id. Replaced, never changed; empty when nothing is on.</summary>
     public IReadOnlyDictionary<string, LiveGame> Games { get; private set; } = new Dictionary<string, LiveGame>();
 
+    /// <summary>When the scoreboard last answered. Set through the dispatcher.</summary>
+    public DateTimeOffset? CheckedAt { get; private set; }
+
     /// <summary>Raised through the dispatcher after <see cref="Games"/> changed.</summary>
     public event EventHandler? Changed;
 
     /// <param name="scoreboard">One day's games, see <see cref="EspnScoreboard.GetAsync"/>.</param>
     /// <param name="dispatch">Runs an action on the UI thread; in place by default.</param>
     /// <param name="syncResults">Starts the normal sync, on the UI thread. It may do nothing (one already runs): it is asked again.</param>
+    /// <param name="enabled">The user's Live scores switch; off means nothing is asked for or shown.</param>
+    /// <param name="fetchResults">The user's switch for syncing when a game ends.</param>
     public LiveScores(Func<DateOnly, CancellationToken, Task<IReadOnlyList<ScoreboardGame>>> scoreboard, Func<PivotDb> openDb, Func<Task> syncResults,
-        Action<Action>? dispatch = null, TimeProvider? time = null)
+        Action<Action>? dispatch = null, TimeProvider? time = null, Func<bool>? enabled = null, Func<bool>? fetchResults = null)
     {
         _scoreboard = scoreboard;
         _openDb = openDb;
         _syncResults = syncResults;
         _dispatch = dispatch ?? (a => a());
         _time = time ?? TimeProvider.System;
+        _enabled = enabled ?? (() => true);
+        _fetchResults = fetchResults ?? (() => true);
     }
 
     /// <summary>One look at the scoreboard, if one is due. Never throws; does nothing while the last one still runs.</summary>
@@ -61,6 +69,11 @@ public sealed class LiveScores
 
     private async Task LookAsync(CancellationToken ct)
     {
+        if (!_enabled())
+        {
+            Show([]);
+            return;
+        }
         var now = _time.GetUtcNow();
         IReadOnlyList<AwaitedGame> on;
         using (var db = _openDb()) on = db.GetGamesAwaitingResult(now - LongestGame, now);
@@ -83,7 +96,9 @@ public sealed class LiveScores
                 }
                 now = _time.GetUtcNow();
                 (_lastAnswer, _backoff, _notBefore) = (now, TimeSpan.Zero, now + MinGap);
-                Show(found);
+                var answered = now;
+                _dispatch(() => CheckedAt = answered);
+                Show(_enabled() ? found : []); // it may have been switched off meanwhile
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -96,7 +111,7 @@ public sealed class LiveScores
         if (now - _lastAnswer > StaleAfter) Show(Games.Values.Where(g => g.IsFinal)); // a final score can't go stale
 
         var ended = on.Where(g => Games.TryGetValue(g.GameId, out var live) && live.IsFinal).Select(g => g.GameId).ToList();
-        if (ended.Count > 0) AskForResults(ended, now);
+        if (ended.Count > 0 && _fetchResults()) AskForResults(ended, now);
     }
 
     /// <summary>The day's scoreboard game between the same two teams, which meet once a day at most. On a neutral court the two

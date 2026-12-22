@@ -29,6 +29,7 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         Fill(ThemeBox, AppSettings.Themes, t => t == "System" ? "Same as Windows" : t);
         Fill(StartBox, AppSettings.StartPages, p => p);
+        Fill(StandingsBox, AppSettings.StandingsViews, v => v == "League" ? "Whole league" : v);
         Fill(SyncBox, AppSettings.SyncIntervals, m => m switch
         {
             0 => "Never",
@@ -77,6 +78,9 @@ public sealed partial class SettingsPage : Page
     public string SyncDetail(bool isSyncing, string status, string lastUpdated) =>
         isSyncing ? (status.StartsWith("Syncing", StringComparison.Ordinal) ? status : "Syncing\u2026") : lastUpdated;
 
+    public string LiveDetail(bool on, string now) => !on ? "Games show their score once NBA.com has the result"
+        : now.Length > 0 ? now : "Score, quarter and clock from ESPN while games are being played";
+
     public Visibility NeedsSetup(LocalModelState state) => state == LocalModelState.NeedsSetup ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility IsReady(LocalModelState state) => state == LocalModelState.Ready ? Visibility.Visible : Visibility.Collapsed;
@@ -100,6 +104,7 @@ public sealed partial class SettingsPage : Page
         _showing = true;
         Select(ThemeBox, Settings.Theme);
         Select(StartBox, Settings.StartPage);
+        Select(StandingsBox, Settings.StandingsView);
         Select(SyncBox, Settings.SyncEveryMinutes);
         _showing = false;
     }
@@ -117,6 +122,11 @@ public sealed partial class SettingsPage : Page
     private void StartBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_showing && StartBox.SelectedItem is ComboBoxItem { Tag: string page }) Settings.StartPage = page;
+    }
+
+    private void StandingsBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && StandingsBox.SelectedItem is ComboBoxItem { Tag: string view }) Settings.StandingsView = view;
     }
 
     private void SyncBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

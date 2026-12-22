@@ -13,6 +13,9 @@ public sealed partial class AppSettings : ObservableObject
     public static readonly IReadOnlyList<string> Themes = ["System", "Light", "Dark"];
     public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Teams", "Players", "Compare", "Saved"];
 
+    /// <summary>The standings' views, in <see cref="ViewModels.StandingsViewModel.View"/>'s words.</summary>
+    public static readonly IReadOnlyList<string> StandingsViews = ["East", "West", "League"];
+
     /// <summary>How often to sync while the app is open, in minutes; 0 is never.</summary>
     public static readonly IReadOnlyList<int> SyncIntervals = [0, 15, 30, 60, 180];
 
@@ -34,6 +37,10 @@ public sealed partial class AppSettings : ObservableObject
                 Animations = db.GetSetting("app.animations") != "false";
                 GamePreviews = db.GetSetting("app.game_previews") != "false";
                 OnDeviceAi = db.GetSetting("search.on_device_ai") != "false";
+                LiveScores = db.GetSetting("live.scores") != "false";
+                FetchResults = db.GetSetting("live.fetch_results") != "false";
+                FullBoxScores = db.GetSetting("app.full_box_scores") == "true";
+                StandingsView = OneOf(StandingsViews, db.GetSetting("app.standings_view"));
                 PlayersRegularsOnly = db.GetSetting("players.regulars_only") == "true";
                 SyncEveryMinutes = int.TryParse(db.GetSetting("sync.every_minutes"), CultureInfo.InvariantCulture, out var m) && SyncIntervals.Contains(m) ? m : 0;
             }
@@ -63,6 +70,18 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Whether advanced search may use Windows' on-device model.</summary>
     [ObservableProperty] public partial bool OnDeviceAi { get; set; } = true;
 
+    /// <summary>Whether games being played show their score, quarter and clock.</summary>
+    [ObservableProperty] public partial bool LiveScores { get; set; } = true;
+
+    /// <summary>Whether a sync starts when a live game ends.</summary>
+    [ObservableProperty] public partial bool FetchResults { get; set; } = true;
+
+    /// <summary>Whether box scores open with every column, as if More stats had been clicked.</summary>
+    [ObservableProperty] public partial bool FullBoxScores { get; set; }
+
+    /// <summary>The view the Standings page opens on.</summary>
+    [ObservableProperty] public partial string StandingsView { get; set; } = "East";
+
     /// <summary>Whether the Players page hides players who missed more than 30% of their team's games. Set on that page.</summary>
     [ObservableProperty] public partial bool PlayersRegularsOnly { get; set; }
 
@@ -71,9 +90,9 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Everything here back to its default. Favourites, saves and stats are not settings and stay.</summary>
     public void Reset()
     {
-        (Theme, StartPage, SyncEveryMinutes) = (Themes[0], StartPages[0], 0);
-        TeamColours = Animations = GamePreviews = OnDeviceAi = true;
-        PlayersRegularsOnly = false;
+        (Theme, StartPage, StandingsView, SyncEveryMinutes) = (Themes[0], StartPages[0], StandingsViews[0], 0);
+        TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = true;
+        PlayersRegularsOnly = FullBoxScores = false;
     }
 
     partial void OnThemeChanged(string value) => Save("app.theme", value);
@@ -82,6 +101,10 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnAnimationsChanged(bool value) => Save("app.animations", value ? "true" : "false");
     partial void OnGamePreviewsChanged(bool value) => Save("app.game_previews", value ? "true" : "false");
     partial void OnOnDeviceAiChanged(bool value) => Save("search.on_device_ai", value ? "true" : "false");
+    partial void OnLiveScoresChanged(bool value) => Save("live.scores", value ? "true" : "false");
+    partial void OnFetchResultsChanged(bool value) => Save("live.fetch_results", value ? "true" : "false");
+    partial void OnFullBoxScoresChanged(bool value) => Save("app.full_box_scores", value ? "true" : "false");
+    partial void OnStandingsViewChanged(string value) => Save("app.standings_view", value);
     partial void OnPlayersRegularsOnlyChanged(bool value) => Save("players.regulars_only", value ? "true" : "false");
     partial void OnSyncEveryMinutesChanged(int value) => Save("sync.every_minutes", value.ToString(CultureInfo.InvariantCulture));
 

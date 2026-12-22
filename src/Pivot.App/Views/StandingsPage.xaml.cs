@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
@@ -97,9 +98,17 @@ public sealed partial class StandingsPage : Page, IPageState
         {
             var tag = (string)button.Tag;
             var label = Columns.First(c => c.Tag == tag).Label;
-            if (tag == ViewModel.SortColumn)
-                label += ViewModel.SortDescending ? " ▼" : " ▲";
-            button.Content = label;
+            var sorted = tag == ViewModel.SortColumn;
+            if (sorted) label += ViewModel.SortDescending ? " \u2193" : " \u2191";
+            button.Content = new TextBlock
+            {
+                Text = label, FontSize = 12, TextWrapping = TextWrapping.NoWrap,
+                FontWeight = sorted ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            };
+            AutomationProperties.SetName(button, "Sort by " + (tag switch
+            {
+                "Wins" => "wins", "Losses" => "losses", "WinPct" => "win percentage", "GamesBack" => "games behind", _ => tag == "Last10" ? "last 10" : tag.ToLowerInvariant(),
+            }) + (!sorted ? "" : ViewModel.SortDescending ? ", sorted highest first" : ", sorted lowest first"));
         }
     }
 

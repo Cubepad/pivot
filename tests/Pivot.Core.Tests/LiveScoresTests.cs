@@ -22,6 +22,7 @@ public sealed class LiveScoresTests : IDisposable
     private readonly List<DateOnly> _asked = [];
     private IReadOnlyList<ScoreboardGame> _board = [];
     private Exception? _fails;
+    private bool _on = true, _fetch = true;
 
     private sealed class MovingTime : TimeProvider
     {
@@ -64,7 +65,7 @@ public sealed class LiveScoresTests : IDisposable
         {
             _asked.Add(day);
             return _fails is null ? Task.FromResult(_board) : Task.FromException<IReadOnlyList<ScoreboardGame>>(_fails);
-        }, Open, () => { _syncs++; return Task.CompletedTask; }, time: _clock);
+        }, Open, () => { _syncs++; return Task.CompletedTask; }, time: _clock, enabled: () => _on, fetchResults: () => _fetch);
         live.Changed += (_, _) => _changes++;
         return live;
     }
@@ -80,6 +81,65 @@ public sealed class LiveScoresTests : IDisposable
     {
         _clock.Now += after;
         await live.TickAsync();
+    }
+
+    [Fact]
+    public async Task Switched_off_it_asks_nothing_and_clears_the_scores()
+    {
+        var live = Live();
+        Board(G(false, "Q2 5:00", 40, 42));
+        await live.TickAsync();
+        Assert.Single(live.Games);
+        Assert.Equal(_clock.Now, live.CheckedAt);
+        _on = false;
+        await Tick(live, LiveScores.Interval);
+        Assert.Empty(live.Games);
+        Assert.Equal((1, 2), (Requests, _changes));
+        _on = true;
+        await Tick(live, LiveScores.Interval);
+        Assert.Single(live.Games);
+    }
+
+    [Fact]
+    public async Task A_finished_game_starts_no_sync_when_that_is_switched_off()
+    {
+        var live = Live();
+        Board(G(true, "Final", 100, 99));
+        _fetch = false;
+        await live.TickAsync();
+        Assert.Equal(0, _syncs);
+        _fetch = true;
+        await Tick(live, LiveScores.Interval);
+        Assert.Equal(1, _syncs);
+    }
+
+    [Fact]
+    public async Task The_status_shows_a_running_update_then_live_games_then_the_age_of_the_stats()
+    {
+        var live = Live();
+        var running = new TaskCompletionSource();
+        var shell = new ShellViewModel((_, _) => running.Task, openDb: Open, time: _clock);
+        shell.Follow(live);
+        Assert.Equal(("Not synced yet", "", false), (shell.StatusText, shell.LiveDetail, shell.ShowsLive));
+        var changed = new List<string?>();
+        shell.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Board(G(false, "Q2 5:00", 40, 42));
+        await live.TickAsync();
+        Assert.Equal("Live \u00b7 1 game", shell.StatusText);
+        Assert.StartsWith("1 game on now, checked ", shell.LiveDetail);
+        Assert.Contains(nameof(ShellViewModel.StatusText), changed);
+
+        var sync = shell.StartSyncAsync();
+        Assert.Equal(("Updating stats\u2026", false), (shell.StatusText, shell.ShowsLive));
+        running.SetResult();
+        await sync;
+        Assert.Equal("Live \u00b7 1 game", shell.StatusText);
+        Assert.EndsWith("\nStats updated just now", shell.StatusDetail);
+
+        Board(G(true, "Final", 100, 99));
+        await Tick(live, LiveScores.Interval);
+        Assert.Equal("Stats updated just now", shell.StatusText);
     }
 
     // ---- Reading ESPN's scoreboard ----

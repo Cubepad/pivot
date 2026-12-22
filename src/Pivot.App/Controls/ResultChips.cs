@@ -3,20 +3,16 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.UI;
 
 namespace Pivot.App.Controls;
 
 /// <summary>
-/// A team's last results as small W and L chips, oldest on the left, right-aligned. The record ("7-3") is the tooltip,
+/// A team's last results as small W and L badges, oldest on the left, right-aligned. The record ("7-3") is the tooltip,
 /// and stands in for the chips where they don't fit.
 /// </summary>
 public sealed partial class ResultChips : Panel
 {
-    private const double MaxChip = 20, MinChip = 16, Gap = 2;
-
-    // White on these passes 4.5:1 in both themes, and the letters mean the colour is never the only signal.
-    private static readonly Color Won = Color.FromArgb(255, 0x10, 0x7C, 0x10), Lost = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);
+    private const double MaxChip = 22, MinChip = 17, Gap = 3;
 
     public static readonly DependencyProperty ResultsProperty = DependencyProperty.Register(nameof(Results),
         typeof(IReadOnlyList<bool>), typeof(ResultChips), new PropertyMetadata(null, (d, _) => ((ResultChips)d).Rebuild()));
@@ -37,6 +33,7 @@ public sealed partial class ResultChips : Panel
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // the gaps between chips show the tooltip too
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, FontNumeralAlignment.Tabular);
         Children.Add(_text);
+        ActualThemeChanged += (_, _) => Rebuild(); // the tints follow it
     }
 
     private void UpdateRecord()
@@ -50,16 +47,11 @@ public sealed partial class ResultChips : Panel
     {
         while (Children.Count > 1) Children.RemoveAt(1);
         foreach (var won in Results ?? [])
-            Children.Add(new Border
-            {
-                CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(won ? Won : Lost),
-                Child = new TextBlock
-                {
-                    Text = won ? "W" : "L", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                },
-            });
+        {
+            var chip = ResultLook.Badge();
+            ResultLook.Paint(chip, won ? "W" : "L", won, ActualTheme); // the letter: colour is never the only signal
+            Children.Add(chip);
+        }
     }
 
     protected override Size MeasureOverride(Size availableSize)

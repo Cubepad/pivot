@@ -128,11 +128,10 @@ public sealed partial class RailIcon : UserControl
                 Add(sb, "ScaleX", (0, 1), (0.16, 1.2), (0.36, 1));
                 Add(sb, "ScaleY", (0, 1), (0.16, 1.2), (0.36, 1));
                 break;
-            case RailIconKind.Settings: // the gear turns
-                Add(sb, "Rotation", (0, 0), (0.4, 90));
+            case RailIconKind.Settings: // the gear turns once round, so it stops exactly where it rests
+                Add(sb, "Rotation", (0, 0), (0.7, 360));
                 break;
         }
-        // The gear's last pose (90°, a multiple of its tooth spacing) looks the same as its rest, so the drop back is invisible.
         _pop = sb;
         sb.Begin();
     }

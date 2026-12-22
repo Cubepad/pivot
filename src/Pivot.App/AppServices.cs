@@ -71,11 +71,14 @@ internal static class AppServices
             (day, ct) => EspnScoreboard.GetAsync(sp.GetRequiredService<HttpClient>(), day, ct),
             sp.GetRequiredService<Func<PivotDb>>(),
             () => sp.GetRequiredService<ShellViewModel>().StartSyncAsync(),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            enabled: () => sp.GetRequiredService<AppSettings>().LiveScores,
+            fetchResults: () => sp.GetRequiredService<AppSettings>().FetchResults));
 
         services.AddTransient(sp => new StandingsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
-            () => DateOnly.FromDateTime(DateTime.Now)));
+            () => DateOnly.FromDateTime(DateTime.Now),
+            sp.GetRequiredService<AppSettings>().StandingsView));
 
         services.AddSingleton<Navigator>();
 

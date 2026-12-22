@@ -11,7 +11,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <DataTemplate x:Key="SearchHeaderTemplate" x:DataType="local:SearchHeaderRow">
                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource CaptionTextBlockStyle}"
@@ -81,6 +81,8 @@
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Modifiers="Menu" Key="Left" Invoked="BackAccelerator_Invoked" />
             <KeyboardAccelerator Modifiers="Menu" Key="Right" Invoked="ForwardAccelerator_Invoked" />
+            <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
+            <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchAccelerator_Invoked" />
         </Grid.KeyboardAccelerators>
 
         <!--
@@ -169,22 +171,27 @@
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                 </StackPanel.Resources>
                 <!-- The text's width is fixed, so the status never resizes this column and the centred search box never
-                     shifts when a sync starts or ends. The Refresh icon itself spins during a sync. -->
-                <TextBlock Text="{x:Bind StatusLine(ViewModel.IsSyncing, ViewModel.LastUpdatedText), Mode=OneWay}"
-                           ToolTipService.ToolTip="{x:Bind StatusDetail(ViewModel.IsSyncing, ViewModel.SyncStatusText, ViewModel.LastUpdatedText), Mode=OneWay}"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Width="170" TextAlignment="Right"
-                           VerticalAlignment="Center" />
+                     shifts when the status changes: a running update, games being played (with a red dot) or the age of the stats. -->
+                <Grid Width="170" Height="32" Background="Transparent" VerticalAlignment="Center"
+                      ToolTipService.ToolTip="{x:Bind ViewModel.StatusDetail, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center"
+                                 Visibility="{x:Bind ViewModel.ShowsLive, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="157" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
                 <Button Width="40" Height="32" Padding="0" VerticalAlignment="Center"
-                        ToolTipService.ToolTip="Refresh now" AutomationProperties.Name="Refresh now"
+                        ToolTipService.ToolTip="Update stats now (F5)" AutomationProperties.Name="Update stats now"
                         IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
                         Click="RefreshButton_Click">
-                    <Button.Resources>
-                        <!-- Disabled while it spins, so not dimmed as much as other disabled buttons. -->
-                        <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="{ThemeResource TextFillColorSecondary}" />
-                    </Button.Resources>
-                    <FontIcon x:Name="RefreshIcon" Glyph="&#xE72C;" FontSize="14" />
+                    <!-- During an update the icon makes way for Windows' own progress ring. -->
+                    <Grid>
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" Visibility="{x:Bind ShowUnless(ViewModel.IsSyncing), Mode=OneWay}" />
+                        <ProgressRing Width="16" Height="16" MinWidth="0" MinHeight="0" IsActive="{x:Bind ViewModel.IsSyncing, Mode=OneWay}"
+                                      AutomationProperties.Name="Updating stats" />
+                    </Grid>
                 </Button>
             </StackPanel>
         </Grid>

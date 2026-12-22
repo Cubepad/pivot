@@ -32,6 +32,16 @@ public class PlayerSortTests
     }
 
     [Fact]
+    public void True_shooting_sorts_by_its_share_and_players_without_a_shot_come_last()
+    {
+        BoxRow[] box = [Row(1, 36, 20, 7, 8, 20), Row(2, 30, 20, 7, 8, 10), Row(3, 6, 0, null)];
+        Assert.Equal([2, 1, 3], PlayerSort.Default.By("TS%").Order(box).Select(r => r.PlayerId));
+        Assert.Equal([1, 2, 3], PlayerSort.Default.By("TS%").By("TS%").Order(box).Select(r => r.PlayerId));
+        Assert.Equal(27 / (2 * (17 + 0.44 * 6)), StatTotals.Ts(27, 17, 6)!.Value, 10);
+        Assert.Null(StatTotals.Ts(0, 0, 0));
+    }
+
+    [Fact]
     public void A_roster_is_sorted_per_game()
     {
         static RosterRow Man(int id, int games, int pts, int fg3a) => new(id, $"P{id}", games, "", "", "", "", "", "", "", 7,
