@@ -72,6 +72,9 @@ public sealed partial class ResponsiveColumns : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         var (first, second) = Columns();
+        // Collapsed children too: one that was never measured does not make this panel measure again when it is shown.
+        foreach (var child in Children)
+            if (child.Visibility == Visibility.Collapsed) child.Measure(availableSize);
 
         if (first is null || second is null)
         {
