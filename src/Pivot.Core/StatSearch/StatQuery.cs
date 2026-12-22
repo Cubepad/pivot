@@ -50,6 +50,8 @@ public sealed record StatQuery
     public int? MinGames { get; init; }
     /// <summary>The share of the busiest player's games the runner asks for when it chooses.</summary>
     public double MinGamesShare { get; init; } = 0.25;
+    /// <summary>Leaves out players with fewer than this share of their team's games (their latest team's, after a trade). Averages and totals only.</summary>
+    public double? TeamGamesShare { get; init; }
     public string Sort { get; init; } = "PTS";
     public bool Descending { get; init; } = true;
     public int Limit { get; init; } = DefaultLimit;

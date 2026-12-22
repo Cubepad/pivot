@@ -11,6 +11,8 @@ public sealed record PlayerRanking(string Stat, string Label);
 public partial class PlayersViewModel : ObservableObject
 {
     public const int FirstCount = 20;
+    /// <summary>The share of their team's games a regular has played.</summary>
+    public const double RegularShare = 0.7;
     private const string AllGames = "Regular season";
 
     public static IReadOnlyList<PlayerRanking> Rankings { get; } =
@@ -24,11 +26,12 @@ public partial class PlayersViewModel : ObservableObject
 
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
+    private readonly AppSettings _settings;
     private int _version;
 
-    public PlayersViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch)
+    public PlayersViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, AppSettings settings)
     {
-        (_openDb, _dispatch) = (openDb, dispatch);
+        (_openDb, _dispatch, _settings) = (openDb, dispatch, settings);
         SeasonOptions = Seasons.All(today());
         _season = Seasons.Current(today());
     }
@@ -46,6 +49,9 @@ public partial class PlayersViewModel : ObservableObject
     [ObservableProperty] private string _note = "";
     [ObservableProperty] private StatQuery? _query;
     [ObservableProperty] private StatResult? _result;
+
+    /// <summary>Hides players who have missed more than 30% of their team's games. Remembered between visits.</summary>
+    public bool RegularsOnly { get => _settings.PlayersRegularsOnly; set => _settings.PlayersRegularsOnly = value; }
 
     /// <summary>A rate can't be added up, so it has no totals.</summary>
     public bool CanTotal => !StatNames.IsRate(Ranking.Stat);
@@ -85,6 +91,7 @@ public partial class PlayersViewModel : ObservableObject
         {
             Show = Totals && CanTotal ? StatShow.Totals : StatShow.Averages, Period = StatPeriod.Season(Season),
             SeasonType = GameType == AllGames ? SeasonTypes.Regular : SeasonTypes.Playoffs, Sort = Ranking.Stat, Limit = Count, MinGamesShare = 0.5,
+            TeamGamesShare = RegularsOnly ? RegularShare : null,
         });
         return Task.Run(() =>
         {
@@ -116,7 +123,8 @@ public partial class PlayersViewModel : ObservableObject
         if (result.Rows.Count == 0) return "";
         var top = result.Rows.Count < result.Total ? $"Top {result.Rows.Count} of {result.Total} players" : result.Total == 1 ? "1 player" : $"{result.Total} players";
         var limits = query.Conditions.Select(c => $"{StatNames.Number(c.Stat, c.Value)} {StatNames.Plural(c.Stat)} a game").ToList();
-        if (result.MinGames > 1) limits.Insert(0, $"{result.MinGames} games");
+        if (query.TeamGamesShare is { } share) limits.Insert(0, $"{share * 100:0}% of their team's games");
+        else if (result.MinGames > 1) limits.Insert(0, $"{result.MinGames} games");
         return limits.Count == 0 ? top : $"{top} with at least {string.Join(" and ", limits)}";
     }
 }

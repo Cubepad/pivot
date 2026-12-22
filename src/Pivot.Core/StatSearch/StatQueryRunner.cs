@@ -96,7 +96,7 @@ public static class StatQueryRunner
         var columns = ColumnsFor(q);
         var stats = columns.Skip(1).ToList(); // each asked stat's average over the matching games
         var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*)" +
-            string.Concat(stats.Select(s => $", AVG({StatNames.GameSql(s)})")) + From(q) + where.Sql +
+            string.Concat(stats.Select(s => $", {StatNames.AverageSql(s)}")) + From(q) + where.Sql +
             $" GROUP BY {Subject(q)}{(q.BySeason ? ", g.season" : "")}";
         var rows = db.Query(sql, where.Parameters, r =>
         {
@@ -122,7 +122,7 @@ public static class StatQueryRunner
         var where = Where(q, conditions: false);
         var columns = ColumnsFor(q);
         var counting = StatNames.Counting.Where(s => !(q.Teams && s == "MIN")).ToList();
-        var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), SUM({StatNames.GameSql(StatNames.OppPts)}), {(q.Teams ? "NULL" : $"AVG({StatNames.GameSql(StatNames.Score)})")}" +
+        var sql = $"SELECT {Subject(q)}, {(q.Teams ? "''" : "p.name")}, MAX(g.date), l.team_id, g.season, COUNT(*), SUM({StatNames.GameSql(StatNames.OppPts)}), {(q.Teams ? "NULL" : StatNames.AverageSql(StatNames.Score))}" +
             string.Concat(counting.Select(s => $", SUM(l.{StatNames.Column(s)})")) + From(q) + where.Sql +
             $" GROUP BY {Subject(q)}{(q.BySeason ? ", g.season" : "")}";
         var totals = q.Show == StatShow.Totals;
@@ -140,7 +140,21 @@ public static class StatQueryRunner
         // An average over a game or two says little: unless told otherwise, ask for a share of the busiest player's games.
         var least = q.MinGames ?? (totals || q.Players.Count > 0 || q.Teams || rows.Count == 0 ? 1
             : q.BySeason ? 20 : Math.Max(1, (int)Math.Ceiling(rows.Max(x => x.Games) * q.MinGamesShare)));
+        if (q.TeamGamesShare is { } share && !q.Teams)
+        {
+            var played = TeamGames(db, q);
+            rows = rows.Where(x => x.Games >= share * played.GetValueOrDefault(x.TeamId) - 1e-9).ToList();
+        }
         return Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => Meets(c, x.Values.GetValueOrDefault(c.Stat)))), columns, least);
+    }
+
+    /// <summary>How many of the query's games each team has played.</summary>
+    private static Dictionary<int, int> TeamGames(PivotDb db, StatQuery q)
+    {
+        var teams = q with { Teams = true, Players = [], Rookies = false };
+        var where = Where(teams, conditions: false);
+        return db.Query($"SELECT l.team_id, COUNT(*){From(teams)}{where.Sql} GROUP BY l.team_id", where.Parameters, r => (r.GetInt32(0), r.GetInt32(1)))
+            .ToDictionary(x => x.Item1, x => x.Item2);
     }
 
     private static double? Combine(string stat, Dictionary<string, double> s, int games, bool totals)

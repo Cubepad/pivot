@@ -162,7 +162,7 @@ public partial class PlayerViewModel : ObservableObject
         CurrentSeason = totals.Games == 0 ? null : totals;
         Score = _games.Where(g => g.SeasonType == RegularSeason && g.Score is not null).GroupBy(g => g.Season)
             .OrderByDescending(s => s.Key, StringComparer.Ordinal)
-            .Select(s => new SeasonScore(s.Key, s.Average(g => g.Score!.Value), s.Count(), s.Max(g => g.Score!.Value))).FirstOrDefault();
+            .Select(s => new SeasonScore(s.Key, PerformanceScore.Average(s.Select(g => g.Score))!.Value, s.Count(), s.Max(g => g.Score!.Value))).FirstOrDefault();
         ApplyLeague();
 
         _suppress = true;

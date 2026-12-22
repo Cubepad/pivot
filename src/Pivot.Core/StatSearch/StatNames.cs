@@ -59,6 +59,8 @@ public static class StatNames
     /// The SQL for one game line, aliased l, with its game aliased g. A rate without attempts is NULL (SQLite divides by
     /// zero to NULL), so it never meets a condition.
     /// </summary>
+    public static string AverageSql(string stat) => stat == Score ? PerformanceScore.AverageSql("l") : $"AVG({GameSql(stat)})";
+
     public static string GameSql(string stat) => stat switch
     {
         "FG%" => "l.fgm * 1.0 / l.fga",

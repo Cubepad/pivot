@@ -26,7 +26,7 @@ public class PlayersViewModelTests : IDisposable
 
     public void Dispose() => File.Delete(_file);
 
-    private PlayersViewModel Vm() => new(Open, () => new DateOnly(2026, 12, 21), a => a());
+    private PlayersViewModel Vm() => new(Open, () => new DateOnly(2026, 12, 21), a => a(), new AppSettings(Open));
 
     [Fact]
     public async Task Starts_with_the_top_20_by_performance_score_this_season()
@@ -60,6 +60,40 @@ public class PlayersViewModelTests : IDisposable
         await vm.RankBy("FGA");
         Assert.Equal("FG%", vm.Ranking.Stat); // not a ranking
     }
+
+    [Fact]
+    public async Task Regulars_have_played_70_percent_of_their_own_teams_games()
+    {
+        using (var db = Open())
+        {
+            // Team 2 has played 6 games to team 1's 4. Player 1 missed one of 4 (75%), player 2 two of them.
+            foreach (var g in new[] { 1, 2, 3, 4 })
+                db.UpsertTeamGameLines([Line($"G{g}", 1), Line($"G{g}", 2)]);
+            foreach (var g in new[] { 5, 6 })
+            {
+                db.UpsertGames([new Game($"G{g}", "2026-27", "Regular Season", new DateOnly(2026, 11, g), 3, 2, 120, 100)]);
+                db.UpsertTeamGameLines([Line($"G{g}", 3), Line($"G{g}", 2)]);
+            }
+            db.Scalar("DELETE FROM player_game_lines WHERE (player_id = 1 AND game_id = 'G4') OR (player_id = 2 AND game_id IN ('G3', 'G4')) RETURNING 1");
+            // Player 3 plays for team 2: 4 of its 6 games.
+            db.Scalar("UPDATE player_game_lines SET team_id = 2 WHERE player_id = 3 RETURNING 1");
+        }
+        var vm = Vm();
+        vm.Count = 200;
+        await vm.Load();
+        int[] all = [.. vm.Result!.Rows.Select(r => r.PlayerId)];
+        Assert.All(new[] { 1, 2, 3 }, id => Assert.Contains(id, all));
+        vm.RegularsOnly = true;
+        await vm.Load();
+        int[] regulars = [.. vm.Result!.Rows.Select(r => r.PlayerId)];
+        Assert.Contains(1, regulars);
+        Assert.DoesNotContain(2, regulars);
+        Assert.DoesNotContain(3, regulars);
+        Assert.Contains("with at least 70% of their team's games", vm.Note);
+        Assert.True(Vm().RegularsOnly); // remembered
+    }
+
+    private static TeamGameLine Line(string game, int team) => new(game, team, true, true, 110, 40, 10, 30, 25, 8, 5, 12, 20, 45, 90, 12, 35, 18, 24, 0);
 
     [Fact]
     public async Task The_list_grows_and_shrinks()

@@ -98,6 +98,20 @@ public class PerformanceScoreTests
     }
 
     [Fact]
+    public void A_legendary_game_counts_as_ten_in_every_average()
+    {
+        using var db = NewDb();
+        AddGame(db, "1", Huge);
+        AddGame(db, "2", Plain with { PlayerId = 10 });
+        var expected = (10 + db.GetScore("2", 10)!.Value) / 2;
+        Assert.True(db.GetScore("1", 10) >= 12);
+        Assert.Equal(expected, PerformanceScore.Average(db.GetPlayerGames(10).Select(g => g.Score))!.Value, 9);
+        Assert.Equal(expected, db.GetRoster(1, Season).Single().Score!.Value, 9);
+        var averages = StatQueryRunner.Run(db, new StatQuery { Show = StatShow.Averages, Period = StatPeriod.Season(Season), Sort = "SCORE" });
+        Assert.Equal(expected, averages.Rows.Single().Values["SCORE"]!.Value, 9);
+    }
+
+    [Fact]
     public void Winning_the_minutes_and_a_stingy_defense_raise_the_score_up_to_a_limit()
     {
         using var db = NewDb();
@@ -208,7 +222,7 @@ public class PerformanceScoreTests
         foreach (var view in new[] { StatView.PerGame, StatView.Totals, StatView.Per36 })
         {
             var row = Comparisons.ThisSeason(players, [Season, Season], view, "SCORE", LeagueAverages.Empty).Rows.Single(r => r.Key == "SCORE");
-            Assert.Equal(db.GetScore("1", 10), row.Values[0]);
+            Assert.Equal(PerformanceScore.Ten, row.Values[0]); // a 10+ counts as 10
             Assert.Equal([0], row.LeaderIndexes);
         }
     }

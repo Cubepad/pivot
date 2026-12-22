@@ -25,6 +25,8 @@
                 <SelectorBarItem x:Name="PerGameItem" Text="Per game" />
                 <SelectorBarItem x:Name="TotalsItem" Text="Totals" />
             </SelectorBar>
+            <CheckBox x:Name="RegularsBox" Content="Played at least 70% of games" Click="RegularsBox_Click"
+                      ToolTipService.ToolTip="Hides players who have missed more than 30% of their team's games" />
         </controls:WrapRow>
 
         <InfoBar x:Name="ErrorBar" Grid.Row="2" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False"

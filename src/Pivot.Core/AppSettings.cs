@@ -34,6 +34,7 @@ public sealed partial class AppSettings : ObservableObject
                 Animations = db.GetSetting("app.animations") != "false";
                 GamePreviews = db.GetSetting("app.game_previews") != "false";
                 OnDeviceAi = db.GetSetting("search.on_device_ai") != "false";
+                PlayersRegularsOnly = db.GetSetting("players.regulars_only") == "true";
                 SyncEveryMinutes = int.TryParse(db.GetSetting("sync.every_minutes"), CultureInfo.InvariantCulture, out var m) && SyncIntervals.Contains(m) ? m : 0;
             }
         }
@@ -62,6 +63,9 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Whether advanced search may use Windows' on-device model.</summary>
     [ObservableProperty] public partial bool OnDeviceAi { get; set; } = true;
 
+    /// <summary>Whether the Players page hides players who missed more than 30% of their team's games. Set on that page.</summary>
+    [ObservableProperty] public partial bool PlayersRegularsOnly { get; set; }
+
     [ObservableProperty] public partial int SyncEveryMinutes { get; set; }
 
     /// <summary>Everything here back to its default. Favourites, saves and stats are not settings and stay.</summary>
@@ -69,6 +73,7 @@ public sealed partial class AppSettings : ObservableObject
     {
         (Theme, StartPage, SyncEveryMinutes) = (Themes[0], StartPages[0], 0);
         TeamColours = Animations = GamePreviews = OnDeviceAi = true;
+        PlayersRegularsOnly = false;
     }
 
     partial void OnThemeChanged(string value) => Save("app.theme", value);
@@ -77,6 +82,7 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnAnimationsChanged(bool value) => Save("app.animations", value ? "true" : "false");
     partial void OnGamePreviewsChanged(bool value) => Save("app.game_previews", value ? "true" : "false");
     partial void OnOnDeviceAiChanged(bool value) => Save("search.on_device_ai", value ? "true" : "false");
+    partial void OnPlayersRegularsOnlyChanged(bool value) => Save("players.regulars_only", value ? "true" : "false");
     partial void OnSyncEveryMinutesChanged(int value) => Save("sync.every_minutes", value.ToString(CultureInfo.InvariantCulture));
 
     private static string OneOf(IReadOnlyList<string> choices, string? stored) => stored is not null && choices.Contains(stored) ? stored : choices[0];

@@ -866,7 +866,7 @@ public sealed class PivotDb : IDisposable
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
             "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus), " +
-            $"AVG({PerformanceScore.Sql("p")}) " +
+            PerformanceScore.AverageSql("p") + " " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
             "LEFT JOIN score_seasons ss ON ss.season = g.season LEFT JOIN players pl ON pl.player_id = p.player_id " +
             "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +

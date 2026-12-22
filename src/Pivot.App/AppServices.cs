@@ -115,7 +115,8 @@ internal static class AppServices
         services.AddTransient(sp => new PlayersViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            a => ui.TryEnqueue(() => a())));
+            a => ui.TryEnqueue(() => a()),
+            sp.GetRequiredService<AppSettings>()));
 
         services.AddTransient(sp => new StatSearchViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

@@ -69,6 +69,7 @@ public sealed partial class PlayersPage : Page, IPageState
         SeasonBox.SelectedItem = ViewModel.Season;
         TypeBox.SelectedItem = ViewModel.GameType;
         TotalsItem.IsEnabled = ViewModel.CanTotal;
+        RegularsBox.IsChecked = ViewModel.RegularsOnly;
         ModeBar.SelectedItem = ViewModel.Totals && ViewModel.CanTotal ? TotalsItem : PerGameItem;
         _filling = false;
     }
@@ -152,6 +153,12 @@ public sealed partial class PlayersPage : Page, IPageState
     {
         if (_filling || ViewModel.Totals == (sender.SelectedItem == TotalsItem)) return;
         ViewModel.Totals = sender.SelectedItem == TotalsItem;
+        _ = ViewModel.Load();
+    }
+
+    private void RegularsBox_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.RegularsOnly = RegularsBox.IsChecked == true;
         _ = ViewModel.Load();
     }
 
