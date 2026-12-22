@@ -103,8 +103,16 @@
                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
                                                                      Visibility="{x:Bind LinkVisibility}" Padding="0" VerticalAlignment="Center"
                                                                      ToolTipService.ToolTip="{x:Bind NameTip}" AutomationProperties.Name="{x:Bind OpenLabel}">
-                                                        <TextBlock TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"><Run Text="{x:Bind Name}" /><Run
-                                                            Text="{x:Bind StarterMark}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></TextBlock>
+                                                        <!-- The starter's letter has its own column, so a long name is shortened without losing it. -->
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                            <TextBlock Grid.Column="1" Text="{x:Bind StarterMark}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center"
+                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        </Grid>
                                                     </HyperlinkButton>
                                                     <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />

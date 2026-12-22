@@ -299,6 +299,7 @@ public sealed partial class GamePage : Page, IPageState
             place.Content = i < teams.Count ? teams[i] : null;
             place.Visibility = Visible(i < teams.Count);
         }
+        foreach (var heading in _headings) FillHeading(heading);
     }
 
     private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, Visibility more, PlayerSort sort)
@@ -352,10 +353,17 @@ public sealed partial class GamePage : Page, IPageState
 
     // ---- Sorting ----
 
-    /// <summary>A heading of either team's table; built again with the table, so it reads the current sort as it loads.</summary>
+    // The headings of both teams' tables. A new table reuses them without loading them again, so RenderBox refills them.
+    private readonly HashSet<Button> _headings = new();
+
     private void SortHeader_Loading(FrameworkElement sender, object args)
     {
-        if (sender is Button { Tag: string key } button) SortHeading.Fill(button, _sort, key, key == "PM" ? "+/\u2212" : key);
+        if (sender is Button button && _headings.Add(button)) FillHeading(button);
+    }
+
+    private void FillHeading(Button heading)
+    {
+        if (heading.Tag is string key) SortHeading.Fill(heading, _sort, key, key == "PM" ? "+/\u2212" : key);
     }
 
     private void SortHeader_Click(object sender, RoutedEventArgs e)

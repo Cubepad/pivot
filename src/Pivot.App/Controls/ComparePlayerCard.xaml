@@ -12,13 +12,17 @@
             <!-- The player's colour: a strip across the top over a faint tint. -->
             <Border x:Name="Tint" Opacity="0.1" CornerRadius="7" />
             <Border x:Name="Strip" Height="5" VerticalAlignment="Top" CornerRadius="7,7,0,0" />
-            <Grid Padding="16,17,8,12" ColumnSpacing="16">
+            <Grid Padding="16,17,8,12" ColumnSpacing="16" RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <controls:Headshot x:Name="Photo" Size="80" VerticalAlignment="Center" />
+                <controls:Headshot x:Name="Photo" Grid.RowSpan="2" Size="80" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
                     <HyperlinkButton Padding="0" Click="Name_Click" ToolTipService.ToolTip="Open player page">
                         <TextBlock x:Name="NameText" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
@@ -28,12 +32,13 @@
                         <TextBlock x:Name="TeamText" VerticalAlignment="Center" TextWrapping="NoWrap" Typography.NumeralAlignment="Tabular"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <ComboBox x:Name="SeasonBox" MinWidth="112" SelectionChanged="SeasonBox_SelectionChanged" VerticalAlignment="Center" />
-                        <controls:ScoreBadge x:Name="Badge" Size="18" IsAverage="True" />
-                        <TextBlock x:Name="LeadsText" VerticalAlignment="Center" TextWrapping="NoWrap" Typography.NumeralAlignment="Tabular"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
+                </StackPanel>
+                <!-- Reaches under the remove button, so four cards side by side still have room for the score. -->
+                <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="12">
+                    <ComboBox x:Name="SeasonBox" MinWidth="112" SelectionChanged="SeasonBox_SelectionChanged" VerticalAlignment="Center" />
+                    <controls:ScoreBadge x:Name="Badge" Size="18" IsAverage="True" />
+                    <TextBlock x:Name="LeadsText" VerticalAlignment="Center" TextWrapping="NoWrap" Typography.NumeralAlignment="Tabular"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <Button x:Name="RemoveButton" Grid.Column="2" Click="Remove_Click" Width="32" Height="32" Padding="0" Margin="0,-6,0,0"
                         Background="Transparent" BorderThickness="0" VerticalAlignment="Top" ToolTipService.ToolTip="Remove">

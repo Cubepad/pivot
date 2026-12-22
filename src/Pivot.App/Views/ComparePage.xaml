@@ -108,7 +108,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="64" />
-                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="136" />
                     <ColumnDefinition Width="64" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
@@ -141,7 +141,7 @@
                     <Grid ColumnSpacing="12" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="112" />
+                            <ColumnDefinition Width="136" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border BorderBrush="{x:Bind Left.Brush}" BorderThickness="0,0,0,3" Padding="0,0,0,6">

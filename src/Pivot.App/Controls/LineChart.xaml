@@ -2,14 +2,15 @@
 <UserControl
     x:Class="Pivot.App.Controls.LineChart"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls">
 
     <Grid RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel x:Name="LegendPanel" Orientation="Horizontal" Spacing="16" />
+        <controls:WrapRow x:Name="LegendPanel" Spacing="16" />
         <!-- Probes: ThemeResource keeps these in step with the control's theme; Redraw reads their brushes. -->
         <Border x:Name="TextProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorSecondaryBrush}" />
         <Border x:Name="GridProbe" Visibility="Collapsed" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
