@@ -104,11 +104,33 @@ public class PerformanceScoreTests
         AddGame(db, "1", Huge);
         AddGame(db, "2", Plain with { PlayerId = 10 });
         var expected = (10 + db.GetScore("2", 10)!.Value) / 2;
-        Assert.True(db.GetScore("1", 10) >= 12);
+        Assert.True(db.GetScore("1", 10) > PerformanceScore.Ten);
         Assert.Equal(expected, PerformanceScore.Average(db.GetPlayerGames(10).Select(g => g.Score))!.Value, 9);
         Assert.Equal(expected, db.GetRoster(1, Season).Single().Score!.Value, 9);
         var averages = StatQueryRunner.Run(db, new StatQuery { Show = StatShow.Averages, Period = StatPeriod.Season(Season), Sort = "SCORE" });
         Assert.Equal(expected, averages.Rows.Single().Values["SCORE"]!.Value, 9);
+    }
+
+    [Fact]
+    public void Standing_out_from_the_teammates_raises_a_big_game_most_in_a_win()
+    {
+        // Barnes's 54 points of 7 December 2026.
+        var star = new PlayerGameLine("", 10, 1, 39, 54, 7, 2, 5, 7, 1, 0, 3, 2, 23, 38, 2, 6, 6, 10, 0);
+        double Score(PlayerGameLine line, PlayerGameLine mate, bool won = true)
+        {
+            using var db = NewDb();
+            AddGame(db, "1", line, mate);
+            if (!won) db.Scalar("UPDATE team_game_lines SET won = 1 - won RETURNING 1");
+            return db.GetScore("1", 10)!.Value;
+        }
+        var equal = star with { PlayerId = 11 };
+        Assert.True(Score(star, Plain) > Score(star, Plain, won: false));
+        Assert.True(Score(star, Plain, won: false) > Score(star, equal) + 0.1);
+        Assert.Equal(Score(star, equal), Score(star, equal, won: false)); // no lead, so nothing to add
+        Assert.Equal(Score(star, Plain), Score(star, Bad)); // a lead counts only so far
+        // Doing more than poor teammates doesn't rescue a poor game.
+        var poor = Plain with { PlayerId = 10, Fgm = 5, Fga = 25, Tov = 6 };
+        Assert.Equal(Score(poor, Bad), Score(poor, equal));
     }
 
     [Fact]

@@ -7,8 +7,9 @@ public enum ScoreTier { Normal, Ten, Legendary }
 
 /// <summary>
 /// Pivot's own rating of one player's game. Every box score number is worth points, using what a possession was worth that
-/// season; plus-minus and the opponent's scoring stand in for the defense a box score misses; what an ordinary player would have given is taken off, and the rest is put on a curve where 6 is ordinary.
-/// The curve rises quickly through good games and slowly from 8 on: the best player of a season averages about 8.4 and
+/// season; plus-minus and the opponent's scoring stand in for the defense a box score misses; what an ordinary player would have given is taken off.
+/// Finishing far ahead of every teammate adds to it, most of all in a win, and the result is put on a curve where 6 is ordinary.
+/// The curve rises quickly through good games and slowly after: the best player of a season averages about 8.5 and
 /// a 10 stays rare (about 22 a regular season). The stored value goes past 10; the text and the averages stop there.
 /// Set on every game from 1996-97 to December 2026, and checked against each season's MVP.
 /// </summary>
@@ -26,15 +27,24 @@ public static class PerformanceScore
     /// </summary>
     internal const double ExpectedMinutes = 72;
 
-    // The curve: points above ordinary → score, in straight lines through these. 7.5 is a good game, 8 a really good one and 9
-    // an extremely good one (about 145 a season), so the way from 8 to 9 is long.
-    private const double ForEight = 9.5, ForNine = 24, ForTen = 30.2, ForLowest = 22;
+    // The curve: points above ordinary → score, in straight lines through these. It climbs fast through good games (7.5)
+    // to really good ones (8), then slowly: 9 is an extremely good game (about 200 a season).
+    private const double ForGood = 9.6, Good = 8.23, ForGreat = 17.8, Great = 8.57, ForTen = 37.1, ForLowest = 22;
     /// <summary>What a point is worth past 10, so that 12 (Legendary) falls in the gap above all but seven games since 1996-97.</summary>
-    private const double PastTen = 0.1373;
+    private const double PastTen = 0.11;
+
+    // Standing out: a player whose production is this far ahead of their best teammate's carried the team, which is worth more
+    // than the same line in a night when everyone played well. Each point of the lead past the first StandOutFrom counts, up to
+    // StandOutMost of them, and less after a loss. A player below ordinary gets none and one a little above it gets a part.
+    internal const double StandOutFrom = 15, StandOutMost = 15, StandOut = 0.7, StandOutInLoss = 0.4, StandOutFully = 8;
+    /// <summary>With less than this no one is that far ahead: some teammate always has a few. Saves looking at the teammates of most lines.</summary>
+    private const double LeastProduction = 25;
 
     /// <summary>A plus-minus past this counts no further: one game's is partly luck and garbage time.</summary>
     internal const int MostPlusMinus = 12;
 
+    /// <summary>What a player produced, without the cost of missed shots, which the value already takes off.</summary>
+    private static readonly string[] Produced = ["pts", "oreb", "dreb", "ast", "stl", "blk", "tov"];
     private static readonly string[] Stats = ["pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
 
     /// <summary>
@@ -47,14 +57,21 @@ public static class PerformanceScore
             + $" + ss.pm * MAX(-{MostPlusMinus}, MIN({MostPlusMinus}, {line}.plus_minus))"
             + $" + {line}.min * COALESCE((SELECT ss.opp_poss * (opp.fga + 0.44 * opp.fta - opp.oreb + opp.tov) + ss.opp_pts * opp.pts"
             + $" FROM team_game_lines opp WHERE opp.game_id = {line}.game_id AND opp.team_id <> {line}.team_id), 0)";
-        // The inner SELECT names the value, so the long sum is worked out once.
+        static string Production(string of) => string.Join(" + ", Produced.Select(s => $"ss.{s} * {of}.{s}"));
+        // The innermost SELECT has no table, so SQLite works out its long sums once however often they are used.
         return string.Create(CultureInfo.InvariantCulture, $"""
             (CASE WHEN {line}.min >= {MinMinutes} THEN (SELECT CASE
             WHEN v <= 0 THEN MAX(1.0, {Typical} + v * {(Typical - 1) / ForLowest})
-            WHEN v <= {ForEight} THEN {Typical} + v * {(8 - Typical) / ForEight}
-            WHEN v <= {ForNine} THEN 8 + (v - {ForEight}) * {1 / (ForNine - ForEight)}
-            WHEN v <= {ForTen} THEN 9 + (v - {ForNine}) * {1 / (ForTen - ForNine)}
-            ELSE {Ten} + (v - {ForTen}) * {PastTen} END FROM (SELECT {value} AS v)) END)
+            WHEN v <= {ForGood} THEN {Typical} + v * {(Good - Typical) / ForGood}
+            WHEN v <= {ForGreat} THEN {Good} + (v - {ForGood}) * {(Great - Good) / (ForGreat - ForGood)}
+            WHEN v <= {ForTen} THEN {Great} + (v - {ForGreat}) * {(Ten - Great) / (ForTen - ForGreat)}
+            ELSE {Ten} + (v - {ForTen}) * {PastTen} END
+            FROM (SELECT v + {StandOut} * MAX(0.0, MIN(1.0, v / {StandOutFully:0.0})) * lead AS v FROM (SELECT {value} AS v,
+            CASE WHEN {Production(line)} > {LeastProduction} THEN COALESCE(MAX(0, MIN({StandOutMost}, {Production(line)} - {StandOutFrom}
+            - (SELECT MAX({Production("mate")}) FROM player_game_lines mate
+            WHERE mate.game_id = {line}.game_id AND mate.team_id = {line}.team_id AND mate.player_id <> {line}.player_id))), 0)
+            * CASE WHEN (SELECT own.won FROM team_game_lines own WHERE own.game_id = {line}.game_id AND own.team_id = {line}.team_id)
+            THEN 1 ELSE {StandOutInLoss} END ELSE 0 END AS lead))) END)
             """);
     }
 
