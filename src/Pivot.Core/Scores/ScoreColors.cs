@@ -6,9 +6,9 @@ namespace Pivot.Core.Scores;
 public readonly record struct ScoreLook(Rgb Fill, Rgb Edge, Rgb Text);
 
 /// <summary>
-/// The score's colours: red through orange, yellow and a little green to dark blue for 1 to 9.9, a blue-to-purple blend for
-/// a 10 and deep purple for 10+. An ordinary game gets a soft tint with the number in the same colour; from 7.2 to 8 the
-/// colour fills in, so the better the game, the more it stands out.
+/// The score's colours: red through orange, yellow and a little green to dark blue for 1 to 9.9, a soft blue-to-purple blend
+/// for a 10 and purple for 10+. All are painted alike: a dark (or, in the light theme, pale) tint, a clear edge and the number
+/// in the same colour. A better game only gets a slightly stronger tint.
 /// </summary>
 public static class ScoreColors
 {
@@ -16,13 +16,6 @@ public static class ScoreColors
     {
         (1, "E5484D"), (4, "EF5B45"), (5, "F58A3A"), (6, "F0C23C"), (6.9, "6CC36A"), (7.4, "2E9BE6"), (8, "2968E0"), (9.9, "1D3FA6"),
     }.Select(s => (s.Item1, Rgb.Parse(s.Item2))).ToArray();
-
-    public static Rgb TenStart { get; } = Rgb.Parse("1D3FA6");
-    public static Rgb TenEnd { get; } = Rgb.Parse("7B3FD0");
-    public static Rgb Legendary { get; } = Rgb.Parse("4A148C");
-    /// <summary>The thin line round a 10 and a 10+.</summary>
-    public static Rgb TenEdge { get; } = Rgb.Parse("8C7BEA");
-    public static Rgb LegendaryEdge { get; } = Rgb.Parse("B79AF0");
 
     private static readonly Rgb Black = Rgb.Parse("000000");
     private static readonly Rgb White = Rgb.Parse("FFFFFF");
@@ -39,19 +32,29 @@ public static class ScoreColors
     }
 
     /// <summary>The colours of a score below 10 in the light or dark theme. The number always reads at 4.5:1 or better.</summary>
-    public static ScoreLook Look(double score, bool dark)
+    public static ScoreLook Look(double score, bool dark) =>
+        Paint(Hue(score), dark, Math.Clamp((PerformanceScore.Rounded(score) - 6.5) / (9.9 - 6.5), 0, 1));
+
+    /// <summary>A 10: its fill is the blend's blue end, <see cref="TenEnd"/> the purple one.</summary>
+    public static ScoreLook Ten(bool dark)
     {
-        var hue = Hue(score);
-        var full = Math.Clamp((PerformanceScore.Rounded(score) - 7.2) / (8.0 - 7.2), 0, 1);
-        var tint = dark ? 0.26 : 0.2;
+        var (blue, middle) = (Paint(Hue(9.9), dark, 1), Paint(Rgb.Parse("6A5BE0"), dark, 1));
+        return middle with { Fill = blue.Fill };
+    }
+
+    public static Rgb TenEnd(bool dark) => Paint(Rgb.Parse("7A3FC8"), dark, 1).Fill;
+
+    public static ScoreLook Legendary(bool dark) => Paint(Rgb.Parse("9333EA"), dark, 1.6);
+
+    private static ScoreLook Paint(Rgb hue, bool dark, double strength)
+    {
         var ground = dark ? DarkBase : White;
-        var fill = Mix(ground, hue, tint + (1 - tint) * full);
-        var edge = Mix(ground, dark ? Mix(hue, White, 0.25 * full) : hue, dark ? 0.6 : 0.65);
-        if (full >= 1) edge = Mix(hue, White, 0.25);
-        // The number's own colour, moved towards white (or black) until it reads.
-        var end = Contrast(fill, White) >= 4.5 ? White : Contrast(fill, Black) >= Contrast(fill, White) ? Black : White;
+        var fill = Mix(ground, hue, (dark ? 0.26 : 0.18) + (dark ? 0.16 : 0.08) * strength);
+        // The edge must show against the page: a dark blue needs lightening on a dark one, a yellow darkening on a light one.
+        var edge = Mix(ground, hue, 0.65);
+        for (var t = 0.1; t <= 0.6 && Contrast(edge, ground) < (dark ? 2.6 : 1.7); t += 0.1) edge = Mix(hue, dark ? White : Black, t);
         var text = hue;
-        for (var t = dark ? 0.3 : 0.2; t <= 1.001 && Contrast(fill, text) < 5.5; t += 0.1) text = Mix(hue, end, Math.Min(1, t));
+        for (var t = dark ? 0.3 : 0.2; t <= 1.001 && Contrast(fill, text) < 5.5; t += 0.1) text = Mix(hue, dark ? White : Black, Math.Min(1, t));
         return new ScoreLook(fill, edge, text);
     }
 

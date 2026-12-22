@@ -205,7 +205,7 @@ public sealed partial class PlayerPage : Page, IPageState
                 F("PTS", r.Pts), F("REB", r.Reb), F("AST", r.Ast), F("FG%", r.FgPct), F("3P%", r.Fg3Pct), F("FT%", r.FtPct), F("TS%", r.TsPct), F("rTS%", r.RtsPct), "", r.Score ?? double.NaN);
             return item with
             {
-                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {PerformanceScore.Spoken(r.Score)}, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
+                AutomationName = $"{item.Season}, {item.Teams}: {item.Games} games, {PerformanceScore.SpokenAverage(r.Score)}, {item.Pts} points, {item.Reb} rebounds, {item.Ast} assists, " +
                     $"FG {item.FgPct}, 3P {item.Fg3Pct}, FT {item.FtPct}, TS {item.TsPct}, relative TS {item.RtsPct}",
             };
         }).ToList();

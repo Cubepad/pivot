@@ -479,7 +479,7 @@ public sealed partial class TeamPage : Page, IPageState
     {
         var items = ViewModel.Roster.Select(r => new RosterItem(r.PlayerId, r.Name, r.Games.ToString(CultureInfo.InvariantCulture),
             r.Min, r.Pts, r.Reb, r.Ast, r.FgPct, r.Fg3Pct, r.PlusMinus, $"Open {r.Name}", $"Add {r.Name} to Compare",
-            $"{r.Name}: {r.Games} games, {Core.Scores.PerformanceScore.Spoken(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
+            $"{r.Name}: {r.Games} games, {Core.Scores.PerformanceScore.SpokenAverage(r.Score)}, {r.Min} minutes, {r.Pts} points, {r.Reb} rebounds, {r.Ast} assists, " +
             $"field goals {r.FgPct}, threes {r.Fg3Pct}, plus-minus {r.PlusMinus}", r.Score ?? double.NaN)).ToList();
         RosterList.ItemsSource = items;
         RosterScroll.Visibility = Visible(items.Count > 0);

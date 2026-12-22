@@ -117,6 +117,7 @@ public sealed partial class StatResultRow : UserControl
             var score = stat == StatNames.Score;
             badge.Visibility = score ? Visibility.Visible : Visibility.Collapsed;
             text.Visibility = score ? Visibility.Collapsed : Visibility.Visible;
+            badge.IsAverage = item.Query.Show != StatShow.Games;
             if (score) badge.Score = row.Values.GetValueOrDefault(stat) ?? double.NaN;
             text.Text = StatNames.Cell(stat, row.Values.GetValueOrDefault(stat), item.Query.Show);
             text.FontWeight = item.Asked.Contains(stat) ? FontWeights.Bold : FontWeights.Normal;

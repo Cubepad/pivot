@@ -118,14 +118,14 @@
                                            Typography.NumeralAlignment="Tabular" />
                             </StackPanel>
                             <!-- The season's average performance score. Under the name in a narrow window (Header_SizeChanged). -->
-                            <StackPanel x:Name="ScorePanel" Grid.Column="2" Orientation="Horizontal" Spacing="16"
+                            <StackPanel x:Name="ScorePanel" Grid.Column="2" Orientation="Horizontal" Spacing="20"
                                         VerticalAlignment="Center" Visibility="Collapsed">
-                                <controls:ScoreBadge x:Name="SeasonBadge" Size="40" />
+                                <controls:ScoreBadge x:Name="SeasonBadge" Size="40" IsAverage="True" />
                                 <StackPanel VerticalAlignment="Center" Spacing="2">
                                     <TextBlock Text="Performance score" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock x:Name="SeasonScoreText" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
                                         <TextBlock Text="Best game" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <controls:ScoreBadge x:Name="BestBadge" Size="12" ShowLabel="True" />
@@ -311,7 +311,7 @@
                                                     <TextBlock Text="{x:Bind Season}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                                                     <TextBlock Grid.Column="1" Text="{x:Bind Teams}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
-                                                    <controls:ScoreBadge Grid.Column="3" Score="{x:Bind Score}" HorizontalAlignment="Right" />
+                                                    <controls:ScoreBadge Grid.Column="3" IsAverage="True" Score="{x:Bind Score}" HorizontalAlignment="Right" />
                                                     <TextBlock Grid.Column="4" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
                                                     <TextBlock Grid.Column="5" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />
                                                     <TextBlock Grid.Column="6" Text="{x:Bind Ast}" Style="{StaticResource NumberStyle}" />

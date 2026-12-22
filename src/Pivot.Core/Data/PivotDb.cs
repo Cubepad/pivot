@@ -59,7 +59,7 @@ public sealed class PivotDb : IDisposable
             });
         }
         // The games stored before scores existed, or scored by an older formula.
-        if (before < Migrations.ScoreFormula && SchemaVersion >= Migrations.ScoreSeasons)
+        if (before < Migrations.ScoreFormula && SchemaVersion >= Migrations.ScoreFormula)
             Atomic(() => RefreshScores(Query("SELECT DISTINCT season FROM games WHERE home_pts IS NOT NULL ORDER BY season", [], r => r.GetString(0))));
     }
 
@@ -225,7 +225,7 @@ public sealed class PivotDb : IDisposable
         Atomic(() =>
         {
             UpsertPlayerLines(lines);
-            if (SchemaVersion < Migrations.ScoreSeasons) return; // an old database on its way up: Migrate fills the scores in
+            if (SchemaVersion < Migrations.ScoreFormula) return; // an old database on its way up: Migrate fills the scores in
             var seasons = new SortedSet<string>(StringComparer.Ordinal);
             using var cmd = Cmd("SELECT season FROM games WHERE game_id = $id");
             foreach (var id in lines.Select(l => l.GameId).Distinct())
@@ -245,24 +245,27 @@ public sealed class PivotDb : IDisposable
     {
         foreach (var season in seasons)
         {
-            var totals = Query("SELECT COUNT(DISTINCT l.game_id), " + string.Join(", ", ScoreColumns.Select(c => $"TOTAL(l.{c})")) +
+            var totals = Query("SELECT COUNT(DISTINCT l.game_id), " + string.Join(", ", ScoreColumns.Take(12).Select(c => $"TOTAL(l.{c})")) +
                 " FROM games g JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s AND g.season_type = 'Regular Season'",
                 [("$s", season)], r => new ScoreTotals(r.GetInt32(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5),
                     r.GetDouble(6), r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12)))[0];
-            var w = ScoreWeights.From(totals)
+            // Team turnovers count here, which no player's line has: the rate the opponents' possessions are held against.
+            var allowed = Query("SELECT SUM(t.pts) / SUM(t.fga + 0.44 * t.fta - t.oreb + t.tov) FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
+                "WHERE g.season = $s AND g.season_type = 'Regular Season'", [("$s", season)], r => r.IsDBNull(0) ? (double?)null : r.GetDouble(0))[0];
+            var w = ScoreWeights.From(totals, allowed)
                 ?? Query($"SELECT {string.Join(", ", ScoreColumns)} FROM score_seasons WHERE season < $s ORDER BY season DESC LIMIT 1", [("$s", season)],
                     r => new ScoreWeights(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6),
-                        r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11))).FirstOrDefault()
+                        r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12), r.GetDouble(13), r.GetDouble(14))).FirstOrDefault()
                 ?? ScoreWeights.Default;
             using var cmd = Cmd($"INSERT OR REPLACE INTO score_seasons (season, {string.Join(", ", ScoreColumns)}) VALUES ($season, {string.Join(", ", ScoreColumns.Select(c => "$" + c))})");
             cmd.Set("$season", season);
-            var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta };
+            var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta, w.Pm, w.OppPoss, w.OppPts };
             for (var i = 0; i < values.Length; i++) cmd.Set("$" + ScoreColumns[i], values[i]);
             cmd.ExecuteNonQuery();
         }
     }
 
-    private static readonly string[] ScoreColumns = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
+    private static readonly string[] ScoreColumns = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta", "pm", "opp_poss", "opp_pts"];
 
     /// <summary>The best performance score of a game; null when nobody has one.</summary>
     public TopScore? GetTopScore(string gameId) =>

@@ -83,7 +83,7 @@ public static class StatNames
         if (value is not { } v) return "—";
         if (IsPercent(stat)) return (v * 100).ToString("0.0", Invariant) + "%";
         if (stat == "AST/TO") return v.ToString("0.0", Invariant);
-        if (stat == Score) return PerformanceScore.Text(v);
+        if (stat == Score) return show == StatShow.Games ? PerformanceScore.Text(v) : PerformanceScore.AverageText(v);
         if (stat == Games) return v.ToString("0", Invariant);
         var text = show == StatShow.Averages ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
         if (stat != "PLUS_MINUS") return text;

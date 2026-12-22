@@ -20,11 +20,13 @@ public class PerformanceScoreTests
         return db;
     }
 
-    private static void AddGame(PivotDb db, string id, params PlayerGameLine[] lines)
+    private static void AddGame(PivotDb db, string id, params PlayerGameLine[] lines) => AddGame(db, id, 100, lines);
+
+    private static void AddGame(PivotDb db, string id, int opponentPts, params PlayerGameLine[] lines)
     {
-        db.UpsertGames([new Game(id, Season, "Regular Season", new DateOnly(2025, 11, 1).AddDays(int.Parse(id)), 1, 2, 120, 100)]);
+        db.UpsertGames([new Game(id, Season, "Regular Season", new DateOnly(2025, 11, 1).AddDays(int.Parse(id)), 1, 2, 120, opponentPts)]);
         db.UpsertTeamGameLines([new TeamGameLine(id, 1, true, true, 120, 40, 10, 30, 25, 8, 5, 12, 20, 45, 90, 12, 35, 18, 24, 20),
-            new TeamGameLine(id, 2, false, false, 100, 40, 10, 30, 25, 8, 5, 12, 20, 38, 90, 12, 35, 12, 18, -20)]);
+            new TeamGameLine(id, 2, false, false, opponentPts, 40, 10, 30, 25, 8, 5, 12, 20, 38, 90, 12, 35, 12, 24, -20)]);
         db.UpsertPlayerGameLines(lines.Select(l => l with { GameId = id }));
     }
 
@@ -64,9 +66,9 @@ public class PerformanceScoreTests
     public void A_season_uses_its_own_numbers_once_it_has_enough_games()
     {
         using var db = NewDb();
-        for (var i = 1; i < ScoreWeights.EnoughGames; i++) AddGame(db, i.ToString(), Plain with { Min = 24 });
+        for (var i = 1; i < ScoreWeights.EnoughGames; i++) AddGame(db, i.ToString(), 120, Plain with { Min = 24, PlusMinus = 0 });
         var before = db.GetScore("1", 11);
-        AddGame(db, ScoreWeights.EnoughGames.ToString(), Plain with { Min = 24 });
+        AddGame(db, ScoreWeights.EnoughGames.ToString(), 120, Plain with { Min = 24, PlusMinus = 0 });
         // Everyone had the same game, so it is exactly the typical one.
         Assert.NotEqual(PerformanceScore.Typical, before!.Value, 3);
         Assert.Equal(PerformanceScore.Typical, db.GetScore("1", 11)!.Value, 6);
@@ -88,10 +90,35 @@ public class PerformanceScoreTests
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate(Migrations.Load().Where(m => m.Version < Migrations.ScoreFormula).ToList());
         AddGame(db, "1", Huge);
-        var right = db.GetScore("1", 10);
-        db.Scalar("UPDATE score_seasons SET pts = 0 RETURNING 1");
+        db.Scalar("INSERT INTO score_seasons VALUES ('2025-26', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) RETURNING 1");
         db.Migrate();
-        Assert.Equal(right, db.GetScore("1", 10));
+        using var fresh = NewDb();
+        AddGame(fresh, "1", Huge);
+        Assert.Equal(fresh.GetScore("1", 10), db.GetScore("1", 10));
+    }
+
+    [Fact]
+    public void Winning_the_minutes_and_a_stingy_defense_raise_the_score_up_to_a_limit()
+    {
+        using var db = NewDb();
+        AddGame(db, "1", Plain with { PlusMinus = -10 }, Plain with { PlayerId = 10, PlusMinus = 10 });
+        AddGame(db, "2", 130, Plain with { PlusMinus = 10 });
+        AddGame(db, "3", Plain with { PlusMinus = 12 }, Plain with { PlayerId = 10, PlusMinus = 40 });
+        Assert.True(db.GetScore("1", 10) > db.GetScore("1", 11));
+        Assert.True(db.GetScore("1", 10) > db.GetScore("2", 11)); // the same line, but the opponent scored 30 more
+        Assert.Equal(db.GetScore("3", 11), db.GetScore("3", 10)); // garbage time counts no further
+    }
+
+    [Theory]
+    [InlineData(8.046, "8.05")]
+    [InlineData(7.1, "7.10")]
+    [InlineData(12.4, "10.00")]
+    public void An_average_has_two_decimals_and_no_ten_plus(double score, string text)
+    {
+        Assert.Equal(text, PerformanceScore.AverageText(score));
+        Assert.Equal(text, StatNames.Cell("SCORE", score, StatShow.Averages));
+        Assert.Equal(text, StatFormat.Format("SCORE", score, StatView.PerGame));
+        Assert.Equal(PerformanceScore.Text(score), StatNames.Cell("SCORE", score, StatShow.Games));
     }
 
     [Fact]
@@ -135,12 +162,17 @@ public class PerformanceScoreTests
             {
                 var look = ScoreColors.Look(s / 10.0, dark);
                 Assert.True(ScoreColors.Contrast(look.Fill, look.Text) >= 4.5, $"{s / 10.0} dark {dark}: {ScoreColors.Contrast(look.Fill, look.Text):0.0}");
+                Assert.True(ScoreColors.Contrast(look.Edge, look.Fill) >= 1.25, $"edge at {s / 10.0} dark {dark}");
                 if (s == 10) continue;
                 var p = ScoreColors.Look((s - 1) / 10.0, dark).Fill;
-                Assert.True(Math.Abs(look.Fill.R - p.R) + Math.Abs(look.Fill.G - p.G) + Math.Abs(look.Fill.B - p.B) < 90, $"jump at {s / 10.0}");
+                Assert.True(Math.Abs(look.Fill.R - p.R) + Math.Abs(look.Fill.G - p.G) + Math.Abs(look.Fill.B - p.B) < 40, $"jump at {s / 10.0}");
             }
-        foreach (var c in new[] { ScoreColors.TenStart, ScoreColors.TenEnd, ScoreColors.Legendary })
-            Assert.True(ScoreColors.Contrast(c, Rgb.Parse("FFFFFF")) >= 4.5);
+        foreach (var dark in new[] { true, false })
+        {
+            Assert.True(ScoreColors.Contrast(ScoreColors.Ten(dark).Fill, ScoreColors.Ten(dark).Text) >= 4.5);
+            Assert.True(ScoreColors.Contrast(ScoreColors.TenEnd(dark), ScoreColors.Ten(dark).Text) >= 4.5);
+            Assert.True(ScoreColors.Contrast(ScoreColors.Legendary(dark).Fill, ScoreColors.Legendary(dark).Text) >= 4.5);
+        }
     }
 
     [Fact]

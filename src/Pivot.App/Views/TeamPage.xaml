@@ -443,7 +443,7 @@
                                                             VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
                                                             AutomationProperties.Name="{x:Bind AddLabel}" />
                                                     <TextBlock Grid.Column="2" Text="{x:Bind Games}" Style="{StaticResource NumberStyle}" />
-                                                    <controls:ScoreBadge Grid.Column="3" Score="{x:Bind Score}" HorizontalAlignment="Right" />
+                                                    <controls:ScoreBadge Grid.Column="3" IsAverage="True" Score="{x:Bind Score}" HorizontalAlignment="Right" />
                                                     <TextBlock Grid.Column="4" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
                                                     <TextBlock Grid.Column="5" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
                                                     <TextBlock Grid.Column="6" Text="{x:Bind Reb}" Style="{StaticResource NumberStyle}" />

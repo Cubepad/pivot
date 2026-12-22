@@ -162,7 +162,7 @@ public static class StatQueryRunner
     private static bool Meets(StatCondition c, double? value)
     {
         if (value is not { } v) return false;
-        if (c.Stat == StatNames.Score) v = PerformanceScore.Rounded(v); // what the table shows
+        if (c.Stat == StatNames.Score) v = Math.Round(v, 2, MidpointRounding.AwayFromZero); // the average the table shows
         return c.Op switch
         {
             StatOp.AtLeast => v >= c.Value, StatOp.Over => v > c.Value, StatOp.AtMost => v <= c.Value,

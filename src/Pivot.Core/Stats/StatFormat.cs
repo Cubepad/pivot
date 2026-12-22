@@ -30,7 +30,7 @@ public static class StatFormat
         if (value is not { } v) return Missing;
         return key switch
         {
-            "SCORE" => Scores.PerformanceScore.Text(v),
+            "SCORE" => Scores.PerformanceScore.AverageText(v),
             "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
             "rTS%" => Signed(v * 100),
             "USG%" => v.ToString("0.0", Invariant) + "%",
