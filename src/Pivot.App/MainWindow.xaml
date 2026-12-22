@@ -105,21 +105,10 @@
                     <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
                     <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
                 </StackPanel.Resources>
-                <!-- The app's mark: three bars swinging round a planted dot (tools/make-icons.ps1 draws the icon files),
-                     sized and placed like the Store's icon. -->
-                <Viewbox Width="18" Height="18" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
-                    <Canvas Width="96" Height="96">
-                        <Rectangle Width="96" Height="96" RadiusX="21" RadiusY="21" Fill="#1D2230" />
-                        <Canvas>
-                            <Canvas.RenderTransform>
-                                <CompositeTransform CenterX="49.25" CenterY="46.25" ScaleX="1.14" ScaleY="1.14" TranslateX="-1.25" TranslateY="1.75" />
-                            </Canvas.RenderTransform>
-                            <Path Stroke="White" StrokeThickness="12" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                  Data="M59,68 H69 M52,51 L67,36 M35,44 V19" />
-                            <Ellipse Canvas.Left="23.5" Canvas.Top="56.5" Width="23" Height="23" Fill="#F47B30" />
-                        </Canvas>
-                    </Canvas>
-                </Viewbox>
+                <!-- The app's mark, sized and placed like the Store's icon. tools/make-icons.ps1 makes the picture. -->
+                <Image Width="18" Height="18" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <Image.Source><BitmapImage UriSource="ms-appx:///Assets/TitleBarIcon.png" DecodePixelWidth="18" DecodePixelType="Logical" /></Image.Source>
+                </Image>
                 <TextBlock Text="Pivot" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
                            Margin="15,0,12,0" />
                 <Button x:Name="BackButton" Width="40" Height="32" Padding="0" IsEnabled="False"
