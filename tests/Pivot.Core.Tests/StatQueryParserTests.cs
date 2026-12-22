@@ -101,6 +101,59 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Theory]
+    // One game back, over all seasons, newest first; the teams themselves when only teams are named.
+    [InlineData("last game lakers beat the celtics", "LAL v BOS won")]
+    [InlineData("lakers last win against the celtics", "LAL v BOS won")]
+    [InlineData("when did the lakers last beat the celtics", "LAL v BOS won")]
+    [InlineData("last time the lakers beat the celtics", "LAL v BOS won")]
+    [InlineData("last time the lakers defeated the celtics", "LAL v BOS won")]
+    [InlineData("latest lakers win over the celtics", "LAL v BOS won")]
+    [InlineData("last time the celtics lost to the lakers", "BOS v LAL lost")]
+    [InlineData("most recent celtics loss to the lakers", "BOS v LAL lost")]
+    [InlineData("when were the celtics last beaten by the lakers", "BOS v LAL lost")]
+    [InlineData("last lakers celtics game", "LAL v BOS")]
+    [InlineData("last game between the lakers and the celtics", "LAL v BOS")]
+    [InlineData("when did the lakers and celtics last meet", "LAL v BOS")]
+    [InlineData("who won the last lakers celtics game", "LAL v BOS")]
+    [InlineData("when did the lakers last play the celtics", "LAL v BOS")]
+    [InlineData("lakers last game", "LAL")]
+    [InlineData("last lakers win", "LAL won")]
+    [InlineData("last game lebron beat the celtics", "LeBron James v BOS won")]
+    [InlineData("lebron last game", "LeBron James")]
+    [InlineData("last game lebron scored 50", "LeBron James")]
+    public void TheLastGame_IsNewestFirst_OverAllSeasons(string text, string expected)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        var q = p.Query;
+        Assert.Equal(expected, Sides(q));
+        Assert.Equal((q.Players.Count == 0, StatShow.Games, "DATE", true, "All seasons"), (q.Teams, q.Show, q.Sort, q.Descending, q.Period.Label));
+    }
+
+    [Theory]
+    [InlineData("lakers celtics", "LAL v BOS", "This season", "PTS")]
+    [InlineData("lakers celtics this season", "LAL v BOS", "This season", "PTS")]
+    [InlineData("lakers celtics last 5 games", "LAL v BOS", "Last 5 games", "PTS")]
+    [InlineData("lakers last 5 games", "LAL", "Last 5 games", "PTS")]
+    [InlineData("lakers beat celtics last season", "LAL v BOS won", "Last season", "PTS")]
+    [InlineData("first time the lakers beat the celtics", "LAL v BOS won", "All seasons", "DATE")]
+    [InlineData("last game lakers beat celtics by 20", "LAL v BOS won", "All seasons", "DATE")]
+    public void TwoTeamsSideBySide_AreOneAgainstTheOther(string text, string expected, string period, string sort)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.True(p.Query.Teams);
+        Assert.Equal((expected, period, sort), (Sides(p.Query), p.Query.Period.Label, p.Query.Sort));
+    }
+
+    private static string Sides(StatQuery q)
+    {
+        static string Short(NamedId t) => t.Id switch { StatSearchDb.Lal => "LAL", StatSearchDb.Bos => "BOS", _ => t.Name };
+        return string.Join(", ", q.Players.Select(x => x.Name).Concat(q.Team is { } t ? [Short(t)] : [])) + (q.Opponent is { } o ? " v " + Short(o) : "")
+            + (q.Won switch { true => " won", false => " lost", _ => "" });
+    }
+
+    [Theory]
     [InlineData("players averaging 25 5 and 5", "At least 25 points & At least 5 rebounds & At least 5 assists")]
     [InlineData("players averaging 20/10", "At least 20 points & At least 10 rebounds")]
     [InlineData("averaging 20 points and 10 assists", "At least 20 points & At least 10 assists")]

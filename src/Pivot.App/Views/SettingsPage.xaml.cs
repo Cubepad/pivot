@@ -87,12 +87,15 @@ public sealed partial class SettingsPage : Page
 
     public Visibility IsReady(LocalModelState state) => state == LocalModelState.Ready ? Visibility.Visible : Visibility.Collapsed;
 
-    public string ModelDetail(LocalModelState state) => state switch
+    public string ModelDetail(LocalModelState state, int asked, int helped) => state switch
     {
-        LocalModelState.Ready => "Works out questions the built-in reader can't. It runs on this PC, so what you type stays here.",
+        LocalModelState.Ready => "Works out questions the built-in reader can't. It runs on this PC, so what you type stays here. "
+            + (asked == 0 ? "Not needed so far." : $"Asked {Times(asked)} so far, and helped {(helped == asked ? "every time" : helped == 0 ? "none of them" : Times(helped))}."),
         LocalModelState.NeedsSetup => "Windows can set up its own AI to work out harder questions. It runs on this PC.",
         _ => "This PC doesn't have Windows' on-device AI. Advanced search uses its built-in reader.",
     };
+
+    private static string Times(int n) => n switch { 1 => "once", 2 => "twice", _ => $"{n:N0} times" };
 
     // ---- Lists ----
 

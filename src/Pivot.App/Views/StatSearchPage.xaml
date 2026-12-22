@@ -100,6 +100,8 @@
                 <TextBlock x:Name="EmptyDetail" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center"
                            TextAlignment="Center" TextWrapping="Wrap" />
                 <StackPanel x:Name="ExamplesPanel" HorizontalAlignment="Center" Margin="0,8,0,0" />
+                <TextBlock x:Name="EmptyReader" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
 
             <!-- Before anything is asked: the records and milestones. Filled in by RenderRecords. -->

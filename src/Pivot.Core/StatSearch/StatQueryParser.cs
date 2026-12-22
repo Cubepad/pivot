@@ -78,7 +78,7 @@ public static class StatQueryParser
         "finish finished finishing total combined much many most more least top best highest high higher leading leader leaders biggest largest lowest fewest worst low bottom " +
         "greatest finest average averages averaged averaging mean rate ratio time times during within over under so far least either both own career " +
         "sorted sort order ordered ranked rank ranking recently ones one if still ever while still vs against efficient efficiently percent percentage pct shooter shooters collected tallied notched " +
-        "take takes taking took attempting will ive im id lets us nights machine machines whos off happened happen everything keep keeps kept te teh hte").Split(' '));
+        "take takes taking took attempting will ive im id lets us nights matchup matchups meeting meetings met meet faced face machine machines whos off happened happen everything keep keeps kept te teh hte").Split(' '));
 
     private const string Num = @"(-?\d+(?:\.\d+)?|\.\d+) ?(%)?";
     private const string Op = "<(ge|gt|le|lt|eq)>";
@@ -98,7 +98,7 @@ public static class StatQueryParser
     private static readonly Regex VerbOpNum = R($@"\b(scored?|scores|scoring|shot|shoots?|shooting|allow(?:ed|ing|s)?|average[sd]?|averaging)(?: (?:at|was|is))? ?(?:{Op})? ?{Num}(?! ?(?:games?|{Stat}))");
     private static readonly Regex GamesNum = R($@"(?:{Op} ?)?{Num}[- ](?:different )?games?\b");
     private static readonly Regex LineNums = R(@"\b(\d{1,2})[-/](\d{1,2})(?:[-/](\d{1,2}))?(?: (?:games?|lines?|performances?|nights?))|\b(\d{2}) and (\d{2})(?: and (\d{1,2}))? (?:games?|lines?|performances?|nights?)");
-    private static readonly Regex MarginNum = R($@"\b(won|wins?|winning|lost|loss(?:es)?|losing|los[et]s?|beat|beating) (?:games? )?by ?(?:{Op})? ?{Num}(?: ?(?:{Stat}))?");
+    private static readonly Regex MarginNum = R($@"\b(won|wins?|winning|lost|loss(?:es)?|losing|los[et]s?|beat|beating)(?: (?:to|against))?(?: ~)*(?: games?)? by ?(?:{Op})? ?{Num}(?: ?(?:{Stat}))?");
     private static readonly Regex Allowed = R($@"\b(?:allow(?:s|ed|ing)?|gave up|give up|giving up|conced(?:e|ed|es|ing)|(?:held|holding|hold) (?:their |the )?(?:opponents?|teams?)(?: to)?)((?: ?{Op})? ?{Num} ?)\{{PTS\}}");
     private static readonly Regex AllowedBare = R(@"\b(?:allow(?:s|ed|ing)?|gave up|conced(?:e|ed|es|ing)|held (?:their |the )?(?:opponents?|teams?)(?: to)?)\b(.*?)\{PTS\}");
 
@@ -132,14 +132,22 @@ public static class StatQueryParser
         (R(@"(?<!\bcup )\b(?:in |during )?(?:the |an? )?(?:nba )?finals\b(?: (?:games?|series))?"), 4),
     ];
     private static readonly Regex ByDate = R(@"\b(?:the )?(?:(last|latest|most recent)|(first)) (?:time|occasion)\b|\b(?:the )?(latest|most recent) (?=(?:~ )*(?:games?|\d|\{))|\b(?:the )?last (?=\{[TD]D\}|\d{2} ?\+?[- ]*\{[A-Z0-9_]+\}[- ]*game\b)|(?<=\}) last$");
+    // "Last game", "last raptors win", "when did they last beat": one game, for whoever is named. "Last 5 games" is a period.
+    private static readonly Regex LastOne = R(@"\b(?:the |his |her |their )?(?:last|latest|most recent) (?=(?:(?:~|home|road|away|playoffs?|post[- ]?season|regular[- ]season|nba|(?:conference )?finals) )*"
+        + @"(?:games?|matchups?|meetings?|wins?|won|victory|loss|lost|loses?|defeat|defeated|beat|beaten|play|played|meet|met|faced?|\{[TD]D\})(?: |$))");
     private static readonly Regex AgeLimit = R(@"\bplayers? (?:<..>|aged) ?(1[89]|2\d|3\d|4\d)\b(?= (?:averag|with|who|that|scor|and older|and under|years))|\b<..> (?:the age of |age )(\d{2})\b");
     private static readonly Regex ShootingPlayers = R(@"\b(?:players?|guys|rookies|anyone|anybody|who is|whos|who are) shooting\b");
     private static readonly Regex AtHome = R(@"\b(?:at|in) home\b|\bhome (?=games?\b|wins?\b|loss)|\bhome\b");
     private static readonly Regex OnRoad = R(@"\bon the road\b|\baway(?: from home)?\b|\broad\b");
-    private static readonly Regex Winning = R(@"\b(?:in |and |during )?(?:a )?(?:wins?|won|winning|victor(?:y|ies)|beat|beats|beating)\b");
-    private static readonly Regex Losing = R(@"\b(?:in |and |during )?(?:a )?(?:loss(?:es)?|lost|losing|loses?|defeats?)\b");
+    private static readonly Regex Winning = R(@"\b(?:in |and |during )?(?:a )?(?:wins?|won|winning|victor(?:y|ies)|beat|beats|beating|defeated(?! by))\b");
+    private static readonly Regex Losing = R(@"\b(?:in |and |during )?(?:a )?(?:loss(?:es)?|lost|losing|loses?|defeats?|(?:beaten|defeated) by)\b");
     private static readonly Regex RookieWord = R(@"\brookies?\b|\bfirst[- ]year players?\b");
-    private static readonly Regex Against = R(@"(?:\b(?:against|versus|vs|v|facing|beat|beating|beats|to|at|playing)|<gt>)(?: the)?$");
+    private static readonly Regex Against = R(@"(?:\b(?:against|versus|vs|v|facing|beat|beating|beats|beaten by|defeated(?: by)?|faced?|met|meet|play(?:ed)?|to|at|playing)|<gt>)(?: the)?$");
+    // "Raptors knicks", and "between the raptors and knicks" where a meeting is asked for: one against the other.
+    private static readonly Regex SideBySide = R(@"~[\s/-]*~");
+    private static readonly Regex TeamAndTeam = R(@"(?:\bbetween\s+(?:the\s+)?)?~\s+and\s+(?:the\s+)?~");
+    private static readonly Regex Meeting = R(@"\bbetween\b|\b(?:last|latest|recent|first)\b.*\b(?:games?|time|met|meet|play(?:ed)?|faced?|matchups?|meetings?)\b|\b(?:games?|matchups?|meetings?)\b.*\b(?:last|latest|recent)\b|\b(?:matchups?|meetings?)\b");
+    private static readonly Regex WhichWon = R(@"\bwho (?:has |have |did )?(?:won|wins?|beat)\b");
 
     private static readonly Regex MostAfter = R($@"({Stat})(?: the)? most\b(?! *(?:\{{|games?|times?))");
     private static readonly Regex StatAgainstStat = R($@"\b(more|fewer|less) {Stat} than {Stat}");
@@ -248,6 +256,7 @@ public static class StatQueryParser
         NamedId? team = null, opponent = null;
         bool? home = null;
         var playersOfTeam = false; // "best season by a Laker"
+        var unopposed = new List<(NamedId Team, string Before)>();
         foreach (var (found, before) in entities.TakeTeams(ref t))
         {
             if (Against.Match(before) is { Success: true } a)
@@ -258,10 +267,23 @@ public static class StatQueryParser
             else
             {
                 team ??= found;
+                unopposed.Add((found, before));
                 playersOfTeam |= Regex.IsMatch(before, @"\b(?:by|for|in|with)(?: (?:an?|any|the))?$");
             }
         }
         t = Regex.Replace(t, @"(?:<gt>)(?= ~)", " won "); // a win "over" the team just taken
+        var paired = false;
+        if (opponent is null && unopposed.Count == 2 && unopposed[0].Team.Id != unopposed[1].Team.Id)
+        {
+            paired = SideBySide.IsMatch(t);
+            if (!paired && Meeting.IsMatch(t)) paired = Cut(ref t, TeamAndTeam);
+            if (paired)
+            {
+                var inOrder = unopposed.OrderBy(x => x.Before.Length).ToList(); // they are found from the end of the question
+                (team, opponent) = (inOrder[0].Team, inOrder[1].Team);
+            }
+        }
+        if (team is not null && opponent is not null && players.Count == 0) Cut(ref t, WhichWon); // the list says who
 
         // ---- When ----
         t = t.Replace("career high", " most ~ in a game ~ all time ").Replace("season high", " most ~ in a game ");
@@ -300,6 +322,15 @@ public static class StatQueryParser
             return " ";
         }, 1);
         if (sort is null && Cut(ref t, LastGameOf)) sort = StatNames.Date;
+        if (sort is null && !streak && Regex.IsMatch(t, @"\b(?:last|latest|recent)\b"))
+        {
+            var ahead = t; // names of one word are only taken further on
+            if ((entities.TakeSingleNames(ref ahead, Filler).Count > 0 || players.Count > 0 || team is not null || opponent is not null) && LastOne.IsMatch(ahead))
+            {
+                sort = StatNames.Date;
+                t = new Regex(@"\b(?:last|latest|most recent)\b").Replace(t, " ", 1);
+            }
+        }
         // Seasons, playoff runs and series asked for as such.
         t = BestMonth.Replace(t, " $1 months ");
         var rookieSeason = RookieSeason.IsMatch(t);
@@ -542,6 +573,9 @@ public static class StatQueryParser
         t = Regex.Replace(t, @"\bthe ball\b", " "); // not LaMelo
         players.AddRange(entities.TakeSingleNames(ref t, Filler).Where(p => players.All(x => x.Id != p.Id)));
 
+        // "LeBron Lakers Celtics": the teams aren't playing each other so much as saying which of his games.
+        if (paired && players.Count > 0) (team, opponent) = (unopposed[0].Team, null);
+
         // "Steph lighting up the Celtics": a team the player was never on can only be the opponent.
         if (players.Count > 0 && team is { } other && opponent is null && !players.Any(p => db.PlayedFor(p.Id, other.Id))) (team, opponent) = (null, other);
 
@@ -569,7 +603,7 @@ public static class StatQueryParser
         var saysPlayers = players.Count > 0 || rookies || position is not null || leaders || Regex.IsMatch(t, @"\bplayers?\b|\bwho\b|\banyone\b|\bsomeone\b|\bguys?\b");
         if (whoWon || winTotal > 0) saysPlayers = players.Count > 0;
         var teams = saysTeams || !saysPlayers && (teamsHinted
-            || team is not null && conditions.Count == 0 && sort is null
+            || team is not null && conditions.Count == 0 && sort is null or StatNames.Date
             || conditions.Any(c => c.Stat == "PTS" && c.Op != StatOp.Under && c.Op != StatOp.AtMost && c.Value is >= 75 and < 250));
 
         // Numbers no player reaches in one game can only be totals.
@@ -653,7 +687,7 @@ public static class StatQueryParser
         // The Finals come once a year: a question about them means all of them, unless it asks who was best.
         if (round is not null && (show != StatShow.Averages || players.Count > 0)) period ??= StatPeriod.AllTime;
         period ??= DefaultPeriod(db, today, type, players);
-        if (period is { LastGames: not null, FirstSeason: null } && DefaultPeriod(db, today, type, players) is { FirstSeason: { } only })
+        if (period is { LastGames: not null, FirstSeason: null } && opponent is null && DefaultPeriod(db, today, type, players) is { FirstSeason: { } only })
             period = period with { FirstSeason = only, LastSeason = only };
         if (type is null && !faceOff && show is StatShow.Averages or StatShow.Totals or StatShow.Streaks) type = SeasonTypes.Regular;
         var meaningful = conditions.Count > 0 || sort is not null || players.Count > 0 || team is not null || opponent is not null

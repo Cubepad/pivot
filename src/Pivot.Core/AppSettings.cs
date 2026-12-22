@@ -43,6 +43,8 @@ public sealed partial class AppSettings : ObservableObject
                 Animations = db.GetSetting("app.animations") != "false";
                 GamePreviews = db.GetSetting("app.game_previews") != "false";
                 OnDeviceAi = db.GetSetting("search.on_device_ai") != "false";
+                AiAsked = Tally(db.GetSetting("search.ai_asked"));
+                AiHelped = Math.Min(Tally(db.GetSetting("search.ai_helped")), AiAsked);
                 LiveScores = db.GetSetting("live.scores") != "false";
                 FetchResults = db.GetSetting("live.fetch_results") != "false";
                 FullBoxScores = db.GetSetting("app.full_box_scores") == "true";
@@ -77,6 +79,18 @@ public sealed partial class AppSettings : ObservableObject
 
     /// <summary>Whether advanced search may use Windows' on-device model.</summary>
     [ObservableProperty] public partial bool OnDeviceAi { get; set; } = true;
+
+    /// <summary>How many advanced searches the model was asked about, and how many of them it changed for the better. Only the
+    /// counts are kept, never the questions. Not a choice, so <see cref="Reset"/> leaves them.</summary>
+    [ObservableProperty] public partial int AiAsked { get; private set; }
+    [ObservableProperty] public partial int AiHelped { get; private set; }
+
+    /// <summary>Counts one question the model answered.</summary>
+    public void CountAi(bool helped)
+    {
+        AiAsked++;
+        if (helped) AiHelped++;
+    }
 
     /// <summary>Whether games being played show their score, quarter and clock.</summary>
     [ObservableProperty] public partial bool LiveScores { get; set; } = true;
@@ -116,6 +130,8 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnAnimationsChanged(bool value) => Save("app.animations", value ? "true" : "false");
     partial void OnGamePreviewsChanged(bool value) => Save("app.game_previews", value ? "true" : "false");
     partial void OnOnDeviceAiChanged(bool value) => Save("search.on_device_ai", value ? "true" : "false");
+    partial void OnAiAskedChanged(int value) => Save("search.ai_asked", value.ToString(CultureInfo.InvariantCulture));
+    partial void OnAiHelpedChanged(int value) => Save("search.ai_helped", value.ToString(CultureInfo.InvariantCulture));
     partial void OnLiveScoresChanged(bool value) => Save("live.scores", value ? "true" : "false");
     partial void OnFetchResultsChanged(bool value) => Save("live.fetch_results", value ? "true" : "false");
     partial void OnFullBoxScoresChanged(bool value) => Save("app.full_box_scores", value ? "true" : "false");
@@ -124,6 +140,8 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnPlayersRegularsOnlyChanged(bool value) => Save("players.regulars_only", value ? "true" : "false");
     partial void OnEraChanged(SeasonEra value) => Save("search.era", value.ToString());
     partial void OnSyncEveryMinutesChanged(int value) => Save("sync.every_minutes", value.ToString(CultureInfo.InvariantCulture));
+
+    private static int Tally(string? stored) => int.TryParse(stored, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
     private static string OneOf(IReadOnlyList<string> choices, string? stored) => stored is not null && choices.Contains(stored) ? stored : choices[0];
 

@@ -6,8 +6,11 @@ namespace Pivot.Core.Teams;
 /// </summary>
 public static class SurfacePixels
 {
-    /// <summary>The most a pixel's channels move from the exact gradient, in 0-255 steps, before rounding.</summary>
-    public const double Grain = 1.5;
+    /// <summary>
+    /// The most a pixel's channels move from the exact gradient, in 0-255 steps, before rounding. Half a step is just
+    /// enough: every pixel is one of the two nearest colours, in the right share, so there are no bands and no visible grain.
+    /// </summary>
+    public const double Grain = 0.5;
 
     /// <summary>BGRA pixels, row by row from the top-left, 4 bytes each, fully opaque. The same input gives the same pixels.</summary>
     public static byte[] Render(SurfaceSpec spec, int width, int height)
@@ -36,7 +39,7 @@ public static class SurfacePixels
     }
 
     /// <summary>The blended colour at <paramref name="offset"/> along the gradient, unrounded.</summary>
-    static (double R, double G, double B) At(SurfaceSpec spec, double offset)
+    internal static (double R, double G, double B) At(SurfaceSpec spec, double offset)
     {
         var stops = spec.Stops;
         var next = 0;

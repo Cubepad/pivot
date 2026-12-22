@@ -16,11 +16,14 @@ public sealed class StatSearchViewModelTests : IDisposable
         public string? Answer { get; set; }
         public Exception? Fault { get; set; }
         public int Asked { get; private set; }
+        /// <summary>Never answers; only cancelling ends it.</summary>
+        public bool Hold { get; set; }
         public void Prepare() { }
         public Task<bool> SetUpAsync(CancellationToken ct) { State = LocalModelState.Ready; return Task.FromResult(true); }
         public Task<string?> AskAsync(string prompt, CancellationToken ct)
         {
             Asked++;
+            if (Hold) return Task.Delay(Timeout.Infinite, ct).ContinueWith<string?>(_ => throw new OperationCanceledException(ct), CancellationToken.None);
             return Fault is null ? Task.FromResult(Answer) : Task.FromException<string?>(Fault);
         }
     }
@@ -41,6 +44,48 @@ public sealed class StatSearchViewModelTests : IDisposable
     }
 
     public void Dispose() => File.Delete(_path);
+
+    [Theory]
+    [InlineData("players under 30 points this month", null, StatReading.Words, "Built-in reader", 0, 0)]
+    [InlineData("flambeed for forty this season", "players with at least 40 points this season", StatReading.Model, "On-device AI helped: it read this as \u201cplayers with at least 40 points this season\u201d", 1, 1)]
+    [InlineData("flummoxed with 20 points", "none", StatReading.Tried, "On-device AI tried, no change", 1, 0)]
+    public async Task EverySearch_SaysWhoReadIt_AndCountsTheModel(string question, string? answer, StatReading reading, string text, int asked, int helped)
+    {
+        (_model.State, _model.Answer) = (LocalModelState.Ready, answer);
+        Create();
+        var settings = new AppSettings(Open);
+        var vm = new StatSearchViewModel(Open, () => Today, a => a(), _model, settings);
+        await vm.Ask(question);
+        Assert.Equal((reading, text), (vm.Reading, vm.ReaderText));
+        Assert.Equal((asked, helped), (settings.AiAsked, settings.AiHelped));
+        var later = new AppSettings(Open);
+        Assert.Equal((asked, helped), (later.AiAsked, later.AiHelped)); // kept
+        later.Reset();
+        Assert.Equal(asked, later.AiAsked);
+        // A filter taken out, and the page coming back, are not read again.
+        if (vm.Query is { } query) await vm.Change(query with { Conditions = [] });
+        Assert.Equal((text, asked), (vm.ReaderText, settings.AiAsked));
+        vm.Restore(question, StatReading.Tried, "");
+        Assert.Equal("On-device AI tried, no change", vm.ReaderText);
+    }
+
+    [Fact]
+    public async Task AFailingModelCountsAsTried_AndACancelledQuestionNotAtAll()
+    {
+        _model.State = LocalModelState.Ready;
+        Create();
+        var settings = new AppSettings(Open);
+        var vm = new StatSearchViewModel(Open, () => Today, a => a(), _model, settings);
+        _model.Fault = new InvalidOperationException("busy");
+        await vm.Ask("flummoxed with 20 points");
+        Assert.Equal((StatReading.Tried, 1, 0), (vm.Reading, settings.AiAsked, settings.AiHelped));
+        _model.Hold = true;
+        var asking = vm.Ask("flummoxed with 30 points");
+        while (_model.Asked < 2) await Task.Delay(5);
+        vm.Cancel();
+        await asking;
+        Assert.Equal((1, 0), (settings.AiAsked, settings.AiHelped));
+    }
 
     [Fact]
     public async Task AnUnderstoodQuestion_NeverAsksTheModel()
@@ -71,7 +116,7 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
         _model.Answer = "players with over 20 points and zero steals this month"; // LeBron had one
         var vm = Create();
         await vm.Ask("over 20 points with a squeaky clean sheet this month");
-        Assert.Equal((1, StatReading.Words, "1 game by 1 player"), (_model.Asked, vm.Reading, vm.CountText));
+        Assert.Equal((1, StatReading.Tried, "1 game by 1 player"), (_model.Asked, vm.Reading, vm.CountText));
         Assert.Equal(["Player games", "Over 20 points", "This month"], vm.Chips.Select(c => c.Text));
         Assert.NotEqual("", vm.Unread);
     }
@@ -107,7 +152,7 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
         var vm = Create();
         await vm.Ask("big fellas lights out from deep this month");
         Assert.DoesNotContain(vm.Chips, c => c.Text is "LeBron James" or "Home games" or "At least 30 points" or "No turnovers");
-        Assert.Equal((StatReading.Words, "big, fellas, lights, out"), (vm.Reading, vm.Unread));
+        Assert.Equal((StatReading.Tried, "big, fellas, lights, out"), (vm.Reading, vm.Unread));
     }
 
     [Theory]
@@ -123,7 +168,7 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
         (_model.State, _model.Answer) = (LocalModelState.Ready, answer);
         var vm = Create();
         await vm.Ask("flummoxed with 20 points");
-        Assert.Equal((StatReading.Words, "flummoxed", false), (vm.Reading, vm.Unread, vm.NotUnderstood));
+        Assert.Equal((StatReading.Tried, "flummoxed", false), (vm.Reading, vm.Unread, vm.NotUnderstood));
         Assert.NotNull(vm.Result);
         await vm.Ask("weather");
         Assert.True(vm.NotUnderstood);
@@ -162,7 +207,7 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
         var vm = Create();
         await vm.Ask("most turnovers flummoxed at home");
         Assert.Equal((1, "TOV", "", "flummoxed"), (_model.Asked, vm.Query!.Sort, vm.ReadAs, vm.Unread));
-        Assert.Equal(StatReading.Words, vm.Reading);
+        Assert.Equal(StatReading.Tried, vm.Reading);
     }
 
     [Theory]

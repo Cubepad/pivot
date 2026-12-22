@@ -4,8 +4,8 @@ using Pivot.Core.StatSearch;
 
 namespace Pivot.Core.ViewModels;
 
-/// <summary>How the question on the page was read.</summary>
-public enum StatReading { Words, Model }
+/// <summary>How the question on the page was read: by the parser alone, with the model's help, or with the model asked in vain.</summary>
+public enum StatReading { Words, Model, Tried }
 
 /// <summary>
 /// The advanced search results: reads the question, asks the on-device model only when some of it wasn't understood, runs
@@ -30,6 +30,13 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<StatChip> _chips = [];
     [ObservableProperty] private string _countText = "";
     [ObservableProperty] private StatReading _reading;
+    /// <summary>Who read the question, in words. Every search says so, so that it shows whether the model is worth having.</summary>
+    public string ReaderText => Reading switch
+    {
+        StatReading.Model => $"On-device AI helped: it read this as \u201c{ReadAs}\u201d",
+        StatReading.Tried => "On-device AI tried, no change",
+        _ => "Built-in reader",
+    };
     /// <summary>Words nobody understood, for "Didn't understand: …"; empty when all is well.</summary>
     [ObservableProperty] private string _unread = "";
     /// <summary>The model's plainer wording of the question, when it was used; empty otherwise.</summary>
@@ -70,7 +77,8 @@ public partial class StatSearchViewModel : ObservableObject
             // Words that are understood but can't be answered are not worth the model's time.
             var stuck = read.Puzzling;
             var state = stuck && Question.Length > 0 ? SafeState() : LocalModelState.Unavailable;
-            if (state == LocalModelState.Ready)
+            var asked = state == LocalModelState.Ready;
+            if (asked)
             {
                 // What could be read shows at once; the model's additions follow in a few seconds.
                 first = read.Meaningful ? Run(read.Query) : null;
@@ -102,7 +110,8 @@ public partial class StatSearchViewModel : ObservableObject
             if (helped && result is { Total: 0 } && first is { Total: > 0 }) (helped, query, result) = (false, read.Query, first);
             Post(version, () =>
             {
-                Reading = helped ? StatReading.Model : StatReading.Words;
+                Reading = helped ? StatReading.Model : asked ? StatReading.Tried : StatReading.Words;
+                if (asked) _settings?.CountAi(helped); // a question left before its answer never gets here
                 ReadAs = helped ? reworded ?? "" : "";
                 // Once the model has had its say, only what Pivot has no data for is left out.
                 Unread = query is null ? "" : string.Join(", ", helped ? read.Impossible : read.Unread);

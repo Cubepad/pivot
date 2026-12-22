@@ -213,3 +213,6 @@ The app is built mainly for the owner's own use, and for weekly use: checking pl
 - **Team overview:** one line for the season, then the team's stats with their place in the league, beside the next and latest games.
 - **Comparisons:** both sides face each other in short sections, and the better number is marked. For players, makes and tries stand beside their percentage instead of in rows of their own.
 - **League places on the player page:** each main number shows its place that season, ranked exactly as the Players tab does (half of the busiest player's games, and a minimum of shots for percentages).
+- **Page backgrounds:** a team's or game's colours are drawn at half the screen's own pixels, off the UI thread, over the small picture that shows at once. The grain is half a colour step: no bands and no visible speckle. Cards keep the small picture.
+- **"Last" in advanced search:** "last game", "last win" and "last beat" mean newest first over all seasons, for the players or teams named; "last 5 games" stays a period. Two teams side by side are one against the other.
+- **Who read the question:** every advanced search says whether the built-in reader did it, the on-device AI helped, or it tried and changed nothing. Settings shows how often it was asked and helped; only those two counts are kept.

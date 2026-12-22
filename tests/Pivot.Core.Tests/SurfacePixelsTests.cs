@@ -61,6 +61,24 @@ public class SurfacePixelsTests
         Assert.True(Enumerable.Range(0, 100).Select(y => Pixel(p, 100, 50, y).G).Distinct().Count() > 1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void No_pixel_is_more_than_one_step_off_and_together_they_show_the_exact_colour(bool dark)
+    {
+        // A slow gradient over a wide page: rounded without grain, each colour would be a band several pixels wide.
+        var spec = TeamSurface.ForGame(Boston, Lakers, "2024-25", dark);
+        const int width = 1440, height = 400;
+        var p = SurfacePixels.Render(spec, width, height);
+        for (var x = 0; x < width; x += 7)
+        {
+            var greens = Enumerable.Range(0, height).Select(y => Pixel(p, width, x, y).G).ToList();
+            Assert.InRange(greens.Max() - greens.Min(), 0, 1); // no speckle
+            var around = SurfacePixels.At(spec, (x + 0.5) / width).G;
+            Assert.InRange(greens.Average(), around - 0.12, around + 0.12); // no band
+        }
+    }
+
     [Fact]
     public void Text_stays_readable_on_every_pixel()
     {

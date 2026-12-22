@@ -53,6 +53,19 @@ public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchD
         Assert.Equal((2, 34.0), (r.Rows[0].Games, r.Rows[0].Values["PTS"]!.Value));
     }
 
+    [Theory]
+    [InlineData("last game lakers beat the celtics", "A D")]
+    [InlineData("last lakers celtics game", "B A D")]
+    [InlineData("last time the lakers lost to the celtics", "B")]
+    [InlineData("lakers last game", "B A C D")]
+    [InlineData("lakers celtics last 5 games", "A D B")] // meetings are rare: over the seasons
+    public void TheLastMeeting_ComesFirst(string text, string games)
+    {
+        var r = Run(text);
+        Assert.Equal(games, string.Join(' ', r.Rows.Select(x => x.GameId)));
+        Assert.All(r.Rows, x => Assert.Equal("Los Angeles Lakers", x.Name));
+    }
+
     [Fact]
     public void Counts_RankByMatchingGames()
     {

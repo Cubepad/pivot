@@ -180,13 +180,13 @@ public sealed partial class StatSearchPage : Page, IPageState
             EmptyTitle.Text = vm.NotUnderstood ? "Pivot didn't understand that" : "Nothing matches";
             EmptyDetail.Text = vm.NotUnderstood ? (vm.Missing.Length > 0 ? vm.Missing + " " : "") + "Ask about players or teams, their stats and when. For example:"
                 : "Take out a filter above, or search all time.";
+            EmptyReader.Text = vm.ReaderText;
             ExamplesPanel.Visibility = Visible(vm.NotUnderstood);
         }
 
         if (!found) return;
         var more = result!.Total > result.Rows.Count ? $" · showing the first {result.Rows.Count}" : "";
-        CountText.Text = vm.CountText + more + (vm.Reading == StatReading.Model ? " · On-device AI read this as \u201c" + vm.ReadAs + "\u201d" : "")
-            + (vm.Thinking ? " · Reading the rest with on-device AI…" : "");
+        CountText.Text = vm.CountText + more + " · " + (vm.Thinking ? "Reading the rest with on-device AI…" : vm.ReaderText);
         if (ReferenceEquals(_rendered, result)) return;
         _rendered = result;
         _columns = [];

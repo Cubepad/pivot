@@ -122,7 +122,7 @@
     </Page.Resources>
 
     <Grid Padding="{StaticResource PagePadding}">
-        <controls:TeamSurfaceLayer x:Name="Surface" Margin="-32,-24,-32,0" Grid.RowSpan="100" Grid.ColumnSpan="100"
+        <controls:TeamSurfaceLayer x:Name="Surface" Sharp="True" Margin="-32,-24,-32,0" Grid.RowSpan="100" Grid.ColumnSpan="100"
                                   IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
         <!-- Not found -->
         <controls:PageColumn>
