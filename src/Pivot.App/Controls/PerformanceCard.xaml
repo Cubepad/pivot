@@ -20,8 +20,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Border x:Name="Accent" Grid.RowSpan="3" Width="4" CornerRadius="2" />
+            <controls:TeamTile x:Name="Tile" Grid.Column="1" Width="76" Height="76" Visibility="Collapsed" />
             <controls:Headshot x:Name="Photo" Grid.Column="1" Size="48" />
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+            <StackPanel x:Name="Who" Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                 <HyperlinkButton x:Name="NameLink" Padding="0" Click="Player_Click" ToolTipService.ToolTip="Open player page">
                     <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </HyperlinkButton>

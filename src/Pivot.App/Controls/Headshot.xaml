@@ -8,14 +8,15 @@
 
     <Grid x:Name="Root" Width="32" Height="32">
         <!-- Placeholder: a circle with the player's initials. Collapsed once the photo applies, so it can't show through. -->
-        <Ellipse Fill="{ThemeResource ControlFillColorSecondaryBrush}" />
+        <Ellipse x:Name="Circle" Fill="{ThemeResource ControlFillColorSecondaryBrush}" />
         <TextBlock x:Name="InitialsText" HorizontalAlignment="Center" VerticalAlignment="Center"
                    FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    AutomationProperties.AccessibilityView="Raw" />
-        <Ellipse x:Name="Photo" Opacity="0" AutomationProperties.AccessibilityView="Raw">
-            <Ellipse.Fill>
+        <!-- A circle: its corners are half its size. -->
+        <Rectangle x:Name="Photo" Opacity="0" AutomationProperties.AccessibilityView="Raw">
+            <Rectangle.Fill>
                 <ImageBrush x:Name="PhotoBrush" Stretch="UniformToFill" />
-            </Ellipse.Fill>
-        </Ellipse>
+            </Rectangle.Fill>
+        </Rectangle>
     </Grid>
 </UserControl>

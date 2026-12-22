@@ -30,7 +30,7 @@ public sealed partial class TeamCard : UserControl
     {
         if (Item is not { } item) return;
         var team = item.Team;
-        Backdrop.SetTeam(team.TeamId, item.Season, team.Abbr);
+        Tile.SetTeam(team.TeamId, item.Season);
         (Logo.Abbreviation, Logo.Season, Logo.TeamId) = (team.Abbr, item.Season, team.TeamId);
         NameText.Text = team.Name;
         RecordText.Text = team.RecordText.Replace('-', '\u2013');

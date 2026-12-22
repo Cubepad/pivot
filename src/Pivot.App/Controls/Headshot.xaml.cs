@@ -22,6 +22,9 @@ public sealed partial class Headshot : UserControl
     public static readonly DependencyProperty SizeProperty = DependencyProperty.Register(
         nameof(Size), typeof(double), typeof(Headshot), new PropertyMetadata(32d, (d, _) => ((Headshot)d).ApplySize()));
 
+    public static readonly DependencyProperty IsCutoutProperty = DependencyProperty.Register(
+        nameof(IsCutout), typeof(bool), typeof(Headshot), new PropertyMetadata(false, (d, _) => ((Headshot)d).ApplySize()));
+
     private readonly ImageLoader _loader;
     private Storyboard? _fade;
 
@@ -38,8 +41,13 @@ public sealed partial class Headshot : UserControl
     public string DisplayName { get => (string)GetValue(DisplayNameProperty); set => SetValue(DisplayNameProperty, value); }
     public double Size { get => (double)GetValue(SizeProperty); set => SetValue(SizeProperty, value); }
 
+    /// <summary>No circle: the player stands on whatever is behind, for example a <see cref="TeamTile"/>.</summary>
+    public bool IsCutout { get => (bool)GetValue(IsCutoutProperty); set => SetValue(IsCutoutProperty, value); }
+
     private void ApplySize()
     {
+        Photo.RadiusX = Photo.RadiusY = IsCutout ? TeamTile.Corner : Size / 2;
+        Circle.Visibility = IsCutout ? Visibility.Collapsed : Visibility.Visible;
         Root.Width = Root.Height = Size;
         InitialsText.FontSize = Math.Max(8, Size * 0.38);
     }
