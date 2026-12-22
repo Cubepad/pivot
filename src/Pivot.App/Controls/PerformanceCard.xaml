@@ -7,7 +7,7 @@
 
     <!-- Who, the three headline numbers, the shooting, and the game it was in. Filled in by Render. -->
     <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click">
-        <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
+        <Grid x:Name="Body" ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -22,7 +22,7 @@
             <Border x:Name="Accent" Grid.RowSpan="3" Width="4" CornerRadius="2" />
             <controls:Headshot x:Name="Photo" Grid.Column="1" Size="48" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                <HyperlinkButton Padding="0" Click="Player_Click" ToolTipService.ToolTip="Open player page">
+                <HyperlinkButton x:Name="NameLink" Padding="0" Click="Player_Click" ToolTipService.ToolTip="Open player page">
                     <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </HyperlinkButton>
                 <TextBlock x:Name="GameLine" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -5,7 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
     xmlns:vm="using:Pivot.Core.ViewModels"
-    xmlns:views="using:Pivot.App.Views">
+    NavigationCacheMode="Enabled">
 
     <Page.Resources>
         <Style x:Key="HintStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
@@ -17,30 +17,8 @@
             <Setter Property="Margin" Value="0,0,0,2" />
         </Style>
 
-        <DataTemplate x:Key="TeamTemplate" x:DataType="views:TeamTileItem">
-            <controls:Card IsClickable="True" Tag="{x:Bind TeamId}" Click="Team_Click"
-                           ToolTipService.ToolTip="Open team page" AutomationProperties.Name="{x:Bind AutomationName}">
-                <Grid ColumnSpacing="{StaticResource Space16}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Border Width="4" Background="{x:Bind Accent}" CornerRadius="2" />
-                    <controls:TeamLogo Grid.Column="1" TeamId="{x:Bind TeamId}" Season="{x:Bind Season}"
-                                       Abbreviation="{x:Bind Abbr}" Size="48" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="2" Spacing="{StaticResource Space4}" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Bind Record}" Typography.NumeralAlignment="Tabular" />
-                    </StackPanel>
-                    <Button Grid.Column="3" Width="32" Height="32" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0"
-                            Tag="{x:Bind TeamId}" Click="Star_Click" ToolTipService.ToolTip="Remove from favourites"
-                            AutomationProperties.Name="{x:Bind StarLabel}">
-                        <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                    </Button>
-                </Grid>
-            </controls:Card>
+        <DataTemplate x:Key="TeamTemplate" x:DataType="controls:TeamCardItem">
+            <controls:TeamCard Item="{x:Bind}" Click="Team_Click" StarClick="Star_Click" />
         </DataTemplate>
 
         <DataTemplate x:Key="GameTemplate" x:DataType="vm:GameListItem">
@@ -51,35 +29,16 @@
         </DataTemplate>
 
         <DataTemplate x:Key="PerformanceTemplate" x:DataType="vm:SavedPerformance">
-            <controls:PerformanceCard Performance="{x:Bind}" />
+            <controls:PerformanceCard Performance="{x:Bind}" Featured="True" />
         </DataTemplate>
 
         <!-- A favourite player: the same card, with a star to unpin them. -->
         <DataTemplate x:Key="PlayerTemplate" x:DataType="vm:SavedPerformance">
-            <controls:PerformanceCard Performance="{x:Bind}" ShowStar="True" StarClick="PlayerStar_Click" />
+            <controls:PerformanceCard Performance="{x:Bind}" Featured="True" ShowStar="True" StarClick="PlayerStar_Click" />
         </DataTemplate>
 
         <DataTemplate x:Key="ComparisonTemplate" x:DataType="vm:SavedItem">
-            <controls:Card IsClickable="True" Tag="{x:Bind Id}" Click="Comparison_Click"
-                           ToolTipService.ToolTip="Open in Compare" AutomationProperties.Name="{x:Bind views:SavedPage.OpenLabel(Name, PlayersText)}">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        <TextBlock Text="{x:Bind PlayersText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                        <TextBlock Text="{x:Bind views:SavedPage.DetailLabel(Mode, CreatedAt)}" Style="{StaticResource CaptionTextBlockStyle}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Tag="{x:Bind Id}" Click="Delete_Click" VerticalAlignment="Top"
-                            Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0"
-                            ToolTipService.ToolTip="Delete" AutomationProperties.Name="{x:Bind views:SavedPage.DeleteLabel(Name)}">
-                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
-                    </Button>
-                </Grid>
-            </controls:Card>
+            <controls:ComparisonCard Item="{x:Bind}" Click="Comparison_Click" DeleteClick="Delete_Click" />
         </DataTemplate>
     </Page.Resources>
 

@@ -34,7 +34,6 @@ public sealed partial class SavedPage : Page, IPageState
         InitializeComponent();
         _scroll = new ScrollRestore(() => ContentScroll);
         ViewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SavedViewModel.Games)) RenderGames(); }; // a preview's flow arrived
-        ActualThemeChanged += (_, _) => Render(); // the accent bars are theme-specific
         Loaded += (_, _) =>
         {
             Bindings.Initialize(); // re-hooks x:Bind after StopTracking; no-op otherwise
@@ -52,6 +51,7 @@ public sealed partial class SavedPage : Page, IPageState
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _scroll.Request(0); // the page is kept between visits; Back asks for its own place after this
         Load();
     }
 
@@ -73,8 +73,7 @@ public sealed partial class SavedPage : Page, IPageState
 
     private void Render()
     {
-        Show(TeamsList, TeamsHint, TeamsCount, ViewModel.Teams.Select(t => new TeamTileItem(t.TeamId, t.Name, t.Abbr, t.RecordText,
-            TeamBrushes.Visible(t.TeamId, ViewModel.Season, ActualTheme), TeamTileItem.AutomationOf(t.Name, t.RecordText, true), ViewModel.Season, true)).ToList());
+        Show(TeamsList, TeamsHint, TeamsCount, ViewModel.Teams.Select(t => new TeamCardItem(t, ViewModel.Season)).ToList());
         Show(PlayersList, PlayersHint, PlayersCount, ViewModel.Players.ToList());
         Show(PerformancesList, PerformancesHint, PerformancesCount, ViewModel.Performances.ToList());
         RenderGames();
@@ -122,7 +121,7 @@ public sealed partial class SavedPage : Page, IPageState
 
     private void Star_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: int id } || ViewModel.Teams.FirstOrDefault(t => t.TeamId == id) is not { } team) return;
+        if (sender is not TeamCard { Item.Team: { TeamId: var id } team }) return;
         SetFavourite(id, false);
         OfferUndo($"{team.Name} removed from favourites", () => SetFavourite(id, true));
     }
@@ -168,7 +167,7 @@ public sealed partial class SavedPage : Page, IPageState
 
     private void Team_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: int id }) _navigator.Go("Team", new TeamRef(id, ViewModel.Season.Length > 0 ? ViewModel.Season : null));
+        if (sender is TeamCard { Item.Team.TeamId: var id }) _navigator.Go("Team", new TeamRef(id, ViewModel.Season.Length > 0 ? ViewModel.Season : null));
     }
 
     private void Game_Click(object sender, RoutedEventArgs e)
@@ -178,16 +177,9 @@ public sealed partial class SavedPage : Page, IPageState
 
     private void Game_FlowWanted(object? sender, FlowWantedEventArgs e) => e.Result = ViewModel.RequestFlow(e.GameId);
 
-    public static string DetailLabel(string mode, DateTimeOffset createdAt) =>
-        $"{mode switch { "HeadToHead" => "Head-to-head", "Career" => "Career", _ => "This season" }} \u00b7 {createdAt.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)}";
-
-    public static string OpenLabel(string name, string players) => $"{name}, {players}, open in Compare";
-
-    public static string DeleteLabel(string name) => $"Delete {name}";
-
     private void Comparison_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: long id } || ViewModel.Items.FirstOrDefault(i => i.Id == id) is not { } item) return;
+        if (sender is not ComparisonCard { Item: { Id: var id } item }) return;
         try
         {
             SavedComparison? saved;
@@ -206,7 +198,7 @@ public sealed partial class SavedPage : Page, IPageState
     /// <summary>Deleting can't be undone, so it asks first in a flyout on the button.</summary>
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: long id } button) return;
+        if (sender is not ComparisonCard { Item.Id: var id } card) return;
         var flyout = new Flyout();
         var delete = new Button { Content = "Delete", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var cancel = new Button { Content = "Cancel" };
@@ -227,7 +219,7 @@ public sealed partial class SavedPage : Page, IPageState
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { delete, cancel } },
             },
         };
-        flyout.ShowAt(button);
+        flyout.ShowAt(card.DeleteTarget);
     }
 
     private void ShowError(string title, Exception ex)

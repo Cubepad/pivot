@@ -19,6 +19,11 @@ public sealed partial class PerformanceCard : UserControl
     public static readonly DependencyProperty ShowStarProperty = DependencyProperty.Register(
         nameof(ShowStar), typeof(bool), typeof(PerformanceCard), new PropertyMetadata(false, (d, _) => ((PerformanceCard)d).Render()));
 
+    public static readonly DependencyProperty FeaturedProperty = DependencyProperty.Register(
+        nameof(Featured), typeof(bool), typeof(PerformanceCard), new PropertyMetadata(false, (d, _) => ((PerformanceCard)d).Feature()));
+
+    private CardBackdrop? _backdrop; // a featured card's
+
     public PerformanceCard()
     {
         InitializeComponent();
@@ -29,7 +34,21 @@ public sealed partial class PerformanceCard : UserControl
 
     public bool ShowStar { get => (bool)GetValue(ShowStarProperty); set => SetValue(ShowStarProperty, value); }
 
+    /// <summary>The Saved page's look: on the team's colours and logo, with a larger photo, in place of the strip at the left.</summary>
+    public bool Featured { get => (bool)GetValue(FeaturedProperty); set => SetValue(FeaturedProperty, value); }
+
     public event RoutedEventHandler? StarClick;
+
+    private void Feature()
+    {
+        _backdrop = Featured ? new CardBackdrop { LogoSize = 208 } : null;
+        Root.Surface = _backdrop;
+        Accent.Visibility = Featured ? Visibility.Collapsed : Visibility.Visible;
+        Body.Margin = new Thickness(Featured ? -Body.ColumnSpacing : 0, 0, 0, 0); // the empty strip's column keeps its spacing
+        Photo.Size = Featured ? 64 : 48;
+        NameText.FontSize = Featured ? 16 : 14;
+        Render();
+    }
 
     private void Render()
     {
@@ -37,6 +56,7 @@ public sealed partial class PerformanceCard : UserControl
         var played = p.GameId.Length > 0;
         var whenPlayed = played ? Visibility.Visible : Visibility.Collapsed;
         Accent.Background = TeamBrushes.Visible(p.TeamId, p.Season, ActualTheme);
+        _backdrop?.SetTeam(p.TeamId, p.Season, p.TeamAbbr);
         Photo.DisplayName = p.Name;
         Photo.PlayerId = p.PlayerId;
         NameText.Text = p.Name;

@@ -77,7 +77,11 @@ public sealed partial class MainWindow : Window
             UpdateTitleBar();
             UpdateCaptionColors();
         };
-        AppTitleBar.ActualThemeChanged += (_, _) => UpdateCaptionColors();
+        AppTitleBar.ActualThemeChanged += (_, _) =>
+        {
+            UpdateCaptionColors();
+            navigator.ForgetPages();
+        };
 
         // The status depends on the clock ("5 min ago"): re-read it every minute.
         _lastUpdatedTimer = DispatcherQueue.CreateTimer();
@@ -165,6 +169,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Below this the box can no longer stay centred between equal sides, and takes the space between them instead.</summary>
     private const double MinCentredBoxWidth = 280;
 
+    /// <summary>A window narrower than this drops the app's name and the status from the title bar.</summary>
+    private const double TightWidth = 820;
+
     /// <summary>The box with its advanced search switch: a whole question fits.</summary>
     private const double MaxBoxWidth = 760;
 
@@ -185,6 +192,9 @@ public sealed partial class MainWindow : Window
         var inset = AppWindow.TitleBar.RightInset / scale;
         var rightMargin = new Thickness(8, 0, inset + 8, 0);
         if (TitleRight.Margin != rightMargin) TitleRight.Margin = rightMargin;
+
+        // In a narrow window the search box needs the room more than the app's name and the status do.
+        AppNameText.Visibility = StatusArea.Visibility = width < TightWidth ? Visibility.Collapsed : Visibility.Visible;
 
         const double gap = 16;
         var left = TitleLeft.ActualWidth + TitleLeft.Margin.Left + TitleLeft.Margin.Right;

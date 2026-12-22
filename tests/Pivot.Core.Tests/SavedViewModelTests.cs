@@ -43,6 +43,33 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal(new[] { older }, vm.Items.Select(i => i.Id));
     }
 
+    [Fact]
+    public void A_comparison_has_each_players_averages()
+    {
+        AddGame(); // Ann: 28, 10 and 9 for Boston in 2025-26; Bob has never played
+        long season, career, head;
+        using (var db = Open())
+        {
+            db.UpsertGames([new Game("G0", "2024-25", "Regular Season", new(2025, 1, 5), 1610612747, 1610612738, 120, 110)]);
+            db.UpsertPlayerGameLines([new PlayerGameLine("G0", 1, 1610612747, 30, 18, 4, 2, 2, 1, 1, 0, 0, 2, 10, 14, 3, 5, 5, 6, 8)]);
+            career = db.SaveComparison("Career", [1, 2], new string[2], "Career", DateTimeOffset.UnixEpoch);
+            head = db.SaveComparison("Head", [1], ["2025-26"], "HeadToHead", DateTimeOffset.UnixEpoch);
+            season = db.SaveComparison("Season", [1], ["2003-04"], "Season", DateTimeOffset.UnixEpoch);
+        }
+        var vm = new SavedViewModel(Open);
+        vm.Load();
+        IReadOnlyList<SavedFace> Faces(long id) => vm.Items.Single(i => i.Id == id).Faces!;
+
+        Assert.Equal(new SavedFace(1, "Ann One", 1610612738, "2025-26", 28, 10, 9), Faces(season).Single()); // no such season: their latest
+        Assert.Equal(new SavedFace(1, "Ann One", 1610612738, "2025-26", 23, 7, 5), Faces(career)[0]);
+        Assert.Equal(new SavedFace(2, "Bob Two", 0, "", null, null, null), Faces(career)[1]);
+        Assert.Null(Faces(head).Single().Pts);
+
+        var before = vm.Items.ToList();
+        vm.Load();
+        Assert.Equal(before, vm.Items); // read again with nothing new: equal, so the cards stay
+    }
+
     private void AddGame()
     {
         using var db = Open();

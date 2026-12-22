@@ -5,7 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
     xmlns:vm="using:Pivot.Core.ViewModels"
-    xmlns:views="using:Pivot.App.Views">
+    xmlns:views="using:Pivot.App.Views"
+    NavigationCacheMode="Enabled">
 
     <Page.Resources>
         <!-- Column widths, defined once and shared by the header row and the item template. -->

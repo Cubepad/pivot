@@ -81,6 +81,13 @@ public partial class PlayersViewModel : ObservableObject
         return Load();
     }
 
+    /// <summary>Back to how the page opens; the caller loads. For a page kept between visits.</summary>
+    public void Reset()
+    {
+        (Season, GameType, Ranking) = (SeasonOptions[0], AllGames, Rankings[0]);
+        (Totals, Count) = (false, FirstCount);
+    }
+
     /// <summary>Runs the ranking off the calling thread; the newest request wins. Never faults: failures land in <see cref="Error"/>.</summary>
     public Task Load()
     {

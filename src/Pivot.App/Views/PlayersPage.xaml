@@ -4,7 +4,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
-    xmlns:views="using:Pivot.App.Views">
+    xmlns:views="using:Pivot.App.Views"
+    NavigationCacheMode="Enabled">
 
     <Grid Padding="{StaticResource PagePadding}" RowSpacing="{StaticResource Space12}">
         <Grid.RowDefinitions>

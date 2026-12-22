@@ -20,8 +20,8 @@ internal sealed class ScrollRestore(Func<ScrollViewer?> find)
     /// <summary>Drops a restore that is still waiting: the user changed the page's choices, so the old offset no longer fits.</summary>
     public void Cancel() => _pending = null;
 
-    /// <summary>Asks for this offset to be applied by the next successful <see cref="TryApply"/>.</summary>
-    public void Request(double offset) => _pending = offset > 0 ? offset : null;
+    /// <summary>Asks for this offset to be applied by the next successful <see cref="TryApply"/>. 0 counts too: a page kept between visits is still where it was left.</summary>
+    public void Request(double offset) => _pending = offset;
 
     /// <summary>True when nothing is waiting (it was applied now or before); false while the scroller has no layout yet.</summary>
     public bool TryApply()

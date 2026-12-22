@@ -19,6 +19,9 @@ public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, stri
 /// <param name="Seasons">Each player's season, aligned with <paramref name="PlayerIds"/>; null means "use the player's default".</param>
 public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, IReadOnlyList<string?> Seasons, string Mode, DateTimeOffset CreatedAt);
 
+/// <summary>A player's averages, and the last team and season they cover.</summary>
+public sealed record PlayerAverages(double Pts, double Reb, double Ast, int TeamId, string Season);
+
 public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin, double? Score = null);
 
 /// <param name="StartUtc">Scheduled tip-off, from the league schedule; null when unknown.</param>

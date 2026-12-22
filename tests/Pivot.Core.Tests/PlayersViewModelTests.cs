@@ -111,6 +111,25 @@ public class PlayersViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_again_with_nothing_new_gives_the_same_table_and_reset_starts_afresh()
+    {
+        var vm = Vm();
+        await vm.Load();
+        var first = vm.Result!;
+        await vm.Load();
+        Assert.NotSame(first, vm.Result);
+        Assert.True(vm.Result!.SameAs(first));
+        await vm.RankBy("PTS");
+        await vm.ShowMore();
+        Assert.False(vm.Result!.SameAs(first));
+
+        vm.Reset();
+        await vm.Load();
+        Assert.Equal((PlayersViewModel.Rankings[0], PlayersViewModel.FirstCount), (vm.Ranking, vm.Count));
+        Assert.True(vm.Result!.SameAs(first));
+    }
+
+    [Fact]
     public async Task Playoffs_not_begun_leave_the_list_empty()
     {
         var vm = Vm();

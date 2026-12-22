@@ -4,7 +4,8 @@ using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
-public record TeamListItem(int TeamId, string Name, string Abbr, string RecordText, bool IsFavourite = false);
+public record TeamListItem(int TeamId, string Name, string Abbr, string RecordText, bool IsFavourite = false,
+    string PlaceText = "", string Streak = "");
 
 public record TeamGroup(string Conference, IReadOnlyList<TeamListItem> Teams);
 
@@ -111,7 +112,9 @@ public partial class TeamsViewModel : ObservableObject
         {
             var r = records.GetValueOrDefault(t.TeamId);
             return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}",
-                favourites.Contains(t.TeamId));
+                favourites.Contains(t.TeamId),
+                standings.TryGetValue(t.TeamId, out var s) && ConferenceOf(t) is { } conference ? $"{TeamStatText.Ordinal(s.ConfRank)} in the {conference}" : "",
+                s?.Streak ?? "");
         }
 
         string? ConferenceOf(TeamSeason t) =>

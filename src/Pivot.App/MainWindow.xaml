@@ -111,7 +111,7 @@
                 <Image Width="18" Height="18" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
                     <Image.Source><BitmapImage UriSource="ms-appx:///Assets/TitleBarIcon.png" DecodePixelWidth="18" DecodePixelType="Logical" /></Image.Source>
                 </Image>
-                <TextBlock Text="Pivot" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                <TextBlock x:Name="AppNameText" Text="Pivot" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center"
                            Margin="15,0,12,0" />
                 <Button x:Name="BackButton" Width="40" Height="32" Padding="0" IsEnabled="False"
                         ToolTipService.ToolTip="Back (Alt+Left)" AutomationProperties.Name="Back"
@@ -172,7 +172,7 @@
                 </StackPanel.Resources>
                 <!-- The text's width is fixed, so the status never resizes this column and the centred search box never
                      shifts when the status changes: a running update, games being played (with a red dot) or the age of the stats. -->
-                <Grid Width="170" Height="32" Background="Transparent" VerticalAlignment="Center"
+                <Grid x:Name="StatusArea" Width="170" Height="32" Background="Transparent" VerticalAlignment="Center"
                       ToolTipService.ToolTip="{x:Bind ViewModel.StatusDetail, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="{ThemeResource SystemFillColorCriticalBrush}" VerticalAlignment="Center"

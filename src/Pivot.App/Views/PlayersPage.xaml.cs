@@ -15,7 +15,9 @@ public sealed partial class PlayersPage : Page, IPageState
     private readonly ScrollRestore _scroll;
     private IReadOnlyList<string> _columns = [];
     private StatResult? _rendered;
+    private StatQuery? _renderedQuery;
     private bool _renderQueued;
+    private bool _left, _restored; // the page is kept between visits: seen before, and shown by Back or Forward
     private bool _filling; // the boxes are being set from the view model
 
     public PlayersViewModel ViewModel { get; }
@@ -38,12 +40,29 @@ public sealed partial class PlayersPage : Page, IPageState
         {
             _shell.SyncDataChanged -= OnSyncDataChanged; // Loaded can repeat without an Unloaded in between
             _shell.SyncDataChanged += OnSyncDataChanged;
-            if (ViewModel.Query is null && !ViewModel.Loading) _ = ViewModel.Load();
+            if (_left && !_restored) // shown again, not by Back or Forward: start afresh
+            {
+                ViewModel.Reset();
+                FillBoxes();
+                _scroll.Request(0);
+                _ = ViewModel.Load();
+            }
+            else if (ViewModel.Query is null && !ViewModel.Loading) _ = ViewModel.Load();
+            _left = _restored = false;
+            _scroll.TryApply();
         };
-        Unloaded += (_, _) => _shell.SyncDataChanged -= OnSyncDataChanged;
+        Unloaded += (_, _) =>
+        {
+            _shell.SyncDataChanged -= OnSyncDataChanged;
+            _left = true;
+        };
     }
 
-    private void OnSyncDataChanged(object? sender, EventArgs e) => _ = ViewModel.Load();
+    /// <summary>During a sync, only until there is a table to show; then once more when it ends.</summary>
+    private void OnSyncDataChanged(object? sender, EventArgs e)
+    {
+        if (!_shell.IsSyncing || ViewModel.Result is not { Rows.Count: > 0 }) _ = ViewModel.Load();
+    }
 
     private sealed record State(PlayerRanking Ranking, string Season, string GameType, bool Totals, int Count, double Scroll);
 
@@ -53,6 +72,7 @@ public sealed partial class PlayersPage : Page, IPageState
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        _restored = true;
         (ViewModel.Ranking, ViewModel.Season, ViewModel.GameType) = (s.Ranking, s.Season, s.GameType);
         (ViewModel.Totals, ViewModel.Count) = (s.Totals, s.Count);
         FillBoxes();
@@ -100,9 +120,13 @@ public sealed partial class PlayersPage : Page, IPageState
         MoreButton.Visibility = Visible(vm.CanShowMore);
         FewerButton.Visibility = Visible(vm.CanShowFewer);
         if (!found || ReferenceEquals(_rendered, vm.Result)) return;
-        _rendered = vm.Result;
-        _columns = [];
-        ShowRows();
+        var same = vm.Result!.SameAs(_rendered) && Equals(_renderedQuery, vm.Query); // read again with nothing new: the table stays
+        (_rendered, _renderedQuery) = (vm.Result, vm.Query);
+        if (!same)
+        {
+            _columns = [];
+            ShowRows();
+        }
         _scroll.TryApply();
     }
 

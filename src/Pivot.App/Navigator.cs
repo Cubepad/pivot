@@ -36,6 +36,18 @@ public sealed class Navigator
     }
 
     /// <summary>
+    /// Drops the pages kept between visits (NavigationCacheMode), so each is built anew. For a theme change: a page that isn't
+    /// on screen never hears of one, and would come back with the old theme's badges.
+    /// </summary>
+    public void ForgetPages()
+    {
+        if (_frame is not { } frame) return;
+        var size = frame.CacheSize;
+        frame.CacheSize = 0;
+        frame.CacheSize = size;
+    }
+
+    /// <summary>
     /// Tags: Home, Compare, Teams, Standings, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
     /// Game (takes a string game id), Team (takes a TeamRef), TeamCompare (takes a TeamPair) and StatSearch (takes the question).
     /// </summary>

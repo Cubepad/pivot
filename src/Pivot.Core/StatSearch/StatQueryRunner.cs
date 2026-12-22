@@ -15,7 +15,15 @@ public sealed record StatRow(int Rank, int PlayerId, string Name, int TeamId, st
     int OpponentId = 0, string OpponentAbbr = "", bool Home = false, bool Won = false, int TeamPts = 0, int OpponentPts = 0);
 
 /// <summary>The rows shown, how many matched in all, and by how many different players or teams.</summary>
-public sealed record StatResult(IReadOnlyList<StatRow> Rows, int Total, int Subjects, IReadOnlyList<string> Columns, int MinGames);
+public sealed record StatResult(IReadOnlyList<StatRow> Rows, int Total, int Subjects, IReadOnlyList<string> Columns, int MinGames)
+{
+    /// <summary>Whether both hold the same rows and columns; the records' own equality compares their lists by reference.</summary>
+    public bool SameAs(StatResult? other) => other is not null
+        && (Total, Subjects, MinGames) == (other.Total, other.Subjects, other.MinGames) && Columns.SequenceEqual(other.Columns)
+        && Rows.Count == other.Rows.Count && Rows.Zip(other.Rows).All(p =>
+            p.First with { Values = p.Second.Values } == p.Second && p.First.Values.Count == p.Second.Values.Count
+            && p.First.Values.All(v => p.Second.Values.TryGetValue(v.Key, out var value) && Equals(value, v.Value)));
+}
 
 /// <summary>Runs a <see cref="StatQuery"/>. SQL text comes only from <see cref="StatNames"/> and constants; values are parameters.</summary>
 public static class StatQueryRunner

@@ -57,6 +57,7 @@ public static class StandingsFormat
 public partial class StandingsViewModel : ObservableObject
 {
     private readonly Func<PivotDb> _openDb;
+    private readonly Func<DateOnly> _today;
 
     public IReadOnlyList<string> SeasonOptions { get; }
 
@@ -86,7 +87,7 @@ public partial class StandingsViewModel : ObservableObject
 
     public StandingsViewModel(Func<PivotDb> openDb, Func<DateOnly> today, string view = "East")
     {
-        _openDb = openDb;
+        (_openDb, _today) = (openDb, today);
         var now = today();
         SeasonOptions = Seasons.All(now);
         SelectedSeason = Seasons.Current(now); // loads the rows
@@ -106,6 +107,14 @@ public partial class StandingsViewModel : ObservableObject
 
     /// <summary>Reloads after new data was synced, keeping the season, view and sort. Never throws.</summary>
     public void Refresh() => Load();
+
+    /// <summary>Back to how the page opens: this season, that view, by rank, with the latest data. For a page kept between visits.</summary>
+    public void Reset(string view)
+    {
+        if (Seasons.Current(_today()) is var season && SeasonOptions.Contains(season)) SelectedSeason = season;
+        View = view;
+        ResetAndLoad();
+    }
 
     /// <summary>Reads the selected season from the local database. Never throws.</summary>
     public void Load()
@@ -159,10 +168,27 @@ public partial class StandingsViewModel : ObservableObject
 
     private void Apply(List<StandingRowVm> rows)
     {
-        Rows.Clear();
-        foreach (var r in Sorted(rows)) Rows.Add(r);
+        Show(Sorted(rows).ToList());
         IsEmpty = Rows.Count == 0;
     }
+
+    /// <summary>
+    /// Replaces only the rows that differ. Syncing refreshes the page again and again, mostly with nothing new, and every
+    /// row put in the list is drawn again from scratch.
+    /// </summary>
+    private void Show(List<StandingRowVm> rows)
+    {
+        while (Rows.Count > rows.Count) Rows.RemoveAt(Rows.Count - 1);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (i >= Rows.Count) Rows.Add(rows[i]);
+            else if (!Same(Rows[i], rows[i])) Rows[i] = rows[i];
+        }
+    }
+
+    /// <summary>Equal in everything shown; the record's own equality compares the results list by reference.</summary>
+    private static bool Same(StandingRowVm a, StandingRowVm b) =>
+        a with { Results = null } == b with { Results = null } && (a.Results ?? []).SequenceEqual(b.Results ?? []);
 
     /// <summary>Sorts by a <see cref="StandingRowVm"/> property name; the same column again flips direction.</summary>
     public void SortBy(string column)
@@ -176,9 +202,7 @@ public partial class StandingsViewModel : ObservableObject
             SortColumn = column;
             SortDescending = column is not ("Rank" or "Team" or "GamesBack" or "Losses");
         }
-        var sorted = Sorted(Rows.ToList()).ToList();
-        Rows.Clear();
-        foreach (var r in sorted) Rows.Add(r);
+        Show(Sorted(Rows.ToList()).ToList());
     }
 
     private IEnumerable<StandingRowVm> Sorted(List<StandingRowVm> rows)

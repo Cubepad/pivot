@@ -10,7 +10,17 @@ namespace Pivot.App.Controls;
 /// <summary>Paints a win or a loss like a performance score: a green or red tint, a clear edge and the text in the same colour.</summary>
 internal static class ResultLook
 {
-    private static readonly Dictionary<Rgb, SolidColorBrush> Brushes = new();
+    private static readonly ScoreLook[] Looks = [ScoreColors.Result(false, false), ScoreColors.Result(true, false), ScoreColors.Result(false, true), ScoreColors.Result(true, true)];
+
+    /// <summary>The three brushes of one look. Made per control, never shared app-wide: a shared brush keeps track of every
+    /// element that ever used it, and slows down with each page opened.</summary>
+    internal sealed record Brushes(SolidColorBrush Fill, SolidColorBrush Edge, SolidColorBrush Text);
+
+    public static Brushes BrushesFor(bool won, ElementTheme theme)
+    {
+        var look = Looks[(theme != ElementTheme.Light ? 2 : 0) + (won ? 1 : 0)];
+        return new(Solid(look.Fill), Solid(look.Edge), Solid(look.Text));
+    }
 
     public static Border Badge() => new()
     {
@@ -22,15 +32,13 @@ internal static class ResultLook
         },
     };
 
-    public static void Paint(Border badge, string text, bool won, ElementTheme theme)
+    public static void Paint(Border badge, string text, Brushes brushes)
     {
-        var look = ScoreColors.Result(won, theme != ElementTheme.Light);
-        (badge.Background, badge.BorderBrush) = (Solid(look.Fill), Solid(look.Edge));
-        if (badge.Child is TextBlock t) (t.Text, t.Foreground) = (text, Solid(look.Text));
+        (badge.Background, badge.BorderBrush) = (brushes.Fill, brushes.Edge);
+        if (badge.Child is TextBlock t) (t.Text, t.Foreground) = (text, brushes.Text);
     }
 
-    private static SolidColorBrush Solid(Rgb c) => Brushes.TryGetValue(c, out var brush) ? brush
-        : Brushes[c] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B));
+    private static SolidColorBrush Solid(Rgb c) => new(Windows.UI.Color.FromArgb(255, c.R, c.G, c.B));
 }
 
 /// <summary>A team's streak, "W 5" or "L 3", as one badge. Anything else is plain text.</summary>
@@ -57,7 +65,7 @@ public sealed partial class StreakBadge : UserControl
         var known = streak.StartsWith('W') || streak.StartsWith('L');
         _badge.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
         if (!known) return;
-        ResultLook.Paint(_badge, streak, streak.StartsWith('W'), ActualTheme);
+        ResultLook.Paint(_badge, streak, ResultLook.BrushesFor(streak.StartsWith('W'), ActualTheme));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"Streak: {streak}");
     }
 }

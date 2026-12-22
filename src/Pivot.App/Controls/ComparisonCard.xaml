@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.ComparisonCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    IsTabStop="False">
+
+    <!-- The compared players side by side with their averages, on their teams' colours. Filled in by Render. -->
+    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" ToolTipService.ToolTip="Open in Compare">
+        <controls:Card.Surface>
+            <controls:TeamSurfaceLayer x:Name="Surface" Radius="7" />
+        </controls:Card.Surface>
+        <Grid RowSpacing="14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="NameText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="DetailText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </StackPanel>
+                <Button x:Name="DeleteButton" Grid.Column="1" Click="Delete_Click" VerticalAlignment="Top" Margin="0,-8,-8,0"
+                        Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Delete">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+            </Grid>
+            <!-- One column per player. -->
+            <Grid x:Name="Faces" Grid.Row="1" ColumnSpacing="8" />
+        </Grid>
+    </controls:Card>
+</UserControl>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
@@ -19,6 +20,8 @@ public sealed partial class StandingsPage : Page, IPageState
     private readonly ShellViewModel _shell;
     private readonly Navigator _navigator;
     private readonly ScrollRestore _scroll;
+    private readonly AppSettings _settings;
+    private bool _left, _restored; // the page is kept between visits: seen before, and shown by Back or Forward
 
     public StandingsViewModel ViewModel { get; }
 
@@ -28,6 +31,7 @@ public sealed partial class StandingsPage : Page, IPageState
         ViewModel = services.GetRequiredService<StandingsViewModel>();
         _shell = services.GetRequiredService<ShellViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
+        _settings = services.GetRequiredService<AppSettings>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => ScrollRestore.Inside(RowsList));
 
@@ -36,11 +40,33 @@ public sealed partial class StandingsPage : Page, IPageState
         Loaded += (_, _) =>
         {
             Unsubscribe(); // Loaded can repeat without an Unloaded in between
+            if (_left) Return();
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             _shell.SyncDataChanged += OnSyncDataChanged;
             _scroll.TryApply(); // the rows are there (the view model loads synchronously) and now have a layout
         };
-        Unloaded += (_, _) => Unsubscribe();
+        Unloaded += (_, _) =>
+        {
+            Unsubscribe();
+            _left = true;
+        };
+    }
+
+    /// <summary>
+    /// Shown again: Back and Forward have put their view back, anything else starts afresh. Either way the data is read
+    /// again, and only rows that changed are redrawn.
+    /// </summary>
+    private void Return()
+    {
+        if (_restored) ViewModel.Refresh();
+        else
+        {
+            ViewModel.Reset(_settings.StandingsView);
+            ViewBar.SelectedItem = ViewBar.Items.First(i => (string)i.Tag == ViewModel.View);
+            UpdateHeaders();
+            _scroll.Request(0);
+        }
+        _left = _restored = false;
     }
 
     private void Unsubscribe()
@@ -63,6 +89,7 @@ public sealed partial class StandingsPage : Page, IPageState
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        _restored = true;
         if (s.Season != ViewModel.SelectedSeason && ViewModel.SeasonOptions.Contains(s.Season))
             ViewModel.SelectedSeason = s.Season; // the season box follows through its x:Bind
         if (s.View != ViewModel.View && ViewBar.Items.FirstOrDefault(i => (string)i.Tag == s.View) is { } view)

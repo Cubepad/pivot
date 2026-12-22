@@ -21,6 +21,8 @@ public sealed partial class ResultChips : Panel
         typeof(string), typeof(ResultChips), new PropertyMetadata("", (d, _) => ((ResultChips)d).UpdateRecord()));
 
     private readonly TextBlock _text = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly List<bool> _shown = new(); // what the badges are painted for
+    private ResultLook.Brushes? _won, _lost;
     private double _chip; // the chip size measure chose; 0 when they don't fit and the record shows
 
     /// <summary>True for a win, oldest first.</summary>
@@ -33,7 +35,7 @@ public sealed partial class ResultChips : Panel
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // the gaps between chips show the tooltip too
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, FontNumeralAlignment.Tabular);
         Children.Add(_text);
-        ActualThemeChanged += (_, _) => Rebuild(); // the tints follow it
+        ActualThemeChanged += (_, _) => { _won = _lost = null; _shown.Clear(); Rebuild(); }; // the tints follow it
     }
 
     private void UpdateRecord()
@@ -45,13 +47,19 @@ public sealed partial class ResultChips : Panel
 
     private void Rebuild()
     {
-        while (Children.Count > 1) Children.RemoveAt(1);
-        foreach (var won in Results ?? [])
+        // Rows are recycled while scrolling: their badges stay, and only one whose result differs is painted again.
+        var results = Results ?? [];
+        while (Children.Count - 1 > results.Count) Children.RemoveAt(Children.Count - 1);
+        while (Children.Count - 1 < results.Count) Children.Add(ResultLook.Badge());
+        for (var i = 0; i < results.Count; i++)
         {
-            var chip = ResultLook.Badge();
-            ResultLook.Paint(chip, won ? "W" : "L", won, ActualTheme); // the letter: colour is never the only signal
-            Children.Add(chip);
+            var won = results[i];
+            if (i < _shown.Count && _shown[i] == won) continue;
+            var brushes = won ? _won ??= ResultLook.BrushesFor(true, ActualTheme) : _lost ??= ResultLook.BrushesFor(false, ActualTheme);
+            ResultLook.Paint((Border)Children[i + 1], won ? "W" : "L", brushes); // the letter: colour is never the only signal
         }
+        _shown.Clear();
+        _shown.AddRange(results);
     }
 
     protected override Size MeasureOverride(Size availableSize)

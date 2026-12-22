@@ -65,6 +65,8 @@ public sealed class TeamsViewModelTests : IDisposable
         Assert.Equal(new[] { "Boston Celtics", "New York Knicks" }, vm.Groups[0].Teams.Select(t => t.Name));
         Assert.Equal("2-0", vm.Groups[0].Teams[0].RecordText);
         Assert.Equal("BOS", vm.Groups[0].Teams[0].Abbr);
+        Assert.Equal(new[] { "1st in the East", "2nd in the East" }, vm.Groups[0].Teams.Select(t => t.PlaceText));
+        Assert.Equal("", vm.Groups[2].Teams.Single().PlaceText); // no standings
         Assert.Equal("0-2", vm.Groups[0].Teams[1].RecordText);
         Assert.Equal("Los Angeles Lakers", vm.Groups[1].Teams.Single().Name);
         Assert.Equal("0-1", vm.Groups[1].Teams.Single().RecordText);

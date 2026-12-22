@@ -23,8 +23,6 @@ public sealed partial class ScoreBadge : UserControl
     private static DependencyProperty Register(string name, Type type, object fallback) =>
         DependencyProperty.Register(name, type, typeof(ScoreBadge), new PropertyMetadata(fallback, (d, _) => ((ScoreBadge)d).Update()));
 
-    private static readonly Dictionary<Rgb, SolidColorBrush> Brushes = new();
-
     private readonly TextBlock _text = new()
     {
         Style = (Style)Application.Current.Resources["StatHeaderTextStyle"], // secondary, for the dash
@@ -94,7 +92,8 @@ public sealed partial class ScoreBadge : UserControl
         GradientStops = { new GradientStop { Color = ToColor(from), Offset = 0 }, new GradientStop { Color = ToColor(to), Offset = 1 } },
     };
 
-    private static SolidColorBrush Solid(Rgb c) => Brushes.TryGetValue(c, out var brush) ? brush : Brushes[c] = new SolidColorBrush(ToColor(c));
+    // Not shared between badges: a brush keeps track of every element that ever used it, and slows down as pages come and go.
+    private static SolidColorBrush Solid(Rgb c) => new(ToColor(c));
 
     private static Windows.UI.Color ToColor(Rgb c) => Windows.UI.Color.FromArgb(255, c.R, c.G, c.B);
 }

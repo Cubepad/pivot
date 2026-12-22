@@ -1116,6 +1116,22 @@ public sealed class PivotDb : IDisposable
         Query("SELECT l.game_id FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min > 0 " +
               "ORDER BY g.date DESC, l.game_id DESC LIMIT 1", [("$p", playerId)], r => r.GetString(0)).FirstOrDefault();
 
+    /// <summary>The last season the player played a Regular Season game in.</summary>
+    public string? LatestRegularSeason(int playerId) =>
+        Query("SELECT MAX(g.season) FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min > 0 " +
+              "AND g.season_type = 'Regular Season'", [("$p", playerId)], r => r.IsDBNull(0) ? null : r.GetString(0)).FirstOrDefault();
+
+    /// <summary>
+    /// Regular Season averages in a season, or in every season for a null one, with the team and season of the last game
+    /// counted. Null without a game.
+    /// </summary>
+    public PlayerAverages? GetPlayerAverages(int playerId, string? season) =>
+        Query("WITH played AS (SELECT l.pts, l.reb, l.ast, l.team_id, g.season, g.date, l.game_id FROM player_game_lines l JOIN games g USING (game_id) " +
+              "WHERE l.player_id = $p AND l.min > 0 AND g.season_type = 'Regular Season' AND ($s = '' OR g.season = $s)) " +
+              "SELECT AVG(pts), AVG(reb), AVG(ast), (SELECT team_id FROM played ORDER BY date DESC, game_id DESC LIMIT 1), MAX(season) FROM played",
+            [("$p", playerId), ("$s", season ?? "")],
+            r => r.IsDBNull(0) ? null : new PlayerAverages(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetInt32(3), r.GetString(4))).FirstOrDefault();
+
     public PlayerGameLine? GetPlayerGameLine(string gameId, int playerId) =>
         Query("SELECT team_id, min, pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus " +
               "FROM player_game_lines WHERE game_id = $g AND player_id = $p", [("$g", gameId), ("$p", playerId)],

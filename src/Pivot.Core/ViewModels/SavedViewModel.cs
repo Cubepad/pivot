@@ -9,8 +9,18 @@ using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
-public record SavedItem(long Id, string Name, string PlayersText, string Mode, DateTimeOffset CreatedAt)
+/// <summary>One player of a saved comparison, with their averages; null when the comparison isn't about one season or a career.</summary>
+public sealed record SavedFace(int PlayerId, string Name, int TeamId, string Season, double? Pts, double? Reb, double? Ast);
+
+public sealed record SavedItem(long Id, string Name, string PlayersText, string Mode, DateTimeOffset CreatedAt, IReadOnlyList<SavedFace>? Faces = null)
 {
+    /// <summary>By content, so a reload that changed nothing leaves the card alone.</summary>
+    public bool Equals(SavedItem? other) => other is not null
+        && (Id, Name, PlayersText, Mode, CreatedAt) == (other.Id, other.Name, other.PlayersText, other.Mode, other.CreatedAt)
+        && (Faces ?? []).SequenceEqual(other.Faces ?? []);
+
+    public override int GetHashCode() => Id.GetHashCode();
+
     /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
     public override string ToString() => $"{Name}, {PlayersText}";
 }
@@ -148,10 +158,21 @@ public partial class SavedViewModel : ObservableObject
         var items = new List<SavedItem>();
         foreach (var s in db.GetSavedComparisons())
         {
-            var names = s.PlayerIds.Select(id => db.GetPlayer(id)?.Name).Where(n => n != null);
-            items.Add(new SavedItem(s.Id, s.Name, string.Join(", ", names), s.Mode, s.CreatedAt));
+            var faces = s.PlayerIds.Select((id, i) => ReadFace(db, id, s.Mode, i < s.Seasons.Count ? s.Seasons[i] : null)).OfType<SavedFace>().ToList();
+            items.Add(new SavedItem(s.Id, s.Name, string.Join(", ", faces.Select(f => f.Name)), s.Mode, s.CreatedAt, faces));
         }
         return items;
+    }
+
+    /// <summary>Null when the player is no longer in the database. A season without games falls back to their latest, as Compare does.</summary>
+    private static SavedFace? ReadFace(PivotDb db, int playerId, string mode, string? season)
+    {
+        if (db.GetPlayer(playerId) is not { } player) return null;
+        var averages = (mode != "Career" && season != null ? db.GetPlayerAverages(playerId, season) : null)
+            ?? (mode == "Career" ? db.GetPlayerAverages(playerId, null) : db.LatestRegularSeason(playerId) is { } latest ? db.GetPlayerAverages(playerId, latest) : null);
+        if (averages is not { } a) return new SavedFace(playerId, player.Name, 0, "", null, null, null);
+        return mode == "HeadToHead" ? new SavedFace(playerId, player.Name, a.TeamId, a.Season, null, null, null) // season averages would mislead there
+            : new SavedFace(playerId, player.Name, a.TeamId, a.Season, a.Pts, a.Reb, a.Ast);
     }
 
     public void Delete(long id)
