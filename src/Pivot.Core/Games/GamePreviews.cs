@@ -3,15 +3,15 @@ using Pivot.Core.Data;
 namespace Pivot.Core.Games;
 
 /// <summary>A player's headline line in one game.</summary>
-public sealed record TopPlayer(int PlayerId, string Name, int TeamId, int Pts, int Reb, int Ast, double? Score = null);
+public sealed record TopPlayer(int PlayerId, string Name, int TeamId, int Pts, int? Reb, int? Ast, double? Score = null);
 
 public static class GameLeaders
 {
     /// <summary>A team's top scorers; ties go to rebounds plus assists, then the name. Players who didn't play are left out.</summary>
     public static IReadOnlyList<TopPlayer> Top(IEnumerable<BoxLine> box, int teamId, int count) => box
-        .Where(b => b.Line.TeamId == teamId && b.Line.Min > 0)
+        .Where(b => b.Line.TeamId == teamId && b.Line.Played)
         .OrderByDescending(b => b.Line.Pts)
-        .ThenByDescending(b => b.Line.Reb + b.Line.Ast)
+        .ThenByDescending(b => (b.Line.Reb ?? 0) + (b.Line.Ast ?? 0))
         .ThenBy(b => b.Name, StringComparer.Ordinal)
         .Take(count)
         .Select(b => new TopPlayer(b.Line.PlayerId, b.Name, teamId, b.Line.Pts, b.Line.Reb, b.Line.Ast, b.Score))

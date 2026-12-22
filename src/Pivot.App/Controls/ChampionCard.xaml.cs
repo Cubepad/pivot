@@ -28,11 +28,14 @@ public sealed partial class ChampionCard : UserControl
         BestPanel.Visibility = c.Best is null ? Visibility.Collapsed : Visibility.Visible;
         if (c.Best is { } best)
         {
-            Badge.Score = best.Score;
-            BestText.Text = $"Finals best: {best.Name}";
-            ToolTipService.SetToolTip(BestPanel, $"{best.Name} ({best.TeamAbbr}) averaged {best.Pts:0.0} points, {best.Reb:0.0} rebounds and {best.Ast:0.0} assists");
+            Badge.Score = best.Score ?? double.NaN;
+            Badge.Visibility = best.Score is null ? Visibility.Collapsed : Visibility.Visible;
+            BestPanel.ColumnSpacing = best.Score is null ? 0 : 8;
+            BestText.Text = best.Score is null ? $"Finals top scorer: {best.Name}, {best.Pts:0.0}" : $"Finals best: {best.Name}";
+            ToolTipService.SetToolTip(BestPanel, $"{best.Name} ({best.TeamAbbr}) averaged {best.Pts:0.0} points" +
+                (best.Reb is { } reb ? $", {reb:0.0} rebounds" : "") + (best.Ast is { } ast ? $", {ast:0.0} assists" : ""));
         }
-        AutomationProperties.SetName(Root, $"{c.Season}: {c.Winner.Name} beat the {c.Loser.Name} {c.Score}" + (c.Best is { } b ? $", best in the Finals {b.Name}" : "") + ", open this bracket");
+        AutomationProperties.SetName(Root, $"{c.Season}: {c.Winner.Name} beat the {c.Loser.Name} {c.Score}" + (c.Best is { } b ? $", {(b.Score is null ? "top scorer" : "best")} in the Finals {b.Name}" : "") + ", open this bracket");
     }
 
     private void Root_Click(object sender, RoutedEventArgs e) => Click?.Invoke(this, e);

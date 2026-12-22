@@ -1,4 +1,5 @@
 using Pivot.Core.Data;
+using Pivot.Core.Stats;
 
 namespace Pivot.Core.Teams;
 
@@ -58,7 +59,7 @@ public static class TeamStats
         return result;
     }
 
-    static double Possessions(TeamGameLine l) => l.Fga - l.Oreb + l.Tov + 0.44 * l.Fta;
+    static double? Possessions(TeamGameLine l) => l.Fga - l.Oreb + l.Tov + 0.44 * l.Fta;
 
     static double? Ratio(double num, double den) => den > 0 ? num / den : null;
 
@@ -71,26 +72,37 @@ public static class TeamStats
         var box = games.Where(g => g.Line is not null && g.OppLine is not null).ToList();
         var b = box.Count;
 
-        double Sum(Func<TeamGameLine, int> f) => box.Sum(g => f(g.Line!));
-        double Poss() => box.Sum(g => (Possessions(g.Line!) + Possessions(g.OppLine!)) / 2);
-        var boxPts = box.Sum(g => (double)g.Pts!.Value);
-        var boxOpp = box.Sum(g => (double)g.OppPts!.Value);
-        var poss = Poss();
+        // Each number comes from the games that have it, and needs at least half of them.
+        double? Mean(Func<TeamGameLine, int?> f)
+        {
+            var known = box.Select(g => f(g.Line!)).OfType<int>().ToList();
+            return known.Count > 0 && StatTotals.Enough(known.Count, b) ? known.Average() : null;
+        }
+        double? Share(Func<TeamGameLine, double?> made, Func<TeamGameLine, int?> tried)
+        {
+            var known = box.Where(g => made(g.Line!) is not null && tried(g.Line!) is not null).ToList();
+            return StatTotals.Enough(known.Count, b) ? Ratio(known.Sum(g => made(g.Line!)!.Value), known.Sum(g => (double)tried(g.Line!)!.Value)) : null;
+        }
+        var counted = box.Where(g => Possessions(g.Line!) + Possessions(g.OppLine!) is not null).ToList();
+        if (!StatTotals.Enough(counted.Count, b)) counted = [];
+        var boxPts = counted.Sum(g => (double)g.Pts!.Value);
+        var boxOpp = counted.Sum(g => (double)g.OppPts!.Value);
+        var poss = counted.Sum(g => (Possessions(g.Line!) + Possessions(g.OppLine!))!.Value / 2);
         var ortg = poss > 0 ? 100 * boxPts / poss : (double?)null;
         var drtg = poss > 0 ? 100 * boxOpp / poss : (double?)null;
-        var minutes = box.Sum(g => g.TeamMinutes / 5);
+        var minutes = counted.Sum(g => g.TeamMinutes / 5);
 
         return new Dictionary<string, double?>
         {
             ["pts"] = n > 0 ? games.Sum(g => (double)g.Pts!.Value) / n : null,
             ["opp_pts"] = n > 0 ? games.Sum(g => (double)g.OppPts!.Value) / n : null,
-            ["reb"] = b > 0 ? Sum(l => l.Reb) / b : null,
-            ["ast"] = b > 0 ? Sum(l => l.Ast) / b : null,
-            ["tov"] = b > 0 ? Sum(l => l.Tov) / b : null,
-            ["fg_pct"] = Ratio(Sum(l => l.Fgm), Sum(l => l.Fga)),
-            ["fg3_pct"] = Ratio(Sum(l => l.Fg3m), Sum(l => l.Fg3a)),
-            ["ft_pct"] = Ratio(Sum(l => l.Ftm), Sum(l => l.Fta)),
-            ["efg_pct"] = Ratio(Sum(l => l.Fgm) + 0.5 * Sum(l => l.Fg3m), Sum(l => l.Fga)),
+            ["reb"] = Mean(l => l.Reb),
+            ["ast"] = Mean(l => l.Ast),
+            ["tov"] = Mean(l => l.Tov),
+            ["fg_pct"] = Share(l => l.Fgm, l => l.Fga),
+            ["fg3_pct"] = Share(l => l.Fg3m, l => l.Fg3a),
+            ["ft_pct"] = Share(l => l.Ftm, l => l.Fta),
+            ["efg_pct"] = Share(l => l.Fgm + 0.5 * (l.Fg3m ?? 0), l => l.Fga),
             ["ortg"] = ortg,
             ["drtg"] = drtg,
             ["net"] = ortg - drtg,

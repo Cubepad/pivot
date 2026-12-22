@@ -17,6 +17,7 @@ public partial class StatSearchViewModel : ObservableObject
     private readonly Func<DateOnly> _today;
     private readonly Action<Action> _dispatch;
     private readonly ILocalModel _model;
+    private readonly AppSettings? _settings;
     private CancellationTokenSource? _cts;
     private int _version;
 
@@ -42,12 +43,13 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private bool _settingUp;
     [ObservableProperty] private string? _error;
 
-    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model)
+    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null)
     {
         _openDb = openDb;
         _today = today;
         _dispatch = dispatch;
         _model = model;
+        _settings = settings;
     }
 
     /// <summary>Reads and runs a question. Never faults: failures land in <see cref="Error"/>.</summary>
@@ -58,7 +60,9 @@ public partial class StatSearchViewModel : ObservableObject
         {
             var today = _today();
             StatParse read;
+            var era = _settings?.Era ?? SeasonEra.All;
             using (var db = _openDb()) read = StatQueryParser.Parse(db, Question, today);
+            read = read with { Query = read.Query.Within(era) };
 
             StatQuery? better = null;
             string? reworded = null;
@@ -82,7 +86,7 @@ public partial class StatSearchViewModel : ObservableObject
                     if (await _model.AskAsync(StatQueryModel.Prompt(Question), ct).ConfigureAwait(false) is { } answer)
                     {
                         using var db = _openDb();
-                        better = StatQueryModel.Merge(db, Question, read, answer, today);
+                        better = StatQueryModel.Merge(db, Question, read, answer, today)?.Within(era);
                         reworded = StatQueryModel.Sentence(answer);
                     }
                 }
@@ -114,6 +118,9 @@ public partial class StatSearchViewModel : ObservableObject
         Post(version, () => { NotUnderstood = false; Show(query, result); });
         return Task.CompletedTask;
     });
+
+    /// <summary>Runs the question on the page again within the era chosen in the settings.</summary>
+    public Task ApplyEra() => Query is { SpansEras: true } q ? Change(q.Within(_settings?.Era ?? SeasonEra.All)) : Task.CompletedTask;
 
     /// <summary>Sorts by a column; the same column again turns the order round.</summary>
     public Task SortBy(string stat)
@@ -169,7 +176,7 @@ public partial class StatSearchViewModel : ObservableObject
     {
         Query = query;
         Chips = query is null ? [] : StatChips.For(query, query.Show == StatShow.Games ? 0 : result!.MinGames);
-        CountText = query is null ? "" : StatChips.Count(query, result!);
+        CountText = query is null ? "" : StatChips.Count(query, result!) + (StatChips.Note(query) is { Length: > 0 } note ? " \u00b7 " + note : "");
         Result = result; // last: the page draws the table on this
     }
 

@@ -55,16 +55,22 @@ public partial class App : Application
         catch (Exception) { /* logging is best effort */ }
     }
 
-    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         Services = AppServices.Build(DispatcherQueue.GetForCurrentThread());
+        Window? waiting = null;
 
         // Migrate before the shell view model exists: its constructor reads the sync settings.
         Exception? migrateError = null;
         try
         {
             using var db = Services.GetRequiredService<Func<PivotDb>>()();
-            db.Migrate();
+            if (db.MigratesSlowly())
+            {
+                waiting = WaitingWindow();
+                await Task.Run(db.Migrate); // nothing else uses the database yet
+            }
+            else db.Migrate();
         }
         catch (Exception ex)
         {
@@ -86,6 +92,7 @@ public partial class App : Application
         _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
             Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>());
         _window.Activate();
+        waiting?.Close(); // after the main window is there: the app ends with its last window
 
         // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
         shell.SyncCompleted += async (_, _) =>
@@ -108,6 +115,32 @@ public partial class App : Application
         if (migrateError == null) _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
         if (migrateError == null && shell.SyncOnStartup)
             _ = shell.StartSyncAsync();
+    }
+
+    /// <summary>A small window for an update that goes through every stored game, which takes too long to show nothing.</summary>
+    private static Window WaitingWindow()
+    {
+        var text = new Microsoft.UI.Xaml.Controls.StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock { Text = "Getting Pivot ready", Style = (Style)Current.Resources["BodyStrongTextBlockStyle"] });
+        text.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
+        {
+            Text = "Making room for every season back to 1946-47. This happens once and takes less than a minute.", TextWrapping = TextWrapping.Wrap, MaxWidth = 300,
+        });
+        var window = new Window
+        {
+            Title = "Pivot", SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop(),
+            Content = new Microsoft.UI.Xaml.Controls.StackPanel
+            {
+                Orientation = Microsoft.UI.Xaml.Controls.Orientation.Horizontal, Spacing = 24, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center, Children = { new Microsoft.UI.Xaml.Controls.ProgressRing { IsActive = true }, text },
+            },
+        };
+        window.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
+        window.AppWindow.TitleBar.PreferredTheme = Microsoft.UI.Windowing.TitleBarTheme.UseDefaultAppMode; // as the rest of it
+        window.Activate();
+        var scale = window.Content.XamlRoot?.RasterizationScale ?? 1;
+        window.AppWindow.Resize(new((int)(460 * scale), (int)(200 * scale)));
+        return window;
     }
 
     /// <summary>

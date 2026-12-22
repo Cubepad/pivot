@@ -19,7 +19,7 @@ public sealed record StatCondition(string Stat, StatOp Op, double Value, bool Im
 public sealed record StatPeriod(string Label, DateOnly? From = null, DateOnly? To = null, string? FirstSeason = null,
     string? LastSeason = null, int? LastGames = null)
 {
-    public static readonly StatPeriod AllTime = new("All seasons since 1996-97");
+    public static readonly StatPeriod AllTime = new("All seasons");
 
     public static StatPeriod Season(string season, string? label = null) => new(label ?? season, FirstSeason: season, LastSeason: season);
 }
@@ -40,6 +40,8 @@ public sealed record StatQuery
     public StatShow Show { get; init; }
     public IReadOnlyList<StatCondition> Conditions { get; init; } = [];
     public required StatPeriod Period { get; init; }
+    /// <summary>Leaves out the seasons before the era. For questions that don't say when; see <see cref="Within"/>.</summary>
+    public SeasonEra Era { get; init; }
     /// <summary>A <see cref="SeasonTypes"/> value, or null for every kind of game.</summary>
     public string? SeasonType { get; init; }
     public IReadOnlyList<NamedId> Players { get; init; } = [];
@@ -65,6 +67,13 @@ public sealed record StatQuery
     public string Sort { get; init; } = "PTS";
     public bool Descending { get; init; } = true;
     public int Limit { get; init; } = DefaultLimit;
+
+    /// <summary>Whether the question reaches back over all seasons, so that an era can narrow it. One that says when is left alone.</summary>
+    public bool SpansEras => Period with { Label = "", LastGames = null } == new StatPeriod("");
+
+    /// <summary>The same question within the chosen era, when it doesn't say itself when.</summary>
+    public StatQuery Within(SeasonEra era) => this with { Era = SpansEras ? era : SeasonEra.All };
+
     /// <summary>Only the column the list is sorted by, which is quicker: for showing who comes first.</summary>
     public bool Brief { get; init; }
 }

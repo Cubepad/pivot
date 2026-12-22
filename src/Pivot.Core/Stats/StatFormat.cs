@@ -48,6 +48,12 @@ public static class StatFormat
         return (rounded > 0 ? "+" : "\u2212") + Math.Abs(rounded).ToString("0.0", Invariant);
     }
 
+    /// <summary>A count from one game, "—" when nobody recorded it.</summary>
+    public static string Count(int? value) => value?.ToString(Invariant) ?? Missing;
+
+    /// <summary>", 7 rebounds" for a screen reader; nothing when nobody recorded it.</summary>
+    public static string Spoken(int? value, string unit) => value is null ? "" : $", {Count(value)} {unit}";
+
     public static string Label(string key) => KnownLabels.TryGetValue(key, out var label) ? label : key;
 
     /// <summary>

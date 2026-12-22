@@ -12,7 +12,18 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Spacing="{StaticResource Space12}">
+        <Grid RowSpacing="{StaticResource Space12}" ColumnSpacing="{StaticResource Space16}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- How far back questions that don't say when look. Kept in the settings. -->
+            <ComboBox x:Name="EraBox" Grid.Column="1" VerticalAlignment="Bottom" SelectionChanged="EraBox_SelectionChanged"
+                      AutomationProperties.Name="Seasons to look in" Visibility="Collapsed" />
             <StackPanel Spacing="{StaticResource Space4}">
                 <TextBlock Text="Advanced search" Style="{StaticResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -20,6 +31,7 @@
                            TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="{StaticResource Space12}">
             <!-- How the question was read. A piece with a cross can be taken out. -->
             <ItemsRepeater x:Name="ChipsRepeater" AutomationProperties.Name="Filters">
                 <ItemsRepeater.Layout>
@@ -55,7 +67,8 @@
                     <Button x:Name="SetUpButton" Content="Set up" Click="SetUp_Click" />
                 </InfoBar.ActionButton>
             </InfoBar>
-        </StackPanel>
+            </StackPanel>
+        </Grid>
 
         <Grid Grid.Row="1">
             <Grid x:Name="ResultsPanel" Visibility="Collapsed" SizeChanged="ResultsPanel_SizeChanged">
@@ -98,7 +111,7 @@
                 </Grid.RowDefinitions>
                 <SelectorBar x:Name="ScopeBar" Margin="-12,0,0,0" SelectionChanged="ScopeBar_SelectionChanged" AutomationProperties.Name="Records from">
                     <SelectorBarItem x:Name="ScopeSeason" Text="This season" />
-                    <SelectorBarItem x:Name="ScopeAll" Text="Since 1996-97" />
+                    <SelectorBarItem x:Name="ScopeAll" Text="All time" />
                 </SelectorBar>
                 <InfoBar x:Name="RecordsError" Grid.Row="1" Visibility="{x:Bind RecordsError.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False"
                          Title="Couldn't read the records" />

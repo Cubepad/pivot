@@ -5,6 +5,7 @@ using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
+using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
@@ -27,9 +28,9 @@ public sealed record SavedItem(long Id, string Name, string PlayersText, string 
 
 /// <summary>One player's game: the headline numbers, and lines of text for the rest.</summary>
 public sealed record SavedPerformance(string GameId, int PlayerId, string Name, int TeamId, string TeamAbbr, string Season,
-    int Pts, int Reb, int Ast, string GameText, string DateText, string ShootingText, string OtherText, double? Score = null)
+    int Pts, int? Reb, int? Ast, string GameText, string DateText, string ShootingText, string OtherText, double? Score = null)
 {
-    public override string ToString() => $"{Name}: {Pts} points, {Reb} rebounds, {Ast} assists, {PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
+    public override string ToString() => $"{Name}: {Pts} points, {(Reb is null ? "" : $"{Reb} rebounds, ")}{(Ast is null ? "" : $"{Ast} assists, ")}{PerformanceScore.Spoken(Score)}, {GameText}, {DateText}";
 }
 
 /// <summary>A favourite player with their averages from the last regular season they played in, and the team they ended it with.</summary>
@@ -122,13 +123,14 @@ public partial class SavedViewModel : ObservableObject
         var home = g.HomeTeamId == l.TeamId;
         var (own, opp) = home ? (g.HomePts, g.AwayPts) : (g.AwayPts, g.HomePts);
         var result = own is { } a && opp is { } b ? $" \u00b7 {(a > b ? "W" : "L")} {a}\u2013{b}" : "";
-        var shooting = $"{l.Fgm}/{l.Fga} FG \u00b7 {l.Fg3m}/{l.Fg3a} 3PT \u00b7 {l.Ftm}/{l.Fta} FT";
-        var tries = 2 * (l.Fga + 0.44 * l.Fta);
+        // Before 1996-97 the tries may not be known, and before 1979-80 there were no threes.
+        static string Shots(int made, int? tried, string kind) => tried is null ? $"{made} {kind}" : $"{made}/{tried} {kind}";
+        var shooting = string.Join(" \u00b7 ", new[] { Shots(l.Fgm, l.Fga, "FG"), l.Fg3m is { } threes ? Shots(threes, l.Fg3a, "3PT") : null, Shots(l.Ftm, l.Fta, "FT") }.OfType<string>());
         var other = new List<string>();
-        if (tries > 0) other.Add((l.Pts / tries * 100).ToString("0.0", CultureInfo.InvariantCulture) + "% TS");
+        if (StatTotals.Ts(l.Pts, l.Fga, l.Fta) is { } ts) other.Add((ts * 100).ToString("0.0", CultureInfo.InvariantCulture) + "% TS");
         if (l.Stl > 0) other.Add($"{l.Stl} STL");
         if (l.Blk > 0) other.Add($"{l.Blk} BLK");
-        other.Add(Math.Round(l.Min).ToString("0", CultureInfo.InvariantCulture) + " MIN");
+        if (l.Min is { } min) other.Add(Math.Round(min).ToString("0", CultureInfo.InvariantCulture) + " MIN");
         return new SavedPerformance(gameId, playerId, db.GetPlayer(playerId)?.Name ?? $"Player {playerId}", l.TeamId,
             home ? g.HomeAbbr : g.AwayAbbr, g.Season, l.Pts, l.Reb, l.Ast, $"{(home ? "vs" : "at")} {(home ? g.AwayAbbr : g.HomeAbbr)}{result}",
             g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture), shooting, string.Join(" \u00b7 ", other), db.GetScore(gameId, playerId));

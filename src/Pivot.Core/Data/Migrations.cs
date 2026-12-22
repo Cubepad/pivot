@@ -8,7 +8,7 @@ internal static class Migrations
     public const int ScoreSeasons = 10;
 
     /// <summary>The latest step after which every season's scores are worked out again.</summary>
-    public const int ScoreFormula = 12;
+    public const int ScoreFormula = 14;
 
     // Steps after version 1 (Schema.sql). Each is an embedded SQL resource under Data/Migrations.
     public static readonly (int Version, string ResourceName)[] All =
@@ -23,8 +23,9 @@ internal static class Migrations
         (9, "009_saved_games.sql"),
         (ScoreSeasons, "010_score_seasons.sql"),
         (11, "011_score_formula.sql"),
-        (ScoreFormula, "012_score_impact.sql"),
+        (12, "012_score_impact.sql"),
         (13, "013_player_positions.sql"),
+        (ScoreFormula, "014_unrecorded_stats.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

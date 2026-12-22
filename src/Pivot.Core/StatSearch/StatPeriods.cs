@@ -17,7 +17,8 @@ internal static class StatPeriods
     private static readonly Regex EndingYear = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d{2}) (?=(?:nba )?(?:season|regular season|playoffs?|postseason|finals|conference finals)\b)");
     private static readonly Regex YearRange = R(@"\b(?:between|from) ((?:19|20)\d{2}) (?:and|to|through|until) ((?:19|20)\d{2})\b");
     private static readonly Regex SinceYear = R(@"\b(?:since|after|from) (?:the )?((?:19|20)\d{2})\b(?! ?-)");
-    private static readonly Regex Decade = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d0|[019]0)s\b");
+    private static readonly Regex Decade = R(@"\b(?:in |during )?(?:the )?((?:19|20)\d0|(?<!points (?:in )?(?:the )?)[015-9]0)s\b");
+    private static readonly Regex Era = R(@"\b(?:in |during |since |of |from )?(?:the )?(play[- ]by[- ]play|box[- ]scores?|shot[- ]clock|modern) era\b");
     private static readonly Regex InYear = R(@"\b(?:in|during) ((?:19|20)\d{2})\b");
     private static readonly Regex OnDate = R($@"\b(?:on )?(?:({Months})\.? (\d{{1,2}})(?:st|nd|rd|th)?|(\d{{1,2}})(?:st|nd|rd|th)? (?:of )?({Months}))\b(?:,? ((?:19|20)\d{{2}}))?");
     private static readonly Regex IsoDate = R(@"\b(?:on )?((?:19|20)\d{2})-(\d{2})-(\d{2})\b");
@@ -39,6 +40,8 @@ internal static class StatPeriods
         var current = Seasons.Current(today);
         var start = Seasons.StartYear(current);
 
+        if (Cut(ref text, Era) is { } era)
+            return Since(era.Groups[1].Value[0] switch { 'p' or 'm' => Seasons.PlayByPlayStartYear, 'b' => Seasons.BoxScoreStartYear, _ => 1954 });
         if (Cut(ref text, LastGames) is { } games)
             return new StatPeriod($"Last {games.Groups[1].Value} games", LastGames: Math.Clamp(Int(games.Groups[1].Value), 1, 82));
         if (Cut(ref text, IsoDate) is { } iso && Date(Int(iso.Groups[1].Value), Int(iso.Groups[2].Value), Int(iso.Groups[3].Value)) is { } isoDay)
@@ -88,8 +91,8 @@ internal static class StatPeriods
         if (Cut(ref text, Decade) is { } decade)
         {
             var n = Int(decade.Groups[1].Value);
-            if (n < 100) n += n == 90 ? 1900 : 2000;
-            return new StatPeriod($"The {n}s", new DateOnly(n, 1, 1), new DateOnly(n + 9, 12, 31));
+            if (n < 100) n += n >= 50 ? 1900 : 2000;
+            return new StatPeriod($"The {n}s", FirstSeason: Id(n), LastSeason: Id(n + 9)); // whole seasons, 1960-61 to 1969-70, so that season totals add up
         }
         if (Cut(ref text, InYear) is { } inYear)
         {
@@ -138,6 +141,8 @@ internal static class StatPeriods
         if (Cut(ref text, AllTime) is not null) return StatPeriod.AllTime;
         return bySeason ? StatPeriod.AllTime : null;
     }
+
+    private static StatPeriod Since(int startYear) => new($"Since {Id(startYear)}", FirstSeason: Id(startYear));
 
     private static Match? Cut(ref string text, Regex pattern)
     {

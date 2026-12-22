@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Pivot.Core.Data;
+using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 
 namespace Pivot.Core.Nba;
@@ -27,6 +28,8 @@ public static class Mappers
         var games = new List<Game>();
         var lines = new List<TeamGameLine>();
         var teams = new Dictionary<int, TeamSeason>();
+        var old = !Seasons.HasPlayByPlay(season);
+        int? N(JsonElement[] row, string col) => old ? t.Get<int?>(row, col) : I(t, row, col);
 
         foreach (var group in t.Rows.GroupBy(r => t.Get<string>(r, "GAME_ID")))
         {
@@ -56,12 +59,12 @@ public static class Mappers
             {
                 var teamId = t.Get<int>(row, "TEAM_ID");
                 lines.Add(new TeamGameLine(gameId, teamId, isHome, t.Get<string?>(row, "WL") == "W",
-                    I(t, row, "PTS"), I(t, row, "REB"), I(t, row, "OREB"), I(t, row, "DREB"), I(t, row, "AST"),
-                    I(t, row, "STL"), I(t, row, "BLK"), I(t, row, "TOV"), I(t, row, "PF"), I(t, row, "FGM"),
-                    I(t, row, "FGA"), I(t, row, "FG3M"), I(t, row, "FG3A"), I(t, row, "FTM"), I(t, row, "FTA"),
-                    I(t, row, "PLUS_MINUS")));
+                    I(t, row, "PTS"), N(row, "REB"), N(row, "OREB"), N(row, "DREB"), N(row, "AST"),
+                    N(row, "STL"), N(row, "BLK"), N(row, "TOV"), N(row, "PF"), I(t, row, "FGM"),
+                    N(row, "FGA"), N(row, "FG3M"), N(row, "FG3A"), I(t, row, "FTM"), N(row, "FTA"),
+                    N(row, "PLUS_MINUS")));
                 teams.TryAdd(teamId, new TeamSeason(teamId, season, "",
-                    t.Get<string?>(row, "TEAM_NAME") ?? "", t.Get<string?>(row, "TEAM_ABBREVIATION") ?? ""));
+                    t.Get<string?>(row, "TEAM_NAME") ?? "", Abbreviation(t.Get<string?>(row, "TEAM_ABBREVIATION") ?? "", season)));
             }
         }
         return (games, lines, teams.Values.ToList());
@@ -74,18 +77,51 @@ public static class Mappers
     private static bool InProgress(StatsTable t, JsonElement[] row) =>
         t.Headers.Contains("WL") && string.IsNullOrEmpty(t.Get<string?>(row, "WL"));
 
-    public static IReadOnlyList<PlayerGameLine> FromPlayerGameLog(StatsTable t)
+    /// <summary>
+    /// Until 1995-96 NBA.com has four teams under other letters than from 1996-97 on. The 76ers, Spurs, Warriors and Jazz
+    /// go by today's.
+    /// </summary>
+    internal static string Abbreviation(string abbreviation, string season) => Seasons.HasPlayByPlay(season) ? abbreviation : abbreviation switch
     {
+        "PHL" => "PHI", "SAN" => "SAS", "GOS" => "GSW", "UTH" => "UTA", _ => abbreviation,
+    };
+
+    /// <param name="season">
+    /// Before 1996-97 a stat without a number is one nobody recorded, and stays missing. From then on NBA.com has every stat
+    /// and leaves out only the odd zero.
+    /// </param>
+    public static IReadOnlyList<PlayerGameLine> FromPlayerGameLog(StatsTable t, string season)
+    {
+        var old = !Seasons.HasPlayByPlay(season);
+        int? N(JsonElement[] row, string col) => old ? t.Get<int?>(row, col) : I(t, row, col);
         var result = new List<PlayerGameLine>();
         foreach (var r in t.Rows)
         {
             if (InProgress(t, r)) continue;
             result.Add(new PlayerGameLine(t.Get<string>(r, "GAME_ID"), t.Get<int>(r, "PLAYER_ID"), t.Get<int>(r, "TEAM_ID"),
-                ParseMinutes(t, r), I(t, r, "PTS"), I(t, r, "REB"), I(t, r, "OREB"), I(t, r, "DREB"), I(t, r, "AST"),
-                I(t, r, "STL"), I(t, r, "BLK"), I(t, r, "TOV"), I(t, r, "PF"), I(t, r, "FGM"), I(t, r, "FGA"),
-                I(t, r, "FG3M"), I(t, r, "FG3A"), I(t, r, "FTM"), I(t, r, "FTA"), I(t, r, "PLUS_MINUS")));
+                ParseMinutes(t, r), I(t, r, "PTS"), N(r, "REB"), N(r, "OREB"), N(r, "DREB"), N(r, "AST"),
+                N(r, "STL"), N(r, "BLK"), N(r, "TOV"), N(r, "PF"), I(t, r, "FGM"), N(r, "FGA"),
+                N(r, "FG3M"), N(r, "FG3A"), I(t, r, "FTM"), N(r, "FTA"), N(r, "PLUS_MINUS")));
         }
-        return result;
+        return old ? WithoutUnknownMinutes(result) : result;
+    }
+
+    /// <summary>
+    /// NBA.com writes 0 for minutes nobody recorded. A real 0 is a player on the court for seconds, in a game where the
+    /// others' minutes add up to a full one (240).
+    /// </summary>
+    private static List<PlayerGameLine> WithoutUnknownMinutes(List<PlayerGameLine> lines)
+    {
+        var sums = lines.GroupBy(l => (l.GameId, l.TeamId)).ToDictionary(g => g.Key, g => g.Sum(l => l.Min ?? 0));
+        return lines.Select(l => l.Min is 0 && sums[(l.GameId, l.TeamId)] < 235 ? l with { Min = null } : l).ToList();
+    }
+
+    /// <summary>leagueleaders with totals: a season's official numbers for each player listed.</summary>
+    public static IReadOnlyList<OfficialTotals> FromLeagueLeaders(StatsTable t)
+    {
+        var stats = StatKeys.Basic.Where(t.Headers.Contains).ToList();
+        return t.Rows.Select(r => new OfficialTotals(t.Get<int>(r, "PLAYER_ID"), t.Get<int?>(r, "GP") ?? 0,
+            stats.ToDictionary(s => s, s => t.Get<double?>(r, s)))).ToList();
     }
 
     public static IReadOnlyList<Player> FromCommonAllPlayers(StatsTable t)
@@ -110,13 +146,43 @@ public static class Mappers
         var result = new List<StandingRow>();
         foreach (var r in t.Rows)
         {
-            result.Add(new StandingRow(season, t.Get<int>(r, "TeamID"), t.Get<string?>(r, "Conference")?.Trim() ?? "",
-                t.Get<int>(r, "PlayoffRank"), t.Get<int>(r, "WINS"), t.Get<int>(r, "LOSSES"), t.Get<double>(r, "WinPCT"),
+            var conference = t.Get<string?>(r, "Conference")?.Trim() ?? "";
+            if (conference.Length == 0 && t.Headers.Contains("Division")) conference = Side(t.Get<string?>(r, "Division")?.Trim() ?? "", season);
+            var team = t.Get<int>(r, "TeamID");
+            // NBA.com puts Syracuse, always an Eastern team, in the Western Division twice.
+            if (team == Syracuse && season is ("1951-52" or "1955-56")) conference = "East";
+            result.Add(new StandingRow(season, team, conference,
+                t.Get<int?>(r, "PlayoffRank") ?? 0, t.Get<int>(r, "WINS"), t.Get<int>(r, "LOSSES"), t.Get<double>(r, "WinPCT"),
                 t.Get<double?>(r, "ConferenceGamesBack") ?? 0,
                 S(t, r, "HOME"), S(t, r, "ROAD"), S(t, r, "L10"), S(t, r, "strCurrentStreak")));
         }
-        return result;
+        return result.Count > 0 && result.All(r => r.ConfRank == 0) ? Ranked(result) : result;
     }
+
+    private const int Syracuse = 1610612755; // the 76ers
+
+    /// <summary>The oldest seasons come without places, and with odd games behind: both follow from the wins and losses.</summary>
+    private static List<StandingRow> Ranked(List<StandingRow> rows) => rows.GroupBy(r => r.Conference).SelectMany(side =>
+    {
+        var order = side.OrderByDescending(r => r.WinPct).ThenByDescending(r => r.Wins).ThenBy(r => r.TeamId).ToList();
+        return order.Select(r => r with
+        {
+            ConfRank = 1 + order.Count(o => o.WinPct > r.WinPct),
+            GamesBack = (order[0].Wins - r.Wins + (r.Losses - order[0].Losses)) / 2.0,
+        });
+    }).ToList();
+
+    /// <summary>
+    /// The conference a division belongs to, for seasons NBA.com has none for. Until 1969-70 there were only an Eastern and
+    /// a Western Division, but for 1949-50, whose Central Division stood by itself.
+    /// </summary>
+    private static string Side(string division, string season) => division switch
+    {
+        "Central" when season == "1949-50" => "Central",
+        "East" or "Eastern" or "Atlantic" or "Central" => "East",
+        "West" or "Western" or "Midwest" or "Pacific" => "West",
+        _ => division,
+    };
 
     /// <summary>
     /// The league schedule (scheduleleaguev2): Regular Season (002…), Playoffs (004…) and NBA Cup final (006…) games only, with

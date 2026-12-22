@@ -173,6 +173,113 @@ public sealed class PlayoffsTests : IDisposable
         Assert.Equal((0, "", null, null), (vm.SeasonOptions.Count, vm.Season, vm.Bracket, vm.Selected));
     }
 
+    // ---- Before 1983-84 ----
+
+    private string Titles(PlayoffBracket b) => string.Join(", ", b.Series.OrderBy(s => s.Round).ThenBy(s => s.Conference).ThenBy(s => s.Slot)
+        .Select(s => $"{s.Title}: {s.Summary()}"));
+
+    [Fact]
+    public void AnOldBracket_IsReadBackFromTheFinals_WithByes()
+    {
+        _day = new(1977, 4, 12);
+        Series(3, 6, 2, 0, "1976-77"); // the East's 1 and 2 begin a round later
+        Series(4, 5, 2, 1, "1976-77");
+        Series(1, 4, 4, 2, "1976-77");
+        Series(2, 3, 1, 4, "1976-77");
+        Series(1, 3, 4, 0, "1976-77");
+        Series(12, 13, 4, 2, "1976-77");
+        Series(12, 1, 4, 2, "1976-77");
+        var b = Build("1976-77");
+        Assert.True(b.Old);
+        Assert.Equal(7, b.Series.Count);
+        Assert.Equal((12, 1), (b.Final!.Winner!.TeamId, b.Final.Loser!.TeamId));
+        Assert.Equal(["East First Round", "East First Round", "East Semifinals", "East Semifinals", "East Finals"],
+            b.Series.Where(s => s.Conference == "East").OrderBy(s => s.Round).Select(s => s.Title));
+        Assert.Equal("West Finals", b.Series.Single(s => s.Conference == "West").Title);
+        Assert.All(b.Series, s => Assert.Null(s.Top!.Seed));
+        // Each first round series leads to the winner's place in the next one.
+        foreach (var s in b.Series.Where(s => s.Round == 0))
+            Assert.Contains(s.Winner!.TeamId, new[] { b.At(1, "East", s.Slot / 2)!.Top!.TeamId, b.At(1, "East", s.Slot / 2)!.Bottom!.TeamId });
+    }
+
+    [Fact]
+    public void TheFirstPostseasons_HadTheirOwnRounds()
+    {
+        _day = new(1947, 4, 2);
+        Series(2, 13, 2, 1, "1946-47");
+        Series(3, 12, 2, 0, "1946-47");
+        Series(2, 3, 2, 0, "1946-47");
+        Series(11, 1, 4, 2, "1946-47");
+        Series(2, 11, 4, 1, "1946-47");
+        Assert.Equal(["Quarterfinals", "Quarterfinals", "Semifinals", "Semifinals", "NBA Finals"], Build("1946-47").Series.OrderBy(s => s.Round).Select(s => s.Title));
+    }
+
+    [Fact]
+    public void ARoundRobin_IsNotASeries()
+    {
+        _day = new(1954, 3, 16);
+        foreach (var side in new[] { 0, 10 })
+        {
+            Series(side + 1, side + 2, 1, 1, "1953-54");
+            Series(side + 1, side + 3, 2, 0, "1953-54");
+            Series(side + 2, side + 3, 2, 0, "1953-54");
+            Series(side + 1, side + 2, 2, 0, "1953-54");
+        }
+        Series(11, 1, 4, 3, "1953-54");
+        var b = Build("1953-54");
+        Assert.NotNull(b.Note);
+        Assert.Equal("East Division Finals: T1 beat T2 2\u20130, West Division Finals: T11 beat T12 2\u20130, NBA Finals: T11 beat T1 4\u20133", Titles(b));
+    }
+
+    [Fact]
+    public async Task TitlesByTeam_ListEveryTeam_AndFormerNames()
+    {
+        foreach (var (season, champion, year) in new[] { ("1946-47", 99, 1947), ("1947-48", 11, 1948), ("1948-49", 11, 1949), ("1949-50", 11, 1950), ("1951-52", 11, 1952), ("1952-53", 2, 1953) })
+        {
+            _day = new(year, 4, 1);
+            Series(champion, 1, 4, 2, season);
+        }
+        using (var db = Open())
+        {
+            db.Migrate();
+            string[] seasons = ["1946-47", "1947-48", "1948-49", "1949-50", "1951-52", "1952-53"];
+            db.UpsertTeamSeasons(seasons.SelectMany(s => Teams(s)).Select(t => t is { TeamId: 11, Season: "1947-48" } ? t with { Name = "Old Eleven" } : t)
+                .Append(new TeamSeason(99, "1946-47", "", "Gone Team", "GON")));
+            foreach (var s in seasons) db.ReplaceStandings(s, Standings(s));
+            db.UpsertGames(_games.Select(g => new Game(g.GameId, g.Season, g.SeasonType, g.Date, g.HomeTeamId, g.AwayTeamId, g.HomePts, g.AwayPts)));
+            db.UpsertGames(Enumerable.Range(1, 10).Select(i => new Game("R" + i, "1952-53", SeasonTypes.Regular, new(1952, 12, 1), i, i + 10, 80, 70)));
+            db.UpsertPlayers([new Player(1, "Top Scorer", 1946, 1952)]);
+            db.UpsertPlayerGameLines(_games.TakeLast(6).Select(g => Line(g.GameId, 1, 2, 25) with { Min = null, Reb = null }));
+        }
+        var vm = new PlayoffsViewModel(Open, () => new DateOnly(2025, 12, 1));
+        await vm.LoadChampions();
+        Assert.Null(vm.Error);
+        Assert.Equal(("", 21), (vm.TitlesSince, vm.Titles.Count)); // twenty teams and the champion that is gone
+        Assert.Equal([(1, 11, 4), (2, 99, 1), (2, 2, 1), (4, 1, 0)], vm.Titles.Take(4).Select(t => (t.Rank, t.TeamId, t.Titles)));
+        Assert.Equal(("1948\u20131950, 1952", "1 as the Old Eleven"), (vm.Titles[0].Years, vm.Titles[0].Detail));
+        Assert.Equal("No longer in the NBA", vm.Titles[1].Detail);
+        Assert.Equal(("\u2013", "6 Finals", "Never in the Finals"), (vm.Titles[3].RankText, vm.Titles[3].FinalsText, vm.Titles[^1].FinalsText));
+        Assert.Equal("1951-52 \u00b7 4th title", vm.Champions[1].SeasonText);
+        // No performance scores then: the Finals' top scorer.
+        Assert.Equal(("Top Scorer", null, 25.0, null), (vm.Champions[0].Best!.Name, vm.Champions[0].Best!.Score, vm.Champions[0].Best!.Pts, vm.Champions[0].Best!.Reb));
+    }
+
+    [Fact]
+    public async Task Titles_SayWhereTheyStart_WhileOlderSeasonsAreMissing()
+    {
+        WholePlayoffs();
+        using (var db = Open())
+        {
+            db.Migrate();
+            db.UpsertTeamSeasons(Teams());
+            db.ReplaceStandings("2024-25", Standings());
+            db.UpsertGames(_games.Select(g => new Game(g.GameId, g.Season, g.SeasonType, g.Date, g.HomeTeamId, g.AwayTeamId, g.HomePts, g.AwayPts)));
+        }
+        var vm = new PlayoffsViewModel(Open, () => new DateOnly(2025, 12, 1));
+        await vm.LoadChampions();
+        Assert.Equal("2024-25", vm.TitlesSince);
+    }
+
     private PivotDb Open() => new($"Data Source={_path};Pooling=False");
 
     private static PlayerGameLine Line(string game, int player, int team, int pts) =>

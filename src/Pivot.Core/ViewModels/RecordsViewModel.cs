@@ -17,17 +17,19 @@ public partial class RecordsViewModel : ObservableObject
     private readonly Func<DateOnly> _today;
     private readonly Action<Action> _dispatch;
     private readonly StatRecordsCache _cache;
+    private readonly AppSettings? _settings;
     private CancellationTokenSource? _cts;
 
-    public RecordsViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, StatRecordsCache cache)
+    public RecordsViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, StatRecordsCache cache, AppSettings? settings = null)
     {
         _openDb = openDb;
         _today = today;
         _dispatch = dispatch;
         _cache = cache;
+        _settings = settings;
     }
 
-    /// <summary>Since 1996-97 rather than this season.</summary>
+    /// <summary>All seasons, or the chosen era's, rather than this season.</summary>
     [ObservableProperty] public partial bool AllTime { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
 
@@ -41,7 +43,7 @@ public partial class RecordsViewModel : ObservableObject
     {
         Cancel();
         var cts = _cts = new CancellationTokenSource();
-        var (picks, today) = (Picks, _today());
+        var (picks, today, era) = (Picks, _today(), AllTime ? _settings?.Era ?? SeasonEra.All : SeasonEra.All);
         Error = null;
         void Post(Action change) => _dispatch(() => { if (!cts.IsCancellationRequested) change(); });
         return Task.Run(() =>
@@ -52,14 +54,14 @@ public partial class RecordsViewModel : ObservableObject
                 using (var db = _openDb()) stamp = StatRecordsCache.Stamp(db, today);
                 var left = new List<RecordPick>();
                 foreach (var pick in picks)
-                    if (_cache.TryGet(pick, stamp, out var known)) Post(() => Found?.Invoke(known));
+                    if (_cache.TryGet(pick, stamp, era, out var known)) Post(() => Found?.Invoke(known));
                     else left.Add(pick);
                 if (left.Count == 0) return;
                 // Each worker has its own connection, and they take the records in the order the page shows them.
                 Parallel.ForEach(Partitioner.Create(left, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = cts.Token }, _openDb, (RecordPick pick, ParallelLoopState _, PivotDb db) =>
                 {
-                    var holder = StatRecords.Find(db, pick, today);
-                    _cache.Keep(holder, stamp);
+                    var holder = StatRecords.Find(db, pick, today, era);
+                    _cache.Keep(holder, stamp, era);
                     Post(() => Found?.Invoke(holder));
                     return db;
                 }, db => db.Dispose());

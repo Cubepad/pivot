@@ -117,6 +117,9 @@ public sealed partial class StandingsPage : Page, IPageState
             _scroll.Cancel();
         if (e.PropertyName is nameof(StandingsViewModel.SortColumn) or nameof(StandingsViewModel.SortDescending))
             UpdateHeaders();
+        // Leaving 1949-50 while its Central Division is shown goes back to the East.
+        if (e.PropertyName is nameof(StandingsViewModel.View) && (string?)ViewBar.SelectedItem?.Tag != ViewModel.View)
+            ViewBar.SelectedItem = ViewBar.Items.First(i => (string)i.Tag == ViewModel.View);
     }
 
     private void UpdateHeaders()

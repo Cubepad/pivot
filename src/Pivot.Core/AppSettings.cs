@@ -19,6 +19,9 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>How a team's roster can be shown.</summary>
     public static readonly IReadOnlyList<string> RosterViews = ["Cards", "List"];
 
+    /// <summary>What <see cref="Era"/> can be, in words, in the enum's order.</summary>
+    public static readonly IReadOnlyList<string> Eras = ["All seasons", "Complete box scores (1983-84 on)", "Play-by-play era (1996-97 on)"];
+
     /// <summary>How often to sync while the app is open, in minutes; 0 is never.</summary>
     public static readonly IReadOnlyList<int> SyncIntervals = [0, 15, 30, 60, 180];
 
@@ -45,6 +48,7 @@ public sealed partial class AppSettings : ObservableObject
                 FullBoxScores = db.GetSetting("app.full_box_scores") == "true";
                 StandingsView = OneOf(StandingsViews, db.GetSetting("app.standings_view"));
                 RosterView = OneOf(RosterViews, db.GetSetting("app.roster_view"));
+                Era = Enum.TryParse<SeasonEra>(db.GetSetting("search.era"), out var era) && Enum.IsDefined(era) ? era : SeasonEra.All;
                 PlayersRegularsOnly = db.GetSetting("players.regulars_only") == "true";
                 SyncEveryMinutes = int.TryParse(db.GetSetting("sync.every_minutes"), CultureInfo.InvariantCulture, out var m) && SyncIntervals.Contains(m) ? m : 0;
             }
@@ -94,12 +98,16 @@ public sealed partial class AppSettings : ObservableObject
 
     [ObservableProperty] public partial int SyncEveryMinutes { get; set; }
 
+    /// <summary>How far back searches and all-time records look when a question doesn't say.</summary>
+    [ObservableProperty] public partial SeasonEra Era { get; set; }
+
     /// <summary>Everything here back to its default. Favourites, saves and stats are not settings and stay.</summary>
     public void Reset()
     {
         (Theme, StartPage, StandingsView, RosterView, SyncEveryMinutes) = (Themes[0], StartPages[0], StandingsViews[0], RosterViews[0], 0);
         TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = true;
         PlayersRegularsOnly = FullBoxScores = false;
+        Era = SeasonEra.All;
     }
 
     partial void OnThemeChanged(string value) => Save("app.theme", value);
@@ -114,6 +122,7 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnStandingsViewChanged(string value) => Save("app.standings_view", value);
     partial void OnRosterViewChanged(string value) => Save("app.roster_view", value);
     partial void OnPlayersRegularsOnlyChanged(bool value) => Save("players.regulars_only", value ? "true" : "false");
+    partial void OnEraChanged(SeasonEra value) => Save("search.era", value.ToString());
     partial void OnSyncEveryMinutesChanged(int value) => Save("sync.every_minutes", value.ToString(CultureInfo.InvariantCulture));
 
     private static string OneOf(IReadOnlyList<string> choices, string? stored) => stored is not null && choices.Contains(stored) ? stored : choices[0];

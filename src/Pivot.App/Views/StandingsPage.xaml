@@ -68,6 +68,7 @@
                     <SelectorBar x:Name="ViewBar" Grid.Column="1" SelectionChanged="ViewBar_SelectionChanged">
                         <SelectorBarItem Text="East" Tag="East" />
                         <SelectorBarItem Text="West" Tag="West" />
+                        <SelectorBarItem Text="Central" Tag="Central" Visibility="{x:Bind ViewModel.HasCentral, Mode=OneWay}" />
                         <SelectorBarItem Text="League" Tag="League" />
                     </SelectorBar>
                     <!-- What the strips beside the rows mean. -->

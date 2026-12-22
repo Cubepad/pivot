@@ -31,7 +31,7 @@ public readonly record struct PlayerSort(string Key, bool Descending)
         if (key == "SCORE") return r.Score;
         if (r.Line is not { } l) return null;
         // A made shot counts most; with as many made, fewer tries come first.
-        static double Shots(int made, int tried) => made - tried / 1000.0;
+        static double? Shots(int? made, int? tried) => made - (tried ?? 0) / 1000.0;
         return key switch
         {
             "MIN" => l.Min, "PTS" => l.Pts, "REB" => l.Reb, "AST" => l.Ast, "STL" => l.Stl, "BLK" => l.Blk, "TOV" => l.Tov, "PF" => l.Pf,
@@ -48,7 +48,7 @@ public readonly record struct PlayerSort(string Key, bool Descending)
         return key switch
         {
             "GP" => l.Games, "MIN" => l.Min / n, "PTS" => l.Pts / n, "REB" => l.Reb / n, "AST" => l.Ast / n, "PM" => l.PlusMinus / n,
-            "FG%" => l.Fga == 0 ? null : (double)l.Fgm / l.Fga, "3P%" => l.Fg3a == 0 ? null : (double)l.Fg3m / l.Fg3a,
+            "FG%" => l.Fga == 0 ? null : l.Fgm / l.Fga, "3P%" => l.Fg3a == 0 ? null : l.Fg3m / l.Fg3a,
             _ => null,
         };
     }

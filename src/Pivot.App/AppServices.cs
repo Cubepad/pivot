@@ -134,13 +134,15 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
-            sp.GetRequiredService<StatRecordsCache>()));
+            sp.GetRequiredService<StatRecordsCache>(),
+            sp.GetRequiredService<AppSettings>()));
 
         services.AddTransient(sp => new StatSearchViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
-            sp.GetRequiredService<ILocalModel>()));
+            sp.GetRequiredService<ILocalModel>(),
+            sp.GetRequiredService<AppSettings>()));
 
         services.AddTransient(sp => new PlayerViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

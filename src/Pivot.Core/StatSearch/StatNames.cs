@@ -11,7 +11,7 @@ public static class StatNames
     public const string Games = "GAMES";
     /// <summary>Sorts games by when they were played. Not a stat, so it has no column.</summary>
     public const string Date = "DATE";
-    /// <summary>The performance score; players only, and its SQL needs the season's score_seasons row (ss).</summary>
+    /// <summary>The performance score; players only, kept with each line from 1983-84 on.</summary>
     public const string Score = "SCORE";
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -69,12 +69,28 @@ public static class StatNames
         "3P%" => "l.fg3m * 1.0 / l.fg3a",
         "FT%" => "l.ftm * 1.0 / l.fta",
         "TS%" => "l.pts / (2.0 * (l.fga + 0.44 * l.fta))",
-        "EFG%" => "(l.fgm + 0.5 * l.fg3m) / l.fga",
+        "EFG%" => "(l.fgm + 0.5 * COALESCE(l.fg3m, 0)) / l.fga",
         "AST/TO" => "l.ast * 1.0 / l.tov",
-        Doubles => "((l.pts >= 10) + (l.reb >= 10) + (l.ast >= 10) + (l.stl >= 10) + (l.blk >= 10))",
+        Doubles => "((l.pts >= 10) + COALESCE(l.reb >= 10, 0) + COALESCE(l.ast >= 10, 0) + COALESCE(l.stl >= 10, 0) + COALESCE(l.blk >= 10, 0))",
         OppPts => "(CASE WHEN g.home_team_id = l.team_id THEN g.away_pts ELSE g.home_pts END)",
-        Score => PerformanceScore.Sql("l"),
+        Score => "l.score",
         _ => "l." + Columns[stat],
+    };
+
+    /// <summary>What a rate over several games divides, for one of them: a try at true shooting is worth two points. Null for a stat that isn't a rate.</summary>
+    internal static (string Tries, string Makes)? PartsSql(string stat) => stat switch
+    {
+        "FG%" => ("l.fga", "l.fgm"), "3P%" => ("l.fg3a", "l.fg3m"), "FT%" => ("l.fta", "l.ftm"),
+        "TS%" => ("(l.fga + 0.44 * l.fta)", "l.pts / 2.0"), "EFG%" => ("l.fga", "(l.fgm + 0.5 * COALESCE(l.fg3m, 0))"),
+        "AST/TO" => ("l.tov", "l.ast"), _ => null,
+    };
+
+    /// <summary>The start year of the first season with the stat.</summary>
+    public static int FirstYear(string stat) => stat switch
+    {
+        "PLUS_MINUS" => Seasons.PlayByPlayStartYear, Score => Seasons.BoxScoreStartYear,
+        "FG3M" or "FG3A" or "3P%" => 1979, "TOV" or "AST/TO" => 1977, "STL" or "BLK" or "OREB" or "DREB" => 1973,
+        "MIN" => 1951, "REB" => 1950, _ => Seasons.FirstStartYear,
     };
 
     /// <summary>"30", "70%", "7.5".</summary>

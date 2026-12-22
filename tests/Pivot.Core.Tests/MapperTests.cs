@@ -92,13 +92,13 @@ public class MapperTests
         Assert.Empty(lines);
 
         var players = Table(["PLAYER_ID", "TEAM_ID", "GAME_ID", "WL"], new object?[] { 7, 1, "0022600415", null });
-        Assert.Empty(Mappers.FromPlayerGameLog(players));
+        Assert.Empty(Mappers.FromPlayerGameLog(players, "2025-26"));
     }
 
     [Fact]
     public void Player_log_maps_stats()
     {
-        var lines = Mappers.FromPlayerGameLog(Load("leaguegamelog_player.json"));
+        var lines = Mappers.FromPlayerGameLog(Load("leaguegamelog_player.json"), "2025-26");
         Assert.Equal(4, lines.Count);
         var l = lines[0];
         Assert.Equal("0022500001", l.GameId);
@@ -115,9 +115,9 @@ public class MapperTests
     [Fact]
     public void Player_log_parses_minutes_in_every_shape()
     {
-        var lines = Mappers.FromPlayerGameLog(Load("leaguegamelog_player.json"));
+        var lines = Mappers.FromPlayerGameLog(Load("leaguegamelog_player.json"), "2025-26");
         Assert.Equal(34.0, lines[0].Min);
-        Assert.Equal(31.0 + 24.0 / 60, lines[1].Min, 6); // "31:24"
+        Assert.Equal(31.0 + 24.0 / 60, lines[1].Min!.Value, 6); // "31:24"
         Assert.Equal(0.0, lines[2].Min);                  // null
         Assert.Equal(12.5, lines[3].Min);
     }
@@ -165,7 +165,7 @@ public class MapperTests
         Assert.Empty(games);
         Assert.Empty(lines);
         Assert.Empty(teams);
-        Assert.Empty(Mappers.FromPlayerGameLog(t));
+        Assert.Empty(Mappers.FromPlayerGameLog(t, "2025-26"));
         Assert.Empty(Mappers.FromCommonAllPlayers(t));
         Assert.Empty(Mappers.FromStandings(t, "2025-26"));
     }

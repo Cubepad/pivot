@@ -72,7 +72,7 @@ public sealed class SyncServiceTests : IDisposable
         var first = _client.Calls.First(c => c.Endpoint == "leaguegamelog");
         Assert.Equal("2026-27", first.Season);
         Assert.Equal("commonallplayers", _client.Calls[0].Endpoint);
-        Assert.NotNull(State("1996-97", "Playoffs")?.CompletedAt);
+        Assert.NotNull(State("1946-47", "Playoffs")?.CompletedAt);
         Assert.True(Count("players") > 0);
     }
 
@@ -107,8 +107,8 @@ public sealed class SyncServiceTests : IDisposable
             Assert.NotNull(State("2009-10", type)?.CompletedAt);
             Assert.Contains(reports, r => r.Season == "2010-11" && r.SeasonType == type && r.Error?.Contains("403") == true);
         }
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
-        Assert.Equal(new SyncProgress("2026-27", "Regular Season", 0, 62, null), reports.First(r => r.Season == "2026-27"));
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
+        Assert.Equal(new SyncProgress("2026-27", "Regular Season", 0, 162, null), reports.First(r => r.Season == "2026-27"));
     }
 
     [Fact]
@@ -141,7 +141,7 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Equal(0, Count("games"));
         // players, the 2026-27 schedule, 2026-27 logs: three units, one call each, then give up.
         Assert.Equal(3, _client.Calls.Count);
-        Assert.Equal(new SyncProgress("", "", 1, 62, Unreachable), reports[^1]);
+        Assert.Equal(new SyncProgress("", "", 1, 162, Unreachable), reports[^1]);
         Assert.DoesNotContain(reports, r => r.Season == "" && r.Error == null);
     }
 
@@ -157,7 +157,7 @@ public sealed class SyncServiceTests : IDisposable
         await Run(reports);
 
         Assert.Equal(1, reportedBeforeFetch);
-        Assert.Equal(new SyncProgress("players", "", 0, 62, null), reports[0]);
+        Assert.Equal(new SyncProgress("players", "", 0, 162, null), reports[0]);
     }
 
     [Fact]
@@ -169,8 +169,8 @@ public sealed class SyncServiceTests : IDisposable
 
         await Run(reports);
 
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
-        Assert.NotNull(State("1996-97", "Playoffs")?.CompletedAt);
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
+        Assert.NotNull(State("1946-47", "Playoffs")?.CompletedAt);
     }
 
     [Fact]
@@ -182,8 +182,8 @@ public sealed class SyncServiceTests : IDisposable
 
         await Run(reports);
 
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
-        Assert.Equal(31, reports.Count(r => r.SeasonType == "Regular Season" && r.Error == "reset"));
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
+        Assert.Equal(81, reports.Count(r => r.SeasonType == "Regular Season" && r.Error == "reset"));
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class SyncServiceTests : IDisposable
 
         await Run(reports);
 
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
         Assert.DoesNotContain(reports, r => r.Error == Unreachable);
     }
 
@@ -249,7 +249,7 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Null(s.CompletedAt);
         Assert.False(string.IsNullOrEmpty(s.LastError));
         Assert.Contains(reports, r => r.Season == "2026-27" && r.Error == s.LastError);
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
     }
 
     [Fact]
@@ -352,8 +352,8 @@ public sealed class SyncServiceTests : IDisposable
         Assert.Contains("500", standings.LastError);
         Assert.True(Count("team_game_lines") > 0);
         Assert.True(Count("player_game_lines") > 0);
-        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Standings", 1, 62, "HTTP 500"));
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Standings", 1, 162, "HTTP 500"));
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
     }
 
     [Fact]
@@ -540,10 +540,10 @@ public sealed class SyncServiceTests : IDisposable
 
         await Run(reports);
 
-        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Schedule", 0, 62, "HTTP 503"));
+        Assert.Contains(reports, r => r == new SyncProgress("2026-27", "Schedule", 0, 162, "HTTP 503"));
         Assert.Contains("503", State("2026-27", "Schedule")!.LastError);
-        Assert.NotNull(State("1996-97", "Playoffs")?.CompletedAt);
-        Assert.Equal(new SyncProgress("", "", 62, 62, null), reports[^1]);
+        Assert.NotNull(State("1946-47", "Playoffs")?.CompletedAt);
+        Assert.Equal(new SyncProgress("", "", 162, 162, null), reports[^1]);
     }
 
     [Fact]
@@ -609,12 +609,27 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Official_totals_are_fetched_once_for_the_seasons_whose_logs_lack_stats()
+    {
+        await Run();
+        var calls = _client.Calls.Where(c => c.Endpoint == "leagueleaders").ToList();
+        Assert.Equal(Seasons.All(_today).Where(s => string.CompareOrdinal(s, "1951-52") >= 0 && string.CompareOrdinal(s, "1982-83") <= 0),
+            calls.Select(c => c.Season!).Distinct());
+        Assert.All(calls.GroupBy(c => c.Season), g => Assert.Equal(["Regular Season", "Playoffs"], g.Select(c => c.SeasonType!)));
+        Assert.NotNull(State("1951-52", "Totals")?.CompletedAt);
+
+        _client.Calls.Clear();
+        await Run();
+        Assert.DoesNotContain(_client.Calls, c => c.Endpoint == "leagueleaders");
+    }
+
+    [Fact]
     public async Task Cup_logs_start_in_2023_24_and_every_past_schedule_is_fetched_once()
     {
         await Run();
         string[] past = ["2025-26", "2024-25", "2023-24"];
         Assert.Equal(past, _client.Calls.Where(c => c.SeasonType == "IST" && c.Season != "2026-27").Select(c => c.Season!).Distinct());
-        Assert.Equal(Seasons.All(_today).Skip(1), _client.Calls.Where(c => c.Endpoint == "scheduleleaguev2" && c.Season != "2026-27").Select(c => c.Season!));
+        Assert.Equal(Seasons.All(_today).Skip(1).Where(Seasons.HasPlayByPlay), _client.Calls.Where(c => c.Endpoint == "scheduleleaguev2" && c.Season != "2026-27").Select(c => c.Season!));
 
         _client.Calls.Clear();
         await Run();

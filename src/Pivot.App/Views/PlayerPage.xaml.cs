@@ -67,6 +67,8 @@ public sealed partial class PlayerPage : Page, IPageState
     ];
 
     private bool _syncingSeasons;
+    private int _chart; // the stat picked for the chart; a season without it shows points
+    private bool _showingChart;
     private readonly ScrollRestore _scroll;
 
     public PlayerViewModel ViewModel { get; }
@@ -107,7 +109,7 @@ public sealed partial class PlayerPage : Page, IPageState
     /// <summary>The tab and what was picked on each; the player is the parameter.</summary>
     private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, ChartBox.SelectedIndex, ViewModel.CareerPlayoffs, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
     public void RestoreState(object state)
@@ -266,14 +268,17 @@ public sealed partial class PlayerPage : Page, IPageState
 
     private void RenderChart()
     {
-        if (ChartBox.SelectedIndex is not (>= 0 and var i)) return;
+        var i = ViewModel.SeasonGames.Count > 0 && ViewModel.SeasonGames.All(g => ChartStats[_chart].Value(g) is null) ? 1 : _chart;
+        _showingChart = true;
+        ChartBox.SelectedIndex = i;
+        _showingChart = false;
         Bars.Show(ViewModel.SeasonGames, ChartStats[i].Value, ChartStats[i].Unit, scores: i == 0);
     }
 
     private void RenderHighs()
     {
         HighsCard.Visibility = Visible(ViewModel.Highs.Count > 0);
-        HighsNote.Text = ViewModel.PartialCareer ? "Playoffs included, from 1996-97 on" : "Playoffs included";
+        HighsNote.Text = ViewModel.PartialCareer ? $"Playoffs included. {PlayerViewModel.PartialCareerText}." : "Playoffs included";
         HighsList.ItemsSource = ViewModel.Highs.Select(h => new HighItem(h)).ToList();
     }
 
@@ -319,9 +324,9 @@ public sealed partial class PlayerPage : Page, IPageState
             var pm = PlusMinus(g.PlusMinus);
             var result = g.Result == "W" ? "win" : "loss";
             return new GameLogItem(date, g.Matchup, g.Result, min,
-                g.Pts.ToString(CultureInfo.InvariantCulture), g.Reb.ToString(CultureInfo.InvariantCulture),
-                g.Ast.ToString(CultureInfo.InvariantCulture), pm,
-                $"{date}, {g.Matchup}, {result}: {PerformanceScore.Spoken(g.Score)}, {min} minutes, {g.Pts} points, {g.Reb} rebounds, {g.Ast} assists, plus-minus {pm}",
+                g.Pts.ToString(CultureInfo.InvariantCulture), StatFormat.Count(g.Reb),
+                StatFormat.Count(g.Ast), pm,
+                $"{date}, {g.Matchup}, {result}: {PerformanceScore.Spoken(g.Score)}, {(g.Min is null ? "" : $"{min} minutes, ")}{g.Pts} points{StatFormat.Spoken(g.Reb, "rebounds")}{StatFormat.Spoken(g.Ast, "assists")}{(g.PlusMinus is null ? "" : $", plus-minus {pm}")}",
                 g.GameId, g.Score ?? double.NaN);
         }).ToList();
 
@@ -341,10 +346,11 @@ public sealed partial class PlayerPage : Page, IPageState
         NoLogText.Visibility = Visible(items.Count == 0 && !ViewModel.NotFound);
     }
 
-    private static string PlusMinus(int v) => v switch
+    private static string PlusMinus(int? value) => value switch
     {
-        > 0 => "+" + v.ToString(CultureInfo.InvariantCulture),
-        < 0 => "−" + (-v).ToString(CultureInfo.InvariantCulture),
+        null => StatFormat.Missing,
+        > 0 and var v => "+" + v.ToString(CultureInfo.InvariantCulture),
+        < 0 and var v => "−" + (-v).ToString(CultureInfo.InvariantCulture),
         _ => "0",
     };
 
@@ -386,7 +392,12 @@ public sealed partial class PlayerPage : Page, IPageState
         ViewModel.Season = season; // rebuilt from the games already read
     }
 
-    private void ChartBox_SelectionChanged(object sender, SelectionChangedEventArgs e) => RenderChart();
+    private void ChartBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_showingChart || ChartBox.SelectedIndex < 0) return;
+        _chart = ChartBox.SelectedIndex;
+        RenderChart();
+    }
 
     private void CareerBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
         ViewModel.CareerPlayoffs = sender.SelectedItem == CareerPlayoffs;

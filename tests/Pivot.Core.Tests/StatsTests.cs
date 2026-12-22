@@ -17,8 +17,8 @@ public class StatsTests
         Assert.Equal(15.0, t.Value("PTS", StatView.PerGame));
         Assert.Equal(30.0, t.Value("PTS", StatView.Totals));
         Assert.Equal(25.0, t.Value("MIN", StatView.PerGame));
-        Assert.Equal(480.0, t.TeamMin); // DNP row excluded from team totals
-        Assert.Equal(180, t.TeamFga);
+        // The game not played is left out of the team's numbers too: 113 team possessions and 240 minutes in each of the others.
+        Assert.Equal(100 * 20.0 * 96 / (50 * 226), StatTotals.From([Row(30, fga: 10), Row(20, fga: 10), Row(0)]).UsgPct!.Value, 6);
     }
 
     [Fact]
@@ -32,7 +32,8 @@ public class StatsTests
     [Fact]
     public void Ts_efg_usg_ast_to_match_formulas()
     {
-        var t = new StatTotals(10, 300, 200, 0, 0, 0, 60, 0, 0, 30, 0, 80, 160, 20, 0, 0, 50, 0, 800, 200, 100, 2400);
+        var t = StatTotals.From([new PlayerGameRow(new PlayerGameLine("g", 1, 10, 300, 200, 0, 0, 0, 60, 0, 0, 30, 0, 80, 160, 20, 0, 0, 50, 0),
+            "2025-26", "Regular Season", new DateOnly(2026, 1, 1), 20, true, true, 800, 200, 100, 2400)]);
         Assert.Equal(0.549, t.TsPct!.Value, 3);     // 200 / (2*(160+22))
         Assert.Equal(0.5625, t.EfgPct!.Value, 3);   // (80+10)/160
         Assert.Equal(34.332, t.UsgPct!.Value, 3);   // 100*212*480/(300*988)

@@ -57,8 +57,8 @@ internal static class TeamStatText
 
     public static string Title(TeamSeason? t, int teamId) => t == null ? $"Team {teamId}" : TeamNames.Display(t);
 
-    /// <summary>"East" or "West" from the standings' conference text, else null.</summary>
+    /// <summary>"East" or "West" from the standings' conference text ("Central" for 1949-50's third division), else null.</summary>
     public static string? Conference(string text) =>
         text.StartsWith("E", StringComparison.OrdinalIgnoreCase) ? "East"
-        : text.StartsWith("W", StringComparison.OrdinalIgnoreCase) ? "West" : null;
+        : text.StartsWith("W", StringComparison.OrdinalIgnoreCase) ? "West" : text == "Central" ? text : null;
 }

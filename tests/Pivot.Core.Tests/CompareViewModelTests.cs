@@ -209,7 +209,7 @@ public sealed class CompareViewModelTests : IDisposable
         using var db = Open();
         Assert.NotNull(db.GetPlayerBio(A));
         Assert.Equal(CareerAxis.Age, vm.CareerData!.Axis);
-        Assert.Contains("Career stats from 1996-97 on", vm.Message);
+        Assert.Contains(PlayerViewModel.PartialCareerText, vm.Message);
         Assert.DoesNotContain("Ages unavailable", vm.Message);
     }
 

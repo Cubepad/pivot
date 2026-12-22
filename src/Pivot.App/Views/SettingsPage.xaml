@@ -100,7 +100,10 @@
                     </StackPanel>
 
                     <StackPanel Style="{StaticResource Section}">
-                        <TextBlock Text="Advanced search" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="Search" Style="{StaticResource SectionTitle}" />
+                        <controls:SettingCard Glyph="&#xE81C;" Title="Seasons to search" Description="How far back searches and all-time records look when a question doesn't say">
+                            <ComboBox x:Name="EraBox" Style="{StaticResource Choice}" SelectionChanged="EraBox_SelectionChanged" />
+                        </controls:SettingCard>
                         <controls:SettingCard Glyph="&#xE99A;" Title="On-device AI" Description="{x:Bind ModelDetail(ViewModel.ModelState), Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="12">
                                 <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.SettingUpModel, Mode=OneWay}" />

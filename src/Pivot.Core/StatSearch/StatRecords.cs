@@ -10,10 +10,10 @@ public sealed record RecordPick(string Group, string Title, string Question, boo
 /// <summary>A record with whoever holds it. <see cref="Row"/> is null when nobody does.</summary>
 public sealed record RecordHolder(RecordPick Pick, StatQuery Query, StatRow? Row, int Total, int Subjects);
 
-/// <summary>The records and milestones advanced search offers before anything is asked, for this season or since 1996-97.</summary>
+/// <summary>The records and milestones advanced search offers before anything is asked, for this season or all time.</summary>
 public static class StatRecords
 {
-    public const string SingleGame = "Single game", Streaks = "Games in a row", Totals = "Season totals", Careers = "Careers since 1996-97", OneSeason = "Best seasons",
+    public const string SingleGame = "Single game", Streaks = "Games in a row", Totals = "Season totals", Careers = "Careers", OneSeason = "Best seasons",
         Milestones = "Milestones";
 
     public static IReadOnlyList<RecordPick> ThisSeason { get; } = Build(allTime: false);
@@ -47,31 +47,31 @@ public static class StatRecords
         return picks;
     }
 
-    public static RecordHolder Find(PivotDb db, RecordPick pick, DateOnly today)
+    public static RecordHolder Find(PivotDb db, RecordPick pick, DateOnly today, SeasonEra era = SeasonEra.All)
     {
-        var query = StatQueryParser.Parse(db, pick.Question, today).Query;
+        var query = StatQueryParser.Parse(db, pick.Question, today).Query.Within(era);
         var result = StatQueryRunner.Run(db, query with { Limit = 1, Brief = true });
         return new RecordHolder(pick, query, result.Rows.FirstOrDefault(), result.Total, result.Subjects);
     }
 }
 
 /// <summary>
-/// Remembers the record holders until the games change: the ones since 1996-97 read every game there is, which takes
+/// Remembers the record holders until the games change: the all-time ones read every game there is, which takes
 /// seconds. Safe to use from several threads.
 /// </summary>
 public sealed class StatRecordsCache
 {
-    private readonly ConcurrentDictionary<(RecordPick, string), RecordHolder> _known = new();
+    private readonly ConcurrentDictionary<(RecordPick Pick, string Stamp, SeasonEra Era), RecordHolder> _known = new();
 
     /// <summary>What the holders depend on: how many games have finished, and the day.</summary>
     public static string Stamp(PivotDb db, DateOnly today) =>
         db.Query("SELECT COUNT(*) || ' ' || COALESCE(SUM(home_pts + away_pts), 0) FROM games WHERE home_pts IS NOT NULL", [], r => r.GetString(0))[0] + " " + today.ToString("O");
 
-    public bool TryGet(RecordPick pick, string stamp, out RecordHolder holder) => _known.TryGetValue((pick, stamp), out holder!);
+    public bool TryGet(RecordPick pick, string stamp, SeasonEra era, out RecordHolder holder) => _known.TryGetValue((pick, stamp, era), out holder!);
 
-    public void Keep(RecordHolder holder, string stamp)
+    public void Keep(RecordHolder holder, string stamp, SeasonEra era)
     {
-        foreach (var old in _known.Keys.Where(k => k.Item2 != stamp)) _known.TryRemove(old, out _);
-        _known[(holder.Pick, stamp)] = holder;
+        foreach (var old in _known.Keys.Where(k => k.Stamp != stamp)) _known.TryRemove(old, out _);
+        _known[(holder.Pick, stamp, era)] = holder;
     }
 }

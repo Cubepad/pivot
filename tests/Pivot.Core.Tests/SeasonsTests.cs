@@ -13,12 +13,12 @@ public class SeasonsTests
         Assert.Equal(expected, Seasons.Current(new DateOnly(y, m, d)));
 
     [Fact]
-    public void All_runs_newest_first_down_to_1996_97()
+    public void All_runs_newest_first_down_to_1946_47()
     {
         var all = Seasons.All(new DateOnly(2026, 12, 17));
         Assert.Equal("2026-27", all[0]);
-        Assert.Equal("1996-97", all[^1]);
-        Assert.Equal(31, all.Count);
+        Assert.Equal("1946-47", all[^1]);
+        Assert.Equal(81, all.Count);
     }
 
     [Theory]

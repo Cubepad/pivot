@@ -54,7 +54,13 @@ public partial class PlayersViewModel : ObservableObject
     public bool RegularsOnly { get => _settings.PlayersRegularsOnly; set => _settings.PlayersRegularsOnly = value; }
 
     /// <summary>A rate can't be added up, so it has no totals.</summary>
-    public bool CanTotal => !StatNames.IsRate(Ranking.Stat);
+    public bool CanTotal => !StatNames.IsRate(Shown.Stat);
+
+    /// <summary>What the season is ranked by: <see cref="Ranking"/>, or points when nobody kept that stat yet.</summary>
+    public PlayerRanking Shown => In(Ranking, Season);
+
+    internal static PlayerRanking In(PlayerRanking ranking, string season) =>
+        season.Length > 0 && StatNames.FirstYear(ranking.Stat) > Seasons.StartYear(season) ? Rankings.First(r => r.Stat == "PTS") : ranking;
 
     public bool CanShowMore => Result is { } r && r.Rows.Count < Math.Min(r.Total, StatQuery.DefaultLimit);
 
@@ -97,7 +103,7 @@ public partial class PlayersViewModel : ObservableObject
         var query = StatQueryParser.WithVolume(new StatQuery
         {
             Show = Totals && CanTotal ? StatShow.Totals : StatShow.Averages, Period = StatPeriod.Season(Season),
-            SeasonType = GameType == AllGames ? SeasonTypes.Regular : SeasonTypes.Playoffs, Sort = Ranking.Stat, Limit = Count, MinGamesShare = 0.5,
+            SeasonType = GameType == AllGames ? SeasonTypes.Regular : SeasonTypes.Playoffs, Sort = Shown.Stat, Limit = Count, MinGamesShare = 0.5,
             TeamGamesShare = RegularsOnly ? RegularShare : null,
         });
         return Task.Run(() =>

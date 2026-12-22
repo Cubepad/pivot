@@ -23,8 +23,11 @@ public sealed record SeriesGameItem(string GameId, string Number, string Date, s
 /// <summary>One of the opened series' best players.</summary>
 public sealed record PerformerItem(SeriesPerformer Row)
 {
-    public string Line => string.Create(CultureInfo.CurrentCulture, $"{Row.TeamAbbr} · {Row.Pts:0.0} PTS · {Row.Reb:0.0} REB · {Row.Ast:0.0} AST");
-    public override string ToString() => $"{Row.Name}, {Row.TeamAbbr}: {Core.Scores.PerformanceScore.SpokenAverage(Row.Score)}, {Row.Pts:0.0} points, {Row.Reb:0.0} rebounds, {Row.Ast:0.0} assists";
+    public string Line => string.Create(CultureInfo.CurrentCulture, $"{Row.TeamAbbr} · {Row.Pts:0.0} PTS")
+        + (Row.Reb is { } reb ? string.Create(CultureInfo.CurrentCulture, $" · {reb:0.0} REB") : "") + (Row.Ast is { } ast ? string.Create(CultureInfo.CurrentCulture, $" · {ast:0.0} AST") : "");
+    public double Score => Row.Score ?? double.NaN;
+    public bool HasScore => Row.Score is not null;
+    public override string ToString() => $"{Row.Name}, {Row.TeamAbbr}: {Core.Scores.PerformanceScore.SpokenAverage(Row.Score)}, {Row.Pts:0.0} points" + (Row.Reb is { } reb ? $", {reb:0.0} rebounds" : "") + (Row.Ast is { } ast ? $", {ast:0.0} assists" : "");
 }
 
 /// <summary>The playoffs of any season: the bracket with one series opened, the leaders, and every champion.</summary>
@@ -52,6 +55,7 @@ public sealed partial class PlayoffsPage : Page, IPageState
         _filling = true;
         Tabs.SelectedItem = BracketTab;
         RankingBox.SelectedIndex = 0;
+        ChampionsBar.SelectedItem = BySeasonItem;
         _filling = false;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += (_, _) =>
@@ -71,10 +75,10 @@ public sealed partial class PlayoffsPage : Page, IPageState
         ShowTab();
     }
 
-    private sealed record State(string? Tab, string Season, int Round, string Conference, int Slot, int Ranking, bool CupOpen, double Scroll);
+    private sealed record State(string? Tab, string Season, int Round, string Conference, int Slot, int Ranking, bool CupOpen, double Scroll, bool ByTeam = false);
 
     public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.Season, ViewModel.Selected?.Round ?? -1, ViewModel.Selected?.Conference ?? "",
-        ViewModel.Selected?.Slot ?? 0, RankingBox.SelectedIndex, CupExpander.IsExpanded, _scroll.Offset);
+        ViewModel.Selected?.Slot ?? 0, RankingBox.SelectedIndex, CupExpander.IsExpanded, _scroll.Offset, ChampionsBar.SelectedItem == ByTeamItem);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous.</summary>
     public void RestoreState(object state)
@@ -86,6 +90,7 @@ public sealed partial class PlayoffsPage : Page, IPageState
         _filling = true;
         if (s.Ranking >= 0) RankingBox.SelectedIndex = s.Ranking;
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
+        ChampionsBar.SelectedItem = s.ByTeam ? ByTeamItem : BySeasonItem;
         _filling = false;
         CupExpander.IsExpanded = s.CupOpen;
         if (s.Ranking >= 0) ViewModel.LeaderRanking = PlayersViewModel.Rankings[s.Ranking];
@@ -127,6 +132,8 @@ public sealed partial class PlayoffsPage : Page, IPageState
             case nameof(PlayoffsViewModel.Bracket):
                 Bracket.Show(ViewModel.Bracket);
                 ProjectionText.Visibility = Visible(ViewModel.Bracket is { Projected: true });
+                NoteText.Text = ViewModel.Bracket?.Note ?? "";
+                NoteText.Visibility = Visible(NoteText.Text.Length > 0);
                 break;
             case nameof(PlayoffsViewModel.Selected):
                 RenderSeries();
@@ -142,6 +149,8 @@ public sealed partial class PlayoffsPage : Page, IPageState
                 CupList.ItemsSource = ViewModel.CupWinners; // read together
                 CupExpander.Visibility = Visible(ViewModel.CupWinners.Count > 0);
                 ChampionsRepeater.ItemsSource = ViewModel.Champions;
+                TitlesList.ItemsSource = ViewModel.Titles;
+                TitlesNote.Text = ViewModel.TitlesSince.Length > 0 ? $"Titles since {ViewModel.TitlesSince}. Earlier seasons aren't downloaded yet." : "Titles count for the franchise, wherever it played.";
                 RenderMessage();
                 _scroll.TryApply();
                 break;
@@ -161,9 +170,37 @@ public sealed partial class PlayoffsPage : Page, IPageState
         ChampionsPanel.Visibility = Visible(tab == ChampionsTab);
         SeasonBox.Visibility = Visible(tab != ChampionsTab);
         RankingBox.Visibility = Visible(tab == LeadersTab);
-        if (tab == LeadersTab) _ = ViewModel.LoadLeaders();
+        ChampionsBar.Visibility = Visible(tab == ChampionsTab);
+        ShowChampions();
+        if (tab == LeadersTab)
+        {
+            ShowRanking();
+            _ = ViewModel.LoadLeaders();
+        }
         if (tab == ChampionsTab) _ = ViewModel.LoadChampions();
         RenderMessage();
+    }
+
+    /// <summary>The champions season by season, or the teams by championships.</summary>
+    private void ShowChampions()
+    {
+        var byTeam = ChampionsBar.SelectedItem == ByTeamItem;
+        TitlesPanel.Visibility = Visible(byTeam);
+        BySeasonPanel.Visibility = Visible(!byTeam);
+    }
+
+    private void ChampionsBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_filling || TitlesPanel is null || (TitlesPanel.Visibility == Visibility.Visible) == (ChampionsBar.SelectedItem == ByTeamItem)) return;
+        _scroll.Cancel();
+        PageScroll.ChangeView(null, 0, null, true);
+        ShowChampions();
+        if (IsLoaded) Motion.Enter(TitlesPanel.Visibility == Visibility.Visible ? TitlesPanel : BySeasonPanel);
+    }
+
+    private void Title_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is TitleRow row) _navigator.Go("Team", new TeamRef(row.TeamId, row.Season)); // a team that is gone opens in its last season
     }
 
     private void RenderMessage()
@@ -205,6 +242,7 @@ public sealed partial class PlayoffsPage : Page, IPageState
                 played && !homeWon ? FontWeights.SemiBold : FontWeights.Normal, homeWon ? FontWeights.SemiBold : FontWeights.Normal, after));
         }
         GamesList.ItemsSource = items;
+        PerformersTitle.Text = s.Season.Length > 0 && Core.Seasons.HasBoxScores(s.Season) ? "Best players of the series" : "Top scorers of the series";
         PerformersList.ItemsSource = ViewModel.Performers.Select(p => new PerformerItem(p)).ToList();
     }
 
@@ -260,11 +298,20 @@ public sealed partial class PlayoffsPage : Page, IPageState
         if (IsLoaded) Motion.Enter(new FrameworkElement[] { BracketPanel, LeadersPanel, ChampionsPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
+    /// <summary>What the leaders are ranked by: points in a season without the chosen stat.</summary>
+    private void ShowRanking()
+    {
+        _filling = true;
+        RankingBox.SelectedItem = ViewModel.ShownRanking.Label;
+        _filling = false;
+    }
+
     private void RankingBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_filling || RankingBox.SelectedIndex < 0) return;
         ViewModel.LeaderRanking = PlayersViewModel.Rankings[RankingBox.SelectedIndex];
         _ = ViewModel.LoadLeaders();
+        ShowRanking();
     }
 
     private void Bracket_Open(object? sender, PlayoffSeries series)

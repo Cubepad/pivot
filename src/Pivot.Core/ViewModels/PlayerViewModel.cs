@@ -21,7 +21,7 @@ public record CareerSeasonRow(string Season, IReadOnlyList<CareerTeam> Teams, in
 }
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
-public record GameLogRow(DateOnly Date, string Matchup, string Result, double Min, int Pts, int Reb, int Ast, int PlusMinus, string GameId, double? Score = null);
+public record GameLogRow(DateOnly Date, string Matchup, string Result, double? Min, int Pts, int? Reb, int? Ast, int? PlusMinus, string GameId, double? Score = null);
 
 /// <summary>A season's average performance score over the games that have one, with the best of them.</summary>
 public sealed record SeasonScore(string Season, double Average, int Games, double Best);
@@ -31,12 +31,14 @@ public partial class PlayerViewModel : ObservableObject
 {
     private const string RegularSeason = SeasonTypes.Regular;
     public const string WholeCareer = "Career";
+    public const string PartialCareerText = "Earlier seasons aren't downloaded yet";
 
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
     private readonly Func<DateOnly> _today;
     private readonly Action<Action> _dispatch;
     private IReadOnlyList<PlayerGameRow> _games = [];
+    private IReadOnlyList<SeasonGap> _gaps = [];
     private Dictionary<(int, string), TeamSeason?> _teams = new();
     private readonly LeagueAveragesCache _leagues;
     private LeagueAverages _league = LeagueAverages.Empty;
@@ -104,7 +106,7 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<PlayerSplit> Splits { get; set; } = [];
 
-    /// <summary>The best game in each stat since 1996-97, playoffs included.</summary>
+    /// <summary>The best game in each stat, playoffs included.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<CareerHigh> Highs { get; set; } = [];
 
@@ -137,7 +139,7 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<GameLogRow> GameLog { get; set; } = [];
 
-    /// <summary>The career started before 1996-97, so the table doesn't cover all of it.</summary>
+    /// <summary>The career's first seasons aren't downloaded yet, so the table doesn't cover all of it.</summary>
     [ObservableProperty]
     public partial bool PartialCareer { get; set; }
 
@@ -169,12 +171,15 @@ public partial class PlayerViewModel : ObservableObject
         Age = null;
 
         Player? player;
+        bool partial;
         var haveLeague = false; // read once: a warm-up finishing later is picked up by LoadLeagueAsync, never missed
         Dictionary<(int, string), TeamSeason?> teams = new();
         using (var db = _openDb())
         {
             player = db.GetPlayer(playerId);
             _games = player == null ? [] : db.GetPlayerGames(playerId);
+            _gaps = player == null ? [] : db.GetSeasonGaps(playerId);
+            partial = player != null && !db.HasWholeCareer(player);
             IsFavourite = player != null && FavouritePlayers.Load(db).Contains(playerId);
             _league = LeagueAverages.Empty;
             if (player != null && _leagues.TryGet(out var known))
@@ -193,7 +198,7 @@ public partial class PlayerViewModel : ObservableObject
         NotFound = player == null;
         Name = player?.Name ?? "";
         Years = player == null ? "" : $"{player.FromYear}–{player.ToYear + 1}";
-        PartialCareer = player != null && player.FromYear < Seasons.FirstStartYear;
+        PartialCareer = partial;
 
         var last = _games.Count == 0 ? null : _games[^1];
         Team = last == null ? "" : TeamName(last.Line.TeamId, last.Season);
@@ -235,13 +240,19 @@ public partial class PlayerViewModel : ObservableObject
 
     private List<PlayerGameRow> GamesOf(string season) => _games.Where(g => g.SeasonType == RegularSeason && g.Season == season).ToList();
 
+    private string CareerType => CareerPlayoffs ? SeasonTypes.Playoffs : RegularSeason;
+
+    /// <summary>What the official totals add to a season's games, or to every season's.</summary>
+    private List<SeasonGap> GapsOf(string type, string? season) => _gaps.Where(g => g.SeasonType == type && (season is null || g.Season == season)).ToList();
+
     /// <summary>Everything the Overview shows of <see cref="Season"/>.</summary>
     private void BuildSeason()
     {
         var games = GamesOf(Season);
-        var totals = StatTotals.From(games);
+        var gaps = GapsOf(RegularSeason, Season);
+        var totals = StatTotals.From(games, gaps);
         SeasonTotals = totals.Games == 0 ? null : totals;
-        SeasonRts = totals.Games == 0 ? null : _league.RelativeTs(games);
+        SeasonRts = totals.Games == 0 ? null : _league.RelativeTs(games, gaps);
         Splits = PlayerBreakdown.Splits(games);
         SeasonGames = LogRows(games).AsEnumerable().Reverse().ToList();
     }
@@ -250,15 +261,15 @@ public partial class PlayerViewModel : ObservableObject
     private void ApplyLeague()
     {
         var season = GamesOf(Season);
-        SeasonRts = StatTotals.From(season).Games == 0 ? null : _league.RelativeTs(season);
+        SeasonRts = StatTotals.From(season).Games == 0 ? null : _league.RelativeTs(season, GapsOf(RegularSeason, Season));
         BuildCareer();
     }
 
     private void BuildCareer()
     {
-        var games = _games.Where(g => g.SeasonType == (CareerPlayoffs ? SeasonTypes.Playoffs : RegularSeason)).ToList();
+        var games = _games.Where(g => g.SeasonType == CareerType).ToList();
         var rows = games.GroupBy(g => g.Season).OrderByDescending(s => s.Key, StringComparer.Ordinal).Select(CareerRow).ToList();
-        if (rows.Count > 1) rows.Add(CareerRow(WholeCareer, [], games));
+        if (rows.Count > 1) rows.Add(CareerRow(WholeCareer, [], games, GapsOf(CareerType, null)));
         Career = rows;
     }
 
@@ -303,18 +314,18 @@ public partial class PlayerViewModel : ObservableObject
     private CareerSeasonRow CareerRow(IGrouping<string, PlayerGameRow> season)
     {
         var stays = PlayerBreakdown.ByTeam(season).Select(s => (Team: new CareerTeam(s.Key, Abbreviation(s.Key, season.Key)), Games: s.ToList())).ToList();
-        return CareerRow(season.Key, stays.Select(s => s.Team).ToList(), season.ToList()) with
+        return CareerRow(season.Key, stays.Select(s => s.Team).ToList(), season.ToList(), GapsOf(CareerType, season.Key)) with
         {
             ByTeam = stays.Count < 2 ? [] : stays.Select(s => CareerRow(season.Key, [s.Team], s.Games)).ToList(),
         };
     }
 
-    private CareerSeasonRow CareerRow(string season, IReadOnlyList<CareerTeam> teams, IReadOnlyList<PlayerGameRow> games)
+    private CareerSeasonRow CareerRow(string season, IReadOnlyList<CareerTeam> teams, IReadOnlyList<PlayerGameRow> games, IReadOnlyList<SeasonGap>? gaps = null)
     {
-        var t = StatTotals.From(games);
+        var t = StatTotals.From(games, gaps);
         return new CareerSeasonRow(season, teams, t.Games,
             t.Value("PTS", StatView.PerGame), t.Value("REB", StatView.PerGame), t.Value("AST", StatView.PerGame),
-            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(games), PerformanceScore.Average(games.Select(g => g.Score)));
+            t.FgPct, t.Fg3Pct, t.FtPct, t.TsPct, _league.RelativeTs(games, gaps), PerformanceScore.Average(games.Select(g => g.Score)));
     }
 
     partial void OnLogSeasonChanged(string value)

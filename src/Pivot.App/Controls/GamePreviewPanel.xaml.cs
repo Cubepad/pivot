@@ -43,7 +43,7 @@ public sealed partial class GamePreviewPanel : UserControl
         ShowTop(preview.Home, HomeTop, HomeShot, HomeTopName, HomeTopLine, HomeTopScore);
     }
 
-    public static string StatLine(TopPlayer p) => $"{p.Pts} PTS \u00b7 {p.Reb} REB \u00b7 {p.Ast} AST";
+    public static string StatLine(TopPlayer p) => $"{p.Pts} PTS" + (p.Reb is null ? "" : $" \u00b7 {p.Reb} REB") + (p.Ast is null ? "" : $" \u00b7 {p.Ast} AST");
 
     private static void ShowTop(TopPlayer? player, UIElement block, Headshot shot, TextBlock name, TextBlock line, ScoreBadge score)
     {

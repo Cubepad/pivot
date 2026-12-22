@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Navigator _navigator;
     private readonly Func<PivotDb> _openDb;
+    private readonly AppSettings _settings;
     private readonly DispatcherQueueTimer _lastUpdatedTimer, _liveTimer;
 
     public ShellViewModel ViewModel { get; }
@@ -31,6 +32,7 @@ public sealed partial class MainWindow : Window
         ViewModel = viewModel;
         _navigator = navigator;
         _openDb = openDb;
+        _settings = settings;
         InitializeComponent();
 
         // Settings that reach the whole window, now and whenever they change.
@@ -54,6 +56,12 @@ public sealed partial class MainWindow : Window
         SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SearchBox_PointerPressed), true);
 
         SearchBox.Loaded += (_, _) => SetUpPopout();
+        // The window's first focus lands in the search box, marked as if by keyboard when Pivot was started with one.
+        RootGrid.Loaded += async (_, _) =>
+        {
+            await Task.Delay(500);
+            _started = true;
+        };
 
         navigator.HistoryChanged += (_, _) =>
         {
@@ -322,6 +330,7 @@ public sealed partial class MainWindow : Window
     // ---- Search ----
 
     private int _searchVersion; // bumped by every new list request; only the newest one may fill the list
+    private bool _started; // the window has had its first focus
     private string? _shownFor; // the text the suggestion list was built for (null while it shows recents)
     private Task _recentWrite = Task.CompletedTask; // RecentSearches.Add is read-modify-write: one at a time, in order
 
@@ -443,7 +452,7 @@ public sealed partial class MainWindow : Window
     // or coming back to the window) is Programmatic and opens nothing.
     private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is Control { FocusState: FocusState.Programmatic }) return;
+        if (!_started || e.OriginalSource is Control { FocusState: FocusState.Programmatic }) return;
         if (SearchBox.Text.Length == 0) ShowRecents();
     }
 
@@ -603,7 +612,7 @@ public sealed partial class MainWindow : Window
         try
         {
             using var db = _openDb();
-            return SearchRow.From(SearchService.Search(db, text, DateOnly.FromDateTime(DateTime.Now)));
+            return SearchRow.From(SearchService.Search(db, text, DateOnly.FromDateTime(DateTime.Now), _settings.Era));
         }
         catch (Exception)
         {

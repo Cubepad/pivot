@@ -6,9 +6,25 @@ public record Player(int PlayerId, string Name, int FromYear, int ToYear);
 
 public record Game(string GameId, string Season, string SeasonType, DateOnly Date, int HomeTeamId, int AwayTeamId, int? HomePts, int? AwayPts);
 
-public record PlayerGameLine(string GameId, int PlayerId, int TeamId, double Min, int Pts, int Reb, int Oreb, int Dreb, int Ast, int Stl, int Blk, int Tov, int Pf, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
+/// <summary>A player's box score line. Null is a stat nobody recorded, which happens only before 1996-97.</summary>
+public record PlayerGameLine(string GameId, int PlayerId, int TeamId, double? Min, int Pts, int? Reb, int? Oreb, int? Dreb, int? Ast, int? Stl, int? Blk, int? Tov, int? Pf, int Fgm, int? Fga, int? Fg3m, int? Fg3a, int Ftm, int? Fta, int? PlusMinus)
+{
+    /// <summary>False for a player listed with no minutes. The logs list only players who played, so unknown minutes count.</summary>
+    public bool Played => Min is null or > 0;
+}
 
-public record TeamGameLine(string GameId, int TeamId, bool IsHome, bool Won, int Pts, int Reb, int Oreb, int Dreb, int Ast, int Stl, int Blk, int Tov, int Pf, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus);
+/// <summary>A team's box score line. Null is a stat nobody recorded, as in <see cref="PlayerGameLine"/>.</summary>
+public record TeamGameLine(string GameId, int TeamId, bool IsHome, bool Won, int Pts, int? Reb, int? Oreb, int? Dreb, int? Ast, int? Stl, int? Blk, int? Tov, int? Pf, int Fgm, int? Fga, int? Fg3m, int? Fg3a, int Ftm, int? Fta, int? PlusMinus);
+
+/// <summary>
+/// What a season's official totals add to a player's game logs for one stat: the total over the <paramref name="Games"/>
+/// games whose log lacks it. For a rate ("FG%") <paramref name="Value"/> holds the tries and <paramref name="Made"/> the makes.
+/// </summary>
+/// <param name="TeamId">The only team the player had games for that season, else 0.</param>
+public sealed record SeasonGap(int PlayerId, string Season, string SeasonType, int TeamId, string Stat, int Games, double Value, double Made = 0);
+
+/// <summary>A player's official totals for a season (leagueleaders). Null is a stat the league didn't keep.</summary>
+public sealed record OfficialTotals(int PlayerId, int Games, IReadOnlyDictionary<string, double?> Stats);
 
 public record StandingRow(string Season, int TeamId, string Conference, int ConfRank, int Wins, int Losses, double WinPct, double GamesBack, string Home, string Road, string Last10, string Streak);
 
@@ -20,9 +36,9 @@ public record PlayerBio(int PlayerId, DateOnly? BirthDate, string Position, stri
 public record SavedComparison(long Id, string Name, IReadOnlyList<int> PlayerIds, IReadOnlyList<string?> Seasons, string Mode, DateTimeOffset CreatedAt);
 
 /// <summary>A player's averages, and the last team and season they cover.</summary>
-public sealed record PlayerAverages(double Pts, double Reb, double Ast, int TeamId, string Season);
+public sealed record PlayerAverages(double Pts, double? Reb, double? Ast, int TeamId, string Season);
 
-public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int TeamFga, int TeamFta, int TeamTov, double TeamMin, double? Score = null);
+public record PlayerGameRow(PlayerGameLine Line, string Season, string SeasonType, DateOnly Date, int OpponentTeamId, bool IsHome, bool Won, int? TeamFga, int? TeamFta, int? TeamTov, double? TeamMin, double? Score = null);
 
 /// <param name="StartUtc">Scheduled tip-off, from the league schedule; null when unknown.</param>
 /// <param name="Status">League schedule status (see <see cref="GameStatus"/>); null for games only seen in a game log.</param>
@@ -67,6 +83,10 @@ public record GameDetailsState(bool StartersCached, bool FlowCached, bool FlowUn
 /// <param name="TeamMinutes">Sum of the team's player minutes in the game, at least 240.</param>
 public record TeamGameRow(int TeamId, string GameId, string Season, string SeasonType, DateOnly Date, bool IsHome, int OppTeamId, string OppAbbr, int? Pts, int? OppPts, TeamGameLine? Line, TeamGameLine? OppLine, double TeamMinutes);
 
-public record RosterLine(int PlayerId, string Name, int Games, double Min, int Pts, int Reb, int Ast, int Stl, int Blk, int Tov, int Fgm, int Fga, int Fg3m, int Fg3a, int Ftm, int Fta, int PlusMinus, double? Score = null, string Position = "");
+/// <summary>
+/// A player's season with a team. Null is a stat most of the games lack. Where only some do, the figure is what the others
+/// average times <paramref name="Games"/>, and makes and tries come from the games with both, so averages and percentages are right.
+/// </summary>
+public record RosterLine(int PlayerId, string Name, int Games, double? Min, double Pts, double? Reb, double? Ast, double? Stl, double? Blk, double? Tov, double? Fgm, double? Fga, double? Fg3m, double? Fg3a, double? Ftm, double? Fta, double? PlusMinus, double? Score = null, string Position = "");
 
 public record FranchiseSpan(string City, string Name, string Abbreviation, string FirstSeason, string LastSeason);

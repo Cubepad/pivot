@@ -45,22 +45,31 @@ public sealed class PivotDb : IDisposable
         Exec("PRAGMA journal_mode=WAL");
         Exec(Migrations.ReadResource("Pivot.Core.Data.Schema.sql"));
         Exec("INSERT INTO schema_version (version) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version)");
-        var before = SchemaVersion;
         foreach (var step in steps.OrderBy(s => s.Version))
         {
             if (step.Version <= SchemaVersion) continue;
             InTransaction<int>(db =>
             {
                 db.Exec(step.Sql);
+                // The games stored before scores existed, or scored by an older formula. With the step, so that closing the app
+                // halfway starts both over.
+                if (step.Version == Migrations.ScoreFormula)
+                    db.RefreshScores(db.Query("SELECT DISTINCT season FROM games WHERE home_pts IS NOT NULL ORDER BY season", [], r => r.GetString(0)));
                 using var cmd = db.Cmd("UPDATE schema_version SET version = $v");
                 cmd.Set("$v", step.Version);
                 cmd.ExecuteNonQuery();
                 return 0;
             });
         }
-        // The games stored before scores existed, or scored by an older formula.
-        if (before < Migrations.ScoreFormula && SchemaVersion >= Migrations.ScoreFormula)
-            Atomic(() => RefreshScores(Query("SELECT DISTINCT season FROM games WHERE home_pts IS NOT NULL ORDER BY season", [], r => r.GetString(0))));
+    }
+
+    /// <summary>
+    /// Whether <see cref="Migrate()"/> has every game to go through again, which takes a while. False for a new database.
+    /// </summary>
+    public bool MigratesSlowly()
+    {
+        if (Query("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('schema_version', 'games')", [], r => r.GetInt32(0))[0] < 2) return false;
+        return SchemaVersion < Migrations.ScoreFormula && Query("SELECT EXISTS (SELECT 1 FROM games)", [], r => r.GetInt32(0))[0] != 0;
     }
 
     public int SchemaVersion
@@ -244,11 +253,11 @@ public sealed class PivotDb : IDisposable
 
     /// <summary>
     /// Works out what the box score numbers are worth in each season, oldest first. A season with too few games yet uses the
-    /// one before it. Every season with player lines has a row, so a score is only ever missing for lack of minutes.
+    /// one before it. Every season from 1983-84 with player lines has a row, so there a score is only missing for lack of minutes.
     /// </summary>
     private void RefreshScores(IEnumerable<string> seasons)
     {
-        foreach (var season in seasons)
+        foreach (var season in seasons.Where(Seasons.HasBoxScores)) // earlier ones have too few stats for a fair score
         {
             var totals = Query("SELECT COUNT(DISTINCT l.game_id), " + string.Join(", ", ScoreColumns.Take(12).Select(c => $"TOTAL(l.{c})")) +
                 " FROM games g JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s AND g.season_type = 'Regular Season'",
@@ -267,6 +276,12 @@ public sealed class PivotDb : IDisposable
             var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta, w.Pm, w.OppPoss, w.OppPts };
             for (var i = 0; i < values.Length; i++) cmd.Set("$" + ScoreColumns[i], values[i]);
             cmd.ExecuteNonQuery();
+            // Only the scores that change are written: usually those of one night.
+            using var set = Cmd($"UPDATE player_game_lines SET score = n.score FROM (SELECT l.rowid AS id, {PerformanceScore.Sql("l")} AS score " +
+                "FROM games g JOIN score_seasons ss ON ss.season = g.season JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s) n " +
+                "WHERE player_game_lines.rowid = n.id AND player_game_lines.score IS NOT n.score");
+            set.Set("$s", season);
+            set.ExecuteNonQuery();
         }
     }
 
@@ -274,16 +289,15 @@ public sealed class PivotDb : IDisposable
 
     /// <summary>The best performance score of a game; null when nobody has one.</summary>
     public TopScore? GetTopScore(string gameId) =>
-        Query($"SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), p.team_id, {PerformanceScore.Sql("p")} AS score " +
-              "FROM player_game_lines p JOIN games g ON g.game_id = p.game_id JOIN score_seasons ss ON ss.season = g.season " +
-              $"LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $g AND p.min >= {PerformanceScore.MinMinutes} " +
-              "ORDER BY score DESC, p.pts DESC, p.player_id LIMIT 1", [("$g", gameId)],
+        Query($"SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), p.team_id, p.score " +
+              "FROM player_game_lines p " +
+              "LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $g AND p.score IS NOT NULL " +
+              "ORDER BY p.score DESC, p.pts DESC, p.player_id LIMIT 1", [("$g", gameId)],
             r => new TopScore(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3))).FirstOrDefault();
 
     /// <summary>One player's performance score in one game; null when they have none.</summary>
     public double? GetScore(string gameId, int playerId) =>
-        Query($"SELECT {PerformanceScore.Sql("p")} FROM player_game_lines p JOIN games g ON g.game_id = p.game_id " +
-              "JOIN score_seasons ss ON ss.season = g.season WHERE p.game_id = $g AND p.player_id = $p", [("$g", gameId), ("$p", playerId)],
+        Query("SELECT p.score FROM player_game_lines p WHERE p.game_id = $g AND p.player_id = $p", [("$g", gameId), ("$p", playerId)],
             r => r.IsDBNull(0) ? (double?)null : r.GetDouble(0)).FirstOrDefault();
 
     private void UpsertPlayerLines(IEnumerable<PlayerGameLine> rows) => Batch(
@@ -379,6 +393,36 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>
+    /// The season's standings with the home and road records, last ten and streak worked out from the games where NBA.com
+    /// has none, which is so before 1996-97.
+    /// </summary>
+    public IReadOnlyList<StandingRow> GetFullStandings(string season)
+    {
+        var rows = GetStandings(season);
+        if (rows.All(s => s.Home.Length > 0 && s.Streak.Length > 0)) return rows;
+        var games = Query("SELECT home_team_id, away_team_id, home_pts > away_pts FROM games WHERE season = $s AND season_type = 'Regular Season' " +
+            "AND home_pts IS NOT NULL AND away_pts IS NOT NULL ORDER BY date, game_id", [("$s", season)], r => (Home: r.GetInt32(0), Away: r.GetInt32(1), HomeWon: r.GetInt32(2) != 0));
+        static string Record(IReadOnlyCollection<bool> won) => $"{won.Count(w => w)}-{won.Count(w => !w)}";
+        return rows.Select(s =>
+        {
+            var played = games.Where(g => g.Home == s.TeamId || g.Away == s.TeamId).Select(g => (AtHome: g.Home == s.TeamId, Won: g.HomeWon == (g.Home == s.TeamId))).ToList();
+            if (played.Count == 0) return s;
+            var last = played[^1].Won;
+            return s with
+            {
+                Home = Record(played.Where(g => g.AtHome).Select(g => g.Won).ToList()), Road = Record(played.Where(g => !g.AtHome).Select(g => g.Won).ToList()),
+                Last10 = Record(played.TakeLast(10).Select(g => g.Won).ToList()),
+                Streak = $"{(last ? "W" : "L")} {played.AsEnumerable().Reverse().TakeWhile(g => g.Won == last).Count()}",
+            };
+        }).ToList();
+    }
+
+    /// <summary>The teams that played in a season's playoffs.</summary>
+    public IReadOnlySet<int> GetPlayoffTeams(string season) =>
+        Query("SELECT home_team_id FROM games WHERE season = $s AND season_type = 'Playoffs' UNION SELECT away_team_id FROM games WHERE season = $s AND season_type = 'Playoffs'",
+            [("$s", season)], r => r.GetInt32(0)).ToHashSet();
+
     /// <summary>The newest season (they sort as text) that has any standings rows, or null before the first sync.</summary>
     public string? LatestStandingsSeason()
     {
@@ -395,21 +439,23 @@ public sealed class PivotDb : IDisposable
         return r.Read() ? new TeamSeason(teamId, season, r.GetString(0), r.GetString(1), r.GetString(2)) : null;
     }
 
-    public IReadOnlyList<Player> SearchPlayers(string text, int limit)
+    public IReadOnlyList<Player> SearchPlayers(string text, int limit, SeasonEra era = SeasonEra.All)
     {
         var t = text?.Trim() ?? "";
         if (t.Length == 0 || limit <= 0) return Array.Empty<Player>();
         var escaped = t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
         using var cmd = Cmd(
-            "SELECT player_id, name, from_year, to_year FROM players WHERE fold(name) LIKE fold($any) ESCAPE '\\' " +
+            "SELECT player_id, name, from_year, to_year FROM players WHERE fold(name) LIKE fold($any) ESCAPE '\\' AND to_year >= $since " +
             "ORDER BY CASE WHEN fold(name) LIKE fold($prefix) ESCAPE '\\' THEN 0 ELSE 1 END, to_year DESC, name LIMIT $limit");
         cmd.Set("$any", "%" + escaped + "%");
         cmd.Set("$prefix", escaped + "%");
         cmd.Set("$limit", limit);
+        cmd.Set("$since", Seasons.First(era) is { } first ? Seasons.StartYear(first) : 0);
         using var r = cmd.ExecuteReader();
         var list = new List<Player>();
         while (r.Read()) list.Add(new Player(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3)));
-        return list;
+        // Someone typing an old star's whole name wants the player, whatever the filter says.
+        return list.Count == 0 && era != SeasonEra.All ? SearchPlayers(text!, limit) : list;
     }
 
     public IReadOnlyList<Player> GetAllPlayers()
@@ -439,7 +485,7 @@ public sealed class PivotDb : IDisposable
     /// <summary>Whether the player has a game in the season.</summary>
     public bool PlayedInSeason(int playerId, string season)
     {
-        using var cmd = Cmd("SELECT EXISTS (SELECT 1 FROM player_game_lines l JOIN games g ON g.game_id = l.game_id WHERE l.player_id = $id AND g.season = $season AND l.min > 0)");
+        using var cmd = Cmd("SELECT EXISTS (SELECT 1 FROM player_game_lines l JOIN games g ON g.game_id = l.game_id WHERE l.player_id = $id AND g.season = $season AND l.min IS NOT 0)");
         cmd.Set("$id", playerId);
         cmd.Set("$season", season);
         return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) != 0;
@@ -471,11 +517,10 @@ public sealed class PivotDb : IDisposable
         var cols = string.Join(", ", new[] { "pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus" }.Select(c => "p." + c));
         using var cmd = Cmd(
             $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, g.season, g.season_type, g.date, opp.team_id, tl.is_home, tl.won, " +
-            "tl.fga, tl.fta, tl.tov, (SELECT SUM(m.min) FROM player_game_lines m WHERE m.game_id = p.game_id AND m.team_id = p.team_id), " +
-            PerformanceScore.Sql("p") + " " +
+            "tl.fga, tl.fta, tl.tov, (SELECT CASE WHEN COUNT(m.min) = COUNT(*) THEN SUM(m.min) END FROM player_game_lines m WHERE m.game_id = p.game_id AND m.team_id = p.team_id), " +
+            "p.score " +
             "FROM player_game_lines p " +
             "JOIN games g ON g.game_id = p.game_id " +
-            "LEFT JOIN score_seasons ss ON ss.season = g.season " +
             "JOIN team_game_lines tl ON tl.game_id = p.game_id AND tl.team_id = p.team_id " +
             "JOIN team_game_lines opp ON opp.game_id = p.game_id AND opp.team_id <> p.team_id " +
             $"WHERE p.player_id IN ({inList}){shared} ORDER BY g.date, p.game_id, p.player_id");
@@ -484,13 +529,11 @@ public sealed class PivotDb : IDisposable
         var list = new List<PlayerGameRow>();
         while (r.Read())
         {
-            var line = new PlayerGameLine(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3),
-                r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
-                r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16),
-                r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
+            var line = PlayerLine(r, r.GetString(0), r.GetInt32(1), 2);
             list.Add(new PlayerGameRow(line, r.GetString(20), r.GetString(21),
                 DateOnly.ParseExact(r.GetString(22), "yyyy-MM-dd", CultureInfo.InvariantCulture),
-                r.GetInt32(23), r.GetInt32(24) != 0, r.GetInt32(25) != 0, r.GetInt32(26), r.GetInt32(27), r.GetInt32(28), r.GetDouble(29),
+                r.GetInt32(23), r.GetInt32(24) != 0, r.GetInt32(25) != 0, r.IsDBNull(26) ? null : r.GetInt32(26), r.IsDBNull(27) ? null : r.GetInt32(27),
+                r.IsDBNull(28) ? null : r.GetInt32(28), r.IsDBNull(29) ? null : r.GetDouble(29),
                 r.IsDBNull(30) ? null : r.GetDouble(30)));
         }
         return list;
@@ -673,19 +716,15 @@ public sealed class PivotDb : IDisposable
         var cols = string.Join(", ", StatCols.Split(", ").Select(c => "p." + c));
         using var cmd = Cmd(
             $"SELECT p.game_id, p.player_id, p.team_id, p.min, {cols}, " +
-            $"COALESCE(pl.name, CAST(p.player_id AS TEXT)), {PerformanceScore.Sql("p")} FROM player_game_lines p " +
-            "LEFT JOIN games g ON g.game_id = p.game_id LEFT JOIN score_seasons ss ON ss.season = g.season " +
+            $"COALESCE(pl.name, CAST(p.player_id AS TEXT)), p.score FROM player_game_lines p " +
             "LEFT JOIN players pl ON pl.player_id = p.player_id WHERE p.game_id = $id " +
-            "ORDER BY p.team_id, p.min DESC, p.player_id");
+            "ORDER BY p.team_id, p.min DESC NULLS LAST, p.pts DESC, p.player_id");
         cmd.Set("$id", gameId);
         using var r = cmd.ExecuteReader();
         var list = new List<BoxLine>();
         while (r.Read())
         {
-            var line = new PlayerGameLine(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3),
-                r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10),
-                r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16),
-                r.GetInt32(17), r.GetInt32(18), r.GetInt32(19));
+            var line = PlayerLine(r, r.GetString(0), r.GetInt32(1), 2);
             list.Add(new BoxLine(line, r.GetString(20), r.IsDBNull(21) ? null : r.GetDouble(21)));
         }
         return list;
@@ -697,11 +736,7 @@ public sealed class PivotDb : IDisposable
         cmd.Set("$id", gameId);
         cmd.Set("$team", teamId);
         using var r = cmd.ExecuteReader();
-        if (!r.Read()) return null;
-        return new TeamGameLine(gameId, teamId, r.GetInt32(0) != 0, r.GetInt32(1) != 0,
-            r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8),
-            r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15),
-            r.GetInt32(16), r.GetInt32(17));
+        return r.Read() ? TeamLine(r, gameId, teamId, 0) : null;
     }
 
     public IReadOnlyList<StarterInfo> GetStarters(string gameId)
@@ -784,14 +819,8 @@ public sealed class PivotDb : IDisposable
         string.Join(", ", StatCols.Split(", ").Select(c => "t." + c)),
         string.Join(", ", StatCols.Split(", ").Select(c => "o." + c)), sideFilter);
 
-    private static TeamGameLine? ReadLine(SqliteDataReader r, int at, int teamId)
-    {
-        if (r.IsDBNull(at)) return null;
-        return new TeamGameLine(r.GetString(at), teamId, r.GetInt32(at + 1) != 0, r.GetInt32(at + 2) != 0,
-            r.GetInt32(at + 3), r.GetInt32(at + 4), r.GetInt32(at + 5), r.GetInt32(at + 6), r.GetInt32(at + 7), r.GetInt32(at + 8),
-            r.GetInt32(at + 9), r.GetInt32(at + 10), r.GetInt32(at + 11), r.GetInt32(at + 12), r.GetInt32(at + 13),
-            r.GetInt32(at + 14), r.GetInt32(at + 15), r.GetInt32(at + 16), r.GetInt32(at + 17), r.GetInt32(at + 18));
-    }
+    private static TeamGameLine? ReadLine(SqliteDataReader r, int at, int teamId) =>
+        r.IsDBNull(at) ? null : TeamLine(r, r.GetString(at), teamId, at + 1);
 
     private static List<TeamGameRow> ReadTeamGames(SqliteCommand cmd)
     {
@@ -918,24 +947,95 @@ public sealed class PivotDb : IDisposable
 
     private List<RosterLine> ReadRoster(string season, string column, int id)
     {
+        // Per stat: what the games' logs have and in how many of them, then what the official totals add. A gap without a
+        // team is a traded player's: it says nothing about one team's games, unless all the player's are asked for.
+        var counting = new[] { "MIN", "REB", "AST", "STL", "BLK", "TOV", "PLUS_MINUS" };
+        var rates = new[] { ("FG%", "fgm", "fga"), ("3P%", "fg3m", "fg3a"), ("FT%", "ftm", "fta") };
+        var gaps = GetSeasonGaps(season, SeasonTypes.Regular).Where(g => column == "p.player_id" ? g.PlayerId == id : g.TeamId == id)
+            .ToDictionary(g => (g.PlayerId, g.Stat));
         using var cmd = Cmd(
-            "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.min), SUM(p.pts), SUM(p.reb), SUM(p.ast), " +
-            "SUM(p.stl), SUM(p.blk), SUM(p.tov), SUM(p.fgm), SUM(p.fga), SUM(p.fg3m), SUM(p.fg3a), SUM(p.ftm), SUM(p.fta), SUM(p.plus_minus), " +
-            PerformanceScore.AverageSql("p") + ", COALESCE(pl.position, '') " +
+            "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.pts), " +
+            PerformanceScore.AverageSql("p") + ", COALESCE(pl.position, ''), " +
+            string.Join(", ", counting.Select(StatSearch.StatNames.Column).Select(c => $"SUM(p.{c}), COUNT(p.{c})")) + ", " +
+            string.Join(", ", rates.Select(r => $"SUM(CASE WHEN p.{r.Item3} IS NOT NULL THEN p.{r.Item2} END), SUM(CASE WHEN p.{r.Item2} IS NOT NULL THEN p.{r.Item3} END), COUNT(p.{r.Item2} + p.{r.Item3})")) + " " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
-            "LEFT JOIN score_seasons ss ON ss.season = g.season LEFT JOIN players pl ON pl.player_id = p.player_id " +
+            "LEFT JOIN players pl ON pl.player_id = p.player_id " +
             "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
-            $"AND {column} = $id GROUP BY p.player_id ORDER BY SUM(p.min) DESC, p.player_id");
+            $"AND {column} = $id GROUP BY p.player_id ORDER BY SUM(p.min) DESC NULLS LAST, SUM(p.pts) DESC, p.player_id");
         cmd.Set("$season", season);
         cmd.Set("$id", id);
         using var r = cmd.ExecuteReader();
         var list = new List<RosterLine>();
         while (r.Read())
-            list.Add(new RosterLine(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4), r.GetInt32(5),
-                r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11), r.GetInt32(12),
-                r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.IsDBNull(17) ? null : r.GetDouble(17), r.GetString(18)));
+        {
+            var (player, games) = (r.GetInt32(0), r.GetInt32(2));
+            double? D(int i) => r.IsDBNull(i) ? null : r.GetDouble(i);
+            double? Total(string stat)
+            {
+                var at = 6 + 2 * Array.IndexOf(counting, stat);
+                var (sum, known) = (D(at) ?? 0, r.GetInt32(at + 1));
+                if (gaps.TryGetValue((player, stat), out var g)) (sum, known) = (sum + g.Value, known + g.Games);
+                return known == 0 || !StatTotals.Enough(known, games) ? null : known == games ? sum : sum / known * games;
+            }
+            (double? Makes, double? Tries) Shots(int rate)
+            {
+                var at = 6 + 2 * counting.Length + 3 * rate;
+                var (makes, tries, known) = (D(at) ?? 0, D(at + 1) ?? 0, r.GetInt32(at + 2));
+                if (gaps.TryGetValue((player, rates[rate].Item1), out var g)) (makes, tries, known) = (makes + g.Made, tries + g.Value, known + g.Games);
+                return known == 0 || !StatTotals.Enough(known, games) ? (null, null) : (makes, tries);
+            }
+            var (fg, threes, ft) = (Shots(0), Shots(1), Shots(2));
+            list.Add(new RosterLine(player, r.GetString(1), games, Total("MIN"), r.GetDouble(3), Total("REB"), Total("AST"), Total("STL"), Total("BLK"), Total("TOV"),
+                fg.Makes, fg.Tries, threes.Makes, threes.Tries, ft.Makes, ft.Tries, Total("PLUS_MINUS"), D(4), r.GetString(5)));
+        }
         return list;
     }
+
+    /// <summary>
+    /// Whether a career from before 1996-97 is downloaded back to its first season. Seasons come newest first, so all the
+    /// others then are too.
+    /// </summary>
+    public bool HasWholeCareer(Player player) =>
+        player.FromYear is < Seasons.FirstStartYear or >= Seasons.PlayByPlayStartYear || GetSyncState(Seasons.Format(player.FromYear), SeasonTypes.Regular)?.CompletedAt is not null;
+
+    // ---- Official season totals ----
+
+    /// <summary>What a season's official totals add to the players' logs.</summary>
+    public IReadOnlyList<SeasonGap> GetSeasonGaps(string season, string seasonType) =>
+        Query(GapSelect + "WHERE season = $s AND season_type = $t", [("$s", season), ("$t", seasonType)], ReadGap);
+
+    /// <summary>What the official totals add to a player's logs, in every season.</summary>
+    public IReadOnlyList<SeasonGap> GetSeasonGaps(int playerId) => Query(GapSelect + "WHERE player_id = $p", [("$p", playerId)], ReadGap);
+
+    /// <summary>What the official totals add to everyone's logs, in every season.</summary>
+    public IReadOnlyList<SeasonGap> GetSeasonGaps() => Query(GapSelect, [], ReadGap);
+
+    private const string GapSelect = "SELECT player_id, season, season_type, team_id, stat, games, value, made FROM season_gaps ";
+
+    private static SeasonGap ReadGap(SqliteDataReader r) =>
+        new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetInt32(5), r.GetDouble(6), r.GetDouble(7));
+
+    /// <summary>
+    /// Compares a season's official totals with its game logs, already stored, and keeps what the logs lack. A player
+    /// whose games don't add up to the official number is left to the logs alone.
+    /// </summary>
+    public void ReplaceSeasonGaps(string season, string seasonType, IReadOnlyList<OfficialTotals> official) => Atomic(() =>
+    {
+        using (var del = Cmd("DELETE FROM season_gaps WHERE season = $s AND season_type = $t"))
+        {
+            del.Set("$s", season);
+            del.Set("$t", seasonType);
+            del.ExecuteNonQuery();
+        }
+        var logs = Query($"SELECT player_id, team_id, min, {StatCols} FROM player_game_lines JOIN games g USING (game_id) WHERE g.season = $s AND g.season_type = $t AND min IS NOT 0",
+            [("$s", season), ("$t", seasonType)], r => PlayerLine(r, "", r.GetInt32(0), 1)).ToLookup(l => l.PlayerId);
+        Batch("INSERT INTO season_gaps (player_id, season, season_type, team_id, stat, games, value, made) VALUES ($p, $s, $t, $team, $stat, $n, $v, $m)",
+            official.SelectMany(o => SeasonGaps.Find(o, season, seasonType, logs[o.PlayerId].ToList())), (c, g) =>
+            {
+                c.Set("$p", g.PlayerId); c.Set("$s", g.Season); c.Set("$t", g.SeasonType); c.Set("$team", g.TeamId);
+                c.Set("$stat", g.Stat); c.Set("$n", g.Games); c.Set("$v", g.Value); c.Set("$m", g.Made);
+            });
+    });
 
     public IReadOnlyList<FranchiseSpan> GetFranchiseHistory(int teamId)
     {
@@ -972,7 +1072,7 @@ public sealed class PivotDb : IDisposable
     {
         using var cmd = Cmd(
             "SELECT g.season, g.season_type, SUM(t.pts), SUM(t.fga) + 0.44 * SUM(t.fta) " +
-            "FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
+            "FROM games g JOIN team_game_lines t ON t.game_id = g.game_id WHERE t.fga IS NOT NULL AND t.fta IS NOT NULL " +
             "GROUP BY g.season, g.season_type");
         using var r = cmd.ExecuteReader();
         var ts = new Dictionary<(string Season, string SeasonType), double>();
@@ -1141,31 +1241,54 @@ public sealed class PivotDb : IDisposable
     /// <summary>One player's line in one game, or null.</summary>
     /// <summary>The player's newest game of any season and type with minutes played; null when there is none.</summary>
     public string? LatestPlayerGameId(int playerId) =>
-        Query("SELECT l.game_id FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min > 0 " +
+        Query("SELECT l.game_id FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min IS NOT 0 " +
               "ORDER BY g.date DESC, l.game_id DESC LIMIT 1", [("$p", playerId)], r => r.GetString(0)).FirstOrDefault();
 
     /// <summary>The last season the player played a Regular Season game in.</summary>
     public string? LatestRegularSeason(int playerId) =>
-        Query("SELECT MAX(g.season) FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min > 0 " +
+        Query("SELECT MAX(g.season) FROM player_game_lines l JOIN games g USING (game_id) WHERE l.player_id = $p AND l.min IS NOT 0 " +
               "AND g.season_type = 'Regular Season'", [("$p", playerId)], r => r.IsDBNull(0) ? null : r.GetString(0)).FirstOrDefault();
 
     /// <summary>
     /// Regular Season averages in a season, or in every season for a null one, with the team and season of the last game
     /// counted. Null without a game.
     /// </summary>
-    public PlayerAverages? GetPlayerAverages(int playerId, string? season) =>
-        Query("WITH played AS (SELECT l.pts, l.reb, l.ast, l.team_id, g.season, g.date, l.game_id FROM player_game_lines l JOIN games g USING (game_id) " +
-              "WHERE l.player_id = $p AND l.min > 0 AND g.season_type = 'Regular Season' AND ($s = '' OR g.season = $s)) " +
-              "SELECT AVG(pts), AVG(reb), AVG(ast), (SELECT team_id FROM played ORDER BY date DESC, game_id DESC LIMIT 1), MAX(season) FROM played",
+    public PlayerAverages? GetPlayerAverages(int playerId, string? season)
+    {
+        var gaps = GetSeasonGaps(playerId).Where(g => g.SeasonType == SeasonTypes.Regular && (season is null || g.Season == season)).ToList();
+        double? Average(SqliteDataReader r, int at, string stat)
+        {
+            var (sum, known) = (r.IsDBNull(at) ? 0 : r.GetDouble(at), r.GetInt32(at + 1));
+            foreach (var g in gaps.Where(g => g.Stat == stat)) (sum, known) = (sum + g.Value, known + g.Games);
+            return known == 0 || !StatTotals.Enough(known, r.GetInt32(0)) ? null : sum / known;
+        }
+        return Query("WITH played AS (SELECT l.pts, l.reb, l.ast, l.team_id, g.season, g.date, l.game_id FROM player_game_lines l JOIN games g USING (game_id) " +
+              "WHERE l.player_id = $p AND l.min IS NOT 0 AND g.season_type = 'Regular Season' AND ($s = '' OR g.season = $s)) " +
+              "SELECT COUNT(*), AVG(pts), SUM(reb), COUNT(reb), SUM(ast), COUNT(ast), (SELECT team_id FROM played ORDER BY date DESC, game_id DESC LIMIT 1), MAX(season) FROM played",
             [("$p", playerId), ("$s", season ?? "")],
-            r => r.IsDBNull(0) ? null : new PlayerAverages(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetInt32(3), r.GetString(4))).FirstOrDefault();
+            r => r.GetInt32(0) == 0 ? null : new PlayerAverages(r.GetDouble(1), Average(r, 2, "REB"), Average(r, 4, "AST"), r.GetInt32(6), r.GetString(7))).FirstOrDefault();
+    }
 
     public PlayerGameLine? GetPlayerGameLine(string gameId, int playerId) =>
         Query("SELECT team_id, min, pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus " +
               "FROM player_game_lines WHERE game_id = $g AND player_id = $p", [("$g", gameId), ("$p", playerId)],
-            r => new PlayerGameLine(gameId, playerId, r.GetInt32(0), r.GetDouble(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4),
-                r.GetInt32(5), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetInt32(11),
-                r.GetInt32(12), r.GetInt32(13), r.GetInt32(14), r.GetInt32(15), r.GetInt32(16), r.GetInt32(17))).FirstOrDefault();
+            r => PlayerLine(r, gameId, playerId, 0)).FirstOrDefault();
+
+    /// <summary>A player's line from its team, minutes and <see cref="StatCols"/>, which start at the column <paramref name="at"/>.</summary>
+    private static PlayerGameLine PlayerLine(SqliteDataReader r, string gameId, int playerId, int at)
+    {
+        int? N(int i) => r.IsDBNull(at + 2 + i) ? null : r.GetInt32(at + 2 + i);
+        return new PlayerGameLine(gameId, playerId, r.GetInt32(at), r.IsDBNull(at + 1) ? null : r.GetDouble(at + 1),
+            r.GetInt32(at + 2), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), r.GetInt32(at + 11), N(10), N(11), N(12), r.GetInt32(at + 15), N(14), N(15));
+    }
+
+    /// <summary>A team's line from is_home, won and <see cref="StatCols"/>, which start at the column <paramref name="at"/>.</summary>
+    private static TeamGameLine TeamLine(SqliteDataReader r, string gameId, int teamId, int at)
+    {
+        int? N(int i) => r.IsDBNull(at + 2 + i) ? null : r.GetInt32(at + 2 + i);
+        return new TeamGameLine(gameId, teamId, r.GetInt32(at) != 0, r.GetInt32(at + 1) != 0,
+            r.GetInt32(at + 2), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), r.GetInt32(at + 11), N(10), N(11), N(12), r.GetInt32(at + 15), N(14), N(15));
+    }
 
     private static DateTimeOffset ParseTime(string s) =>
         DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);

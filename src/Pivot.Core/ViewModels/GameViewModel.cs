@@ -8,8 +8,8 @@ using Pivot.Core.Stats;
 namespace Pivot.Core.ViewModels;
 
 /// <summary>One player (or the totals) in a box score. Min reads like "34:12", Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
-public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int Reb, int Ast, int Stl, int Blk,
-    int Tov, int Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null);
+public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int? Reb, int? Ast, int? Stl, int? Blk,
+    int? Tov, int? Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null);
 
 /// <summary>One team's box score. Without known starters everyone is in <see cref="Starters"/>, by minutes.</summary>
 public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
@@ -22,6 +22,7 @@ public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOn
 /// </summary>
 public partial class GameViewModel : ObservableObject
 {
+    public const string BeforePlayByPlay = "Play-by-play starts with the 1996-97 season, so this game has no game flow";
     public const string OfflineMessage = "Game flow needs a connection the first time you open a game";
     public const string UnavailableMessage = "Play-by-play isn't available for this game";
     public const string NoBoxScoreMessage = "The box score and game flow appear once the game is final and synced";
@@ -206,6 +207,7 @@ public partial class GameViewModel : ObservableObject
         Flow = details.Flow;
         Summary = details.Flow == null ? null : GameAnalysis.Summarize(details.Flow);
         FlowMessage = details.Flow != null ? null
+            : !Seasons.HasPlayByPlay(game.Season) ? BeforePlayByPlay
             : details.FlowUnavailable ? UnavailableMessage
             : OfflineMessage;
         RunLabels = details.Flow == null || Summary == null ? [] : Summary.Runs.Select(r => RunLabel(game, details.Flow, r)).ToList();
@@ -270,7 +272,7 @@ public partial class GameViewModel : ObservableObject
         }
         else
         {
-            first = lines.OrderByDescending(b => b.Line.Min).Select(Row).ToList();
+            first = lines.OrderByDescending(b => b.Line.Min).ThenByDescending(b => b.Line.Pts).Select(Row).ToList();
             bench = [];
         }
         return new BoxTeam(teamId, abbr, name, isHome, first, bench, startersKnown, Totals(teamId, lines));
@@ -287,17 +289,19 @@ public partial class GameViewModel : ObservableObject
     private BoxRow Totals(int teamId, List<BoxLine> lines)
     {
         // Whole minutes: a team always plays full ones ("240").
-        var minutes = Math.Round(lines.Sum(b => b.Line.Min), MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var minutes = Sum(b => b.Min) is { } m ? Math.Round(m, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) : StatFormat.Missing;
         if (_teamLines.TryGetValue(teamId, out var t))
             return new BoxRow(0, "Totals", "", minutes, t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
                 Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus),
                 Ts: StatTotals.Ts(t.Pts, t.Fga, t.Fta));
-        var l = lines.Select(b => b.Line).ToList();
-        return new BoxRow(0, "Totals", "", minutes, l.Sum(x => x.Pts), l.Sum(x => x.Reb), l.Sum(x => x.Ast),
-            l.Sum(x => x.Stl), l.Sum(x => x.Blk), l.Sum(x => x.Tov), l.Sum(x => x.Pf),
-            Shots(l.Sum(x => x.Fgm), l.Sum(x => x.Fga)), Shots(l.Sum(x => x.Fg3m), l.Sum(x => x.Fg3a)),
-            Shots(l.Sum(x => x.Ftm), l.Sum(x => x.Fta)), PlusMinus(l.Sum(x => x.PlusMinus)),
-            Ts: StatTotals.Ts(l.Sum(x => x.Pts), l.Sum(x => x.Fga), l.Sum(x => x.Fta)));
+        // A total needs the number from every player.
+        double? Sum(Func<PlayerGameLine, double?> stat) => lines.All(b => stat(b.Line) is not null) ? lines.Sum(b => stat(b.Line)) : null;
+        int? Total(Func<PlayerGameLine, int?> stat) => (int?)Sum(l => stat(l));
+        return new BoxRow(0, "Totals", "", minutes, lines.Sum(b => b.Line.Pts), Total(l => l.Reb), Total(l => l.Ast),
+            Total(l => l.Stl), Total(l => l.Blk), Total(l => l.Tov), Total(l => l.Pf),
+            Shots(Total(l => l.Fgm), Total(l => l.Fga)), Shots(Total(l => l.Fg3m), Total(l => l.Fg3a)),
+            Shots(Total(l => l.Ftm), Total(l => l.Fta)), PlusMinus(Total(l => l.PlusMinus)),
+            Ts: StatTotals.Ts(lines.Sum(b => b.Line.Pts), Total(l => l.Fga), Total(l => l.Fta)));
     }
 
     private static BoxRow ToRow(BoxLine b, string position)
@@ -308,14 +312,16 @@ public partial class GameViewModel : ObservableObject
             StatTotals.Ts(l.Pts, l.Fga, l.Fta));
     }
 
-    private static string Minutes(double min)
+    private static string Minutes(double? minutes)
     {
+        if (minutes is not { } min) return StatFormat.Missing;
         var seconds = (int)Math.Round(Math.Max(0, min) * 60, MidpointRounding.AwayFromZero);
         return $"{seconds / 60}:{seconds % 60:00}";
     }
 
-    private static string Shots(int made, int attempted) => $"{made}-{attempted}";
+    /// <summary>"8-15", or only "8" when the tries weren't recorded.</summary>
+    private static string Shots(int? made, int? attempted) => made is null ? StatFormat.Missing : attempted is null ? $"{made}" : $"{made}-{attempted}";
 
-    private static string PlusMinus(int value) =>
-        value > 0 ? $"+{value}" : value < 0 ? $"\u2212{-value}" : "0";
+    private static string PlusMinus(int? value) =>
+        value is null ? StatFormat.Missing : value > 0 ? $"+{value}" : value < 0 ? $"\u2212{-value}" : "0";
 }

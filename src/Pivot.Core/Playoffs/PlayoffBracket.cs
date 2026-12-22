@@ -18,15 +18,18 @@ public sealed record PlayoffSeries(string Season, int Round, string Conference, 
 {
     public static readonly IReadOnlyList<string> RoundNames = ["First Round", "Conference Semifinals", "Conference Finals", "NBA Finals"];
 
-    /// <summary>Wins needed. The first round was best of five until 2002-03.</summary>
-    public int Needed => Round == 0 && Seasons.StartYear(Season) < 2002 ? 3 : 4;
+    /// <summary>What the round was called before 1983-84: "East Division Finals". Null from then on.</summary>
+    public string? OldTitle { get; init; }
+
+    /// <summary>Wins needed. The first round was best of five until 2002-03, and series before 1983-84 took what the winner has.</summary>
+    public int Needed => OldTitle is not null ? Math.Max(1, Math.Max(TopWins, BottomWins)) : Round == 0 && Seasons.StartYear(Season) < 2002 ? 3 : 4;
 
     public PlayoffTeam? Winner => TopWins >= Needed ? Top : BottomWins >= Needed ? Bottom : null;
 
     public PlayoffTeam? Loser => Winner is null ? null : Winner == Top ? Bottom : Top;
 
     /// <summary>"West First Round", "East Finals", "NBA Finals".</summary>
-    public string Title => Round switch
+    public string Title => OldTitle ?? Round switch
     {
         0 => $"{Conference} First Round", 1 => $"{Conference} Semifinals", 2 => $"{Conference} Finals", _ => RoundNames[3],
     };
@@ -67,6 +70,12 @@ public sealed record PlayoffBracket(string Season, IReadOnlyList<PlayoffSeries> 
 
     public PlayoffSeries Final => Series.First(s => s.Round == 3);
 
+    /// <summary>A season from before the sixteen-team bracket: only the series played have a place.</summary>
+    public bool Old => Seasons.StartYear(Season) < 1983;
+
+    /// <summary>What the bracket can't show, for the seasons that had something else.</summary>
+    public string? Note { get; init; }
+
     public PlayoffTeam? Champion => Final.Winner;
 
     public PlayoffSeries? At(int round, string conference, int slot) =>
@@ -79,6 +88,7 @@ public sealed record PlayoffBracket(string Season, IReadOnlyList<PlayoffSeries> 
     /// <param name="games">The season's playoff games, oldest first, played or not.</param>
     public static PlayoffBracket? Build(string season, IReadOnlyList<GameSummary> games, IReadOnlyList<StandingRow> standings, IReadOnlyList<TeamSeason> teams)
     {
+        if (Seasons.StartYear(season) < 1983) return OldPlayoffs.Build(season, games, standings, teams);
         var places = standings.GroupBy(s => s.TeamId).ToDictionary(g => g.Key, g => g.First());
         var named = teams.GroupBy(t => t.TeamId).ToDictionary(g => g.Key, g => g.First());
         string? ConferenceOf(int id) => places.TryGetValue(id, out var s) ? TeamStatText.Conference(s.Conference) : null;

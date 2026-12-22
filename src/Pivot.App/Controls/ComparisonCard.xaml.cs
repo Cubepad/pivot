@@ -69,7 +69,7 @@ public sealed partial class ComparisonCard : UserControl
         if (face.Pts is { } pts)
         {
             panel.Children.Add(Line(Number(pts), 24, true, default));
-            var others = Line($"{Number(face.Reb ?? 0)} REB \u00b7 {Number(face.Ast ?? 0)} AST", 12, false, default);
+            var others = Line($"{Number(face.Reb)} REB \u00b7 {Number(face.Ast)} AST", 12, false, default);
             others.Style = (Style)Application.Current.Resources["StatHeaderTextStyle"];
             others.HorizontalAlignment = HorizontalAlignment.Center;
             ((TextBlock)panel.Children[^1]).Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " PTS", FontSize = 12, FontWeight = FontWeights.Normal });
@@ -89,7 +89,7 @@ public sealed partial class ComparisonCard : UserControl
         return line;
     }
 
-    private static string Number(double value) => value.ToString("0.0", CultureInfo.CurrentCulture);
+    private static string Number(double? value) => value?.ToString("0.0", CultureInfo.CurrentCulture) ?? "\u2014";
 
     private static string LastName(string name)
     {

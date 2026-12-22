@@ -61,6 +61,7 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
                 using var db = openDb();
                 game = db.GetGame(gameId);
                 if (game == null) return Empty;
+                if (!Seasons.HasPlayByPlay(game.Season)) return new GameDetails(null, [], true, false); // nobody recorded any
                 state = db.GetDetailsState(gameId);
                 if (state.StartersCached) starters = db.GetStarters(gameId);
                 if (state.FlowCached) flow = GameFlowJson.Deserialize(db.GetFlowJson(gameId)); // unreadable = not cached

@@ -163,9 +163,9 @@ public class ComparisonsTests
     }
 
     [Fact]
-    public void Career_flags_pre_1996_players()
+    public void Career_flags_players_whose_first_seasons_are_missing()
     {
-        var old = P(1, 1990, null, Row(1, 10, "g1", "2024-11-01", 10));
+        var old = P(1, 1990, null, Row(1, 10, "g1", "2024-11-01", 10)) with { Partial = true };
         var young = P(2, 1996, null, Row(2, 10, "g1", "2024-11-01", 10));
         var r = Comparisons.Career([old, young], StatView.PerGame, Reg, "PTS", LeagueAverages.Empty);
         Assert.Equal([1], r.PartialCareerPlayerIds);

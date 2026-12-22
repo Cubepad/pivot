@@ -22,7 +22,7 @@ public static class GameRows
         var played = GameStatusText.Played(g);
         var flow = played ? GameFlowJson.Deserialize(db.GetFlowJson(g.GameId)) : null;
         var status = !played ? GameStatusText.Unplayed(g, zone, culture) : flow is { Periods: > 4 } ? "Final/OT" : "Final";
-        var unavailable = played && flow == null && GameDetailsService.IsUnavailable(db.GetDetailsState(g.GameId), nowUtc);
+        var unavailable = played && flow == null && !Seasons.HasPlayByPlay(g.Season) || played && flow == null && GameDetailsService.IsUnavailable(db.GetDetailsState(g.GameId), nowUtc);
         var label = GameLabels.For(db, g);
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,

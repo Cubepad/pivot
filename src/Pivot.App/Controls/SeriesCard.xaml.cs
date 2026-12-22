@@ -23,6 +23,7 @@ public sealed partial class SeriesCard : UserControl
         Series = series;
         Fill(series, series.Top, series.TopWins, TopSeed, TopLogo, TopName, TopWins, fullNames);
         Fill(series, series.Bottom, series.BottomWins, BottomSeed, BottomLogo, BottomName, BottomWins, fullNames);
+        SeedColumn.Width = new GridLength(series.Top?.Seed is null && series.Bottom?.Seed is null && series.Top is not null ? 0 : 10); // old playoffs show no seeds
         var known = series is { Top: not null, Bottom: not null };
         Root.IsClickable = known;
         AutomationProperties.SetName(Root, $"{series.Title}: {series.Summary(names: true)}" + (known ? ", show the series" : ""));

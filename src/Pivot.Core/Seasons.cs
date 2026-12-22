@@ -10,16 +10,24 @@ public static class SeasonTypes
     public const string Cup = "NBA Cup";
 }
 
+/// <summary>How far back a search looks, by how much the league kept count of.</summary>
+public enum SeasonEra { All, BoxScores, PlayByPlay }
+
 /// <summary>Helpers for NBA season IDs in the form "2026-27".</summary>
 public static class Seasons
 {
-    public const int FirstStartYear = 1996;
+    /// <summary>1946-47, the first season of the NBA (then the BAA).</summary>
+    public const int FirstStartYear = 1946;
+    /// <summary>1983-84: from here on every game's box score is complete, except for plus-minus.</summary>
+    public const int BoxScoreStartYear = 1983;
+    /// <summary>1996-97: from here on there is plus-minus and play-by-play too.</summary>
+    public const int PlayByPlayStartYear = 1996;
 
     /// <summary>The season in progress on <paramref name="today"/>. A season starts in October.</summary>
     public static string Current(DateOnly today) =>
         Format(today.Month >= 10 ? today.Year : today.Year - 1);
 
-    /// <summary>Every season from the current one back to 1996-97, newest first.</summary>
+    /// <summary>Every season from the current one back to 1946-47, newest first.</summary>
     public static IReadOnlyList<string> All(DateOnly today)
     {
         var currentStart = StartYear(Current(today));
@@ -36,11 +44,23 @@ public static class Seasons
     public static DateTimeOffset FinalAfter(string season) =>
         new(StartYear(season) + 1, 7, 1, 0, 0, 0, TimeSpan.Zero);
 
+    /// <summary>Whether the season's games have play-by-play and plus-minus.</summary>
+    public static bool HasPlayByPlay(string season) => StartYear(season) >= PlayByPlayStartYear;
+
+    /// <summary>Whether the season's games have complete box scores, and so performance scores.</summary>
+    public static bool HasBoxScores(string season) => StartYear(season) >= BoxScoreStartYear;
+
+    /// <summary>The era's first season, or null for all of them.</summary>
+    public static string? First(SeasonEra era) => era switch
+    {
+        SeasonEra.BoxScores => Format(BoxScoreStartYear), SeasonEra.PlayByPlay => Format(PlayByPlayStartYear), _ => null,
+    };
+
     /// <summary>True from 2023-24, the first season with an NBA Cup.</summary>
     public static bool HasCup(string season) => StartYear(season) >= 2023;
 
     internal static int StartYear(string season) => int.Parse(season[..4]);
 
-    private static string Format(int startYear) =>
+    internal static string Format(int startYear) =>
         $"{startYear}-{(startYear + 1) % 100:00}";
 }

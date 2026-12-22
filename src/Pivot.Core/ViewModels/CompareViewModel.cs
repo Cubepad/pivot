@@ -193,7 +193,7 @@ public partial class CompareViewModel : ObservableObject
         var seasons = regular.Select(g => g.Season).Distinct().OrderByDescending(s => s, StringComparer.Ordinal).ToList();
         var season = wanted != null && seasons.Contains(wanted)
             ? wanted
-            : regular.Where(g => g.Line.Min > 0).Select(g => g.Season).OrderByDescending(s => s, StringComparer.Ordinal).FirstOrDefault()
+            : regular.Where(g => g.Line.Played).Select(g => g.Season).OrderByDescending(s => s, StringComparer.Ordinal).FirstOrDefault()
               ?? seasons.FirstOrDefault()
               ?? _currentSeason;
         return new PlayerChip(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}", season, seasons);
@@ -201,7 +201,8 @@ public partial class CompareViewModel : ObservableObject
 
     private ComparedPlayer Read(PivotDb db, Player p)
     {
-        var compared = new ComparedPlayer(p.PlayerId, p.Name, p.FromYear, db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate);
+        var compared = new ComparedPlayer(p.PlayerId, p.Name, p.FromYear, db.GetPlayerGames(p.PlayerId), db.GetPlayerBio(p.PlayerId)?.BirthDate,
+            db.GetSeasonGaps(p.PlayerId), !db.HasWholeCareer(p));
         // The teams' abbreviations too, so switching mode or season later needs no database.
         foreach (var team in compared.Games.Select(g => (g.Line.TeamId, g.Season)).Distinct())
             if (!_abbreviations.ContainsKey(team)) _abbreviations[team] = db.GetTeamSeason(team.TeamId, team.Season)?.Abbreviation ?? "";
@@ -260,7 +261,7 @@ public partial class CompareViewModel : ObservableObject
                     break;
                 case "Career":
                     career = Comparisons.Career(players, View, CareerSeasonType, ChartStat, league);
-                    if (career.PartialCareerPlayerIds.Count > 0) messages.Add("Career stats from 1996-97 on");
+                    if (career.PartialCareerPlayerIds.Count > 0) messages.Add(PlayerViewModel.PartialCareerText);
                     if (career.Axis == CareerAxis.SeasonOfCareer)
                         messages.Add(BiosLoading() ? "Loading ages…" : "Ages unavailable — showing season of career");
                     break;

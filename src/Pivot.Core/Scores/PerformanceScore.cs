@@ -48,16 +48,22 @@ public static class PerformanceScore
 
     /// <summary>What a player produced, without the cost of missed shots, which the value already takes off.</summary>
     private static readonly string[] Produced = ["pts", "oreb", "dreb", "ast", "stl", "blk", "tov"];
+    /// <summary>
+    /// Stands in for plus-minus before 1996-97, when nobody kept it: the player's part of the final margin by minutes played.
+    /// </summary>
+    private static string OwnMargin(string line) =>
+        $"(SELECT m.plus_minus * {line}.min / 48.0 FROM team_game_lines m WHERE m.game_id = {line}.game_id AND m.team_id = {line}.team_id), 0";
+
     private static readonly string[] Stats = ["pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
 
     /// <summary>
-    /// The SQL for one line's score, or NULL under <see cref="MinMinutes"/>. The line is aliased <paramref name="line"/> and its
+    /// The SQL that works out one line's score, which its score column then holds: slow over many games. NULL under <see cref="MinMinutes"/>. The line is aliased <paramref name="line"/> and its
     /// season's score_seasons row ss.
     /// </summary>
     public static string Sql(string line)
     {
         var value = $"ss.min * ({line}.min + {ExpectedMinutes}) + " + string.Join(" + ", Stats.Select(s => $"ss.{s} * {line}.{s}"))
-            + $" + ss.pm * MAX(-{MostPlusMinus}, MIN({MostPlusMinus}, {line}.plus_minus))"
+            + $" + ss.pm * MAX(-{MostPlusMinus}, MIN({MostPlusMinus}, COALESCE({line}.plus_minus, {OwnMargin(line)})))"
             + $" + {line}.min * COALESCE((SELECT ss.opp_poss * (opp.fga + 0.44 * opp.fta - opp.oreb + opp.tov) + ss.opp_pts * opp.pts"
             + $" FROM team_game_lines opp WHERE opp.game_id = {line}.game_id AND opp.team_id <> {line}.team_id), 0)";
         static string Production(string of) => string.Join(" + ", Produced.Select(s => $"ss.{s} * {of}.{s}"));
@@ -78,8 +84,8 @@ public static class PerformanceScore
             """);
     }
 
-    /// <summary>The SQL for the average of the lines' scores. A game counts for 10 at most, the most it shows.</summary>
-    public static string AverageSql(string line) => $"AVG(MIN({Ten.ToString("0.0", CultureInfo.InvariantCulture)}, {Sql(line)}))";
+    /// <summary>The SQL for the average of the lines' stored scores. A game counts for 10 at most, the most it shows.</summary>
+    public static string AverageSql(string line) => $"AVG(MIN({Ten.ToString("0.0", CultureInfo.InvariantCulture)}, {line}.score))";
 
     /// <summary>The value as people see it: one decimal. Tiers and limits go by this, so the text and the colour always agree.</summary>
     public static double Rounded(double score) => Math.Round(score, 1, MidpointRounding.AwayFromZero);

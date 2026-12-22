@@ -371,7 +371,7 @@
                                         <SelectorBarItem x:Name="CareerPlayoffs" Text="Playoffs" />
                                     </SelectorBar>
                                 </controls:WrapRow>
-                                <TextBlock Text="Career stats from 1996-97 on" Style="{StaticResource CaptionTextBlockStyle}"
+                                <TextBlock Text="Earlier seasons aren't downloaded yet" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Visibility="{x:Bind Visible(ViewModel.PartialCareer), Mode=OneWay}" />
                                 <TextBlock x:Name="NoCareerText" Text="No games"

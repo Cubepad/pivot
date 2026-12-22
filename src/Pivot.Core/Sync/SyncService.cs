@@ -14,6 +14,8 @@ public sealed class SyncService
     // leaguegamelog's season type for the NBA Cup. It lists the regular season Cup games too, not just the final.
     private const string CupLogType = "IST";
     private const string CupFinalPrefix = "006";
+    // sync_state season type for a season's official totals, regular season and playoffs, which fill gaps in the old logs.
+    private const string TotalsType = "Totals";
     // sync_state season type for the players' positions: one request for every player there has been, at most daily.
     private const string PositionsType = "Positions";
     private static readonly TimeSpan PositionsAge = TimeSpan.FromDays(1);
@@ -110,12 +112,15 @@ public sealed class SyncService
                 // After the season's logs, so the games to label are stored. Uncounted units, like standings.
                 foreach (var (type, sync) in new (string, Func<Task>)[]
                 {
+                    (TotalsType, () => SyncTotalsAsync(db, streak, season, ct)),
                     (ScheduleType, () => SyncScheduleDetailsAsync(db, streak, season, ct)),
                     (SeasonTypes.Cup, () => SyncCupFinalAsync(db, streak, season, ct)),
                 })
                 {
                     ct.ThrowIfCancellationRequested();
                     if (type == SeasonTypes.Cup && !Seasons.HasCup(season)) continue;
+                    if (type == TotalsType && !SeasonGaps.Has(season)) continue;
+                    if (type == ScheduleType && !Seasons.HasPlayByPlay(season)) continue; // old games have no labels
                     var due = season != current ? !IsFinal(db.GetSyncState(season, type), current)
                         : type == SeasonTypes.Cup && db.HasUnscoredCupFinal(season, today);
                     if (!due) continue;
@@ -220,7 +225,7 @@ public sealed class SyncService
         IReadOnlyList<TeamSeason> teams = [];
         if (teamLog != null)
             (games, teamLines, teams) = Mappers.FromTeamGameLog(teamLog, season, type, await HomeTeamsAsync(db, streak, season, teamLog, ct));
-        var playerLines = playerLog == null ? [] : Mappers.FromPlayerGameLog(playerLog);
+        var playerLines = playerLog == null ? [] : Mappers.FromPlayerGameLog(playerLog, season);
 
         var now = _time.GetUtcNow();
         db.InTransaction(d =>
@@ -276,6 +281,34 @@ public sealed class SyncService
         });
     }
 
+    // Old game logs lack stats that the season's official totals have.
+    private async Task SyncTotalsAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
+    {
+        var totals = new List<(string Type, IReadOnlyList<OfficialTotals> Players)>();
+        foreach (var type in LogTypes)
+        {
+            var tables = await FetchAsync(streak, "leagueleaders", new Dictionary<string, string>
+            {
+                ["ActiveFlag"] = "",
+                ["LeagueID"] = "00",
+                ["PerMode"] = "Totals",
+                ["Scope"] = "S",
+                ["Season"] = season,
+                ["SeasonType"] = type,
+                ["StatCategory"] = "PTS",
+            }, ct);
+            totals.Add((type, Pick(tables, "LeagueLeaders") is { } table ? Mappers.FromLeagueLeaders(table) : []));
+        }
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            foreach (var (type, players) in totals) d.ReplaceSeasonGaps(season, type, players);
+            d.SetSyncState(new SeasonSyncState(season, TotalsType, now, null));
+            return 0;
+        });
+    }
+
     // The Cup final's score and box score. The other games in the Cup log are regular season games already stored.
     private async Task SyncCupFinalAsync(PivotDb db, Streak streak, string season, CancellationToken ct)
     {
@@ -286,7 +319,7 @@ public sealed class SyncService
         IReadOnlyList<TeamGameLine> teamLines = [];
         if (Pick(teamTables, "LeagueGameLog") is { } teamLog)
             (games, teamLines, _) = Mappers.FromTeamGameLog(teamLog, season, SeasonTypes.Cup, await HomeTeamsAsync(db, streak, season, teamLog, ct));
-        var playerLines = Pick(playerTables, "LeagueGameLog") is { } playerLog ? Mappers.FromPlayerGameLog(playerLog) : [];
+        var playerLines = Pick(playerTables, "LeagueGameLog") is { } playerLog ? Mappers.FromPlayerGameLog(playerLog, season) : [];
 
         static bool IsFinalGame(string id) => id.StartsWith(CupFinalPrefix, StringComparison.Ordinal);
         var now = _time.GetUtcNow();

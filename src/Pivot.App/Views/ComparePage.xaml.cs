@@ -17,6 +17,7 @@ namespace Pivot.App.Views;
 public sealed partial class ComparePage : Page
 {
     private readonly Func<PivotDb> _openDb;
+    private readonly Core.AppSettings _settings;
     private readonly Navigator _navigator;
     private bool _rebuildQueued;
     private IReadOnlyList<Brush> _brushes = []; // the players' colours, in order
@@ -31,6 +32,7 @@ public sealed partial class ComparePage : Page
         var services = ((App)Application.Current).Services;
         ViewModel = services.GetRequiredService<CompareViewModel>();
         _openDb = services.GetRequiredService<Func<PivotDb>>();
+        _settings = services.GetRequiredService<Core.AppSettings>();
         _navigator = services.GetRequiredService<Navigator>();
         InitializeComponent();
 
@@ -383,7 +385,7 @@ public sealed partial class ComparePage : Page
         try
         {
             using var db = _openDb();
-            return db.SearchPlayers(text, 8);
+            return db.SearchPlayers(text, 8, _settings.Era);
         }
         catch (Exception)
         {

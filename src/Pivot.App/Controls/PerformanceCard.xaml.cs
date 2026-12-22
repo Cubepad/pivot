@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Controls;
@@ -32,8 +33,8 @@ public sealed partial class PerformanceCard : UserControl
         GameLine.Text = $"{p.TeamAbbr} {p.GameText} \u00b7 {date}";
         Badge.Score = p.Score ?? double.NaN;
         Pts.Text = p.Pts.ToString(CultureInfo.CurrentCulture);
-        Reb.Text = p.Reb.ToString(CultureInfo.CurrentCulture);
-        Ast.Text = p.Ast.ToString(CultureInfo.CurrentCulture);
+        Reb.Text = StatFormat.Count(p.Reb);
+        Ast.Text = StatFormat.Count(p.Ast);
         Shooting.Text = p.ShootingText;
         Other.Text = p.OtherText;
         Save.Subject = $"{p.Name}'s performance";

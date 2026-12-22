@@ -18,7 +18,7 @@ public static class PlayerBreakdown
     /// <summary>Home and away, wins and losses, then month by month. Parts without a game are left out.</summary>
     public static IReadOnlyList<PlayerSplit> Splits(IReadOnlyList<PlayerGameRow> season)
     {
-        var played = season.Where(g => g.Line.Min > 0).OrderBy(g => g.Date).ToList();
+        var played = season.Where(g => g.Line.Played).OrderBy(g => g.Date).ToList();
         IEnumerable<(string, string, List<PlayerGameRow>)> parts =
         [
             ("Location", "Home", played.Where(g => g.IsHome).ToList()),
@@ -60,5 +60,5 @@ public static class PlayerBreakdown
     /// keep the order the player joined them in.
     /// </summary>
     public static IReadOnlyList<IGrouping<int, PlayerGameRow>> ByTeam(IEnumerable<PlayerGameRow> season) =>
-        season.GroupBy(g => g.Line.TeamId).OrderByDescending(t => t.Count(g => g.Line.Min > 0)).ToList();
+        season.GroupBy(g => g.Line.TeamId).OrderByDescending(t => t.Count(g => g.Line.Played)).ToList();
 }

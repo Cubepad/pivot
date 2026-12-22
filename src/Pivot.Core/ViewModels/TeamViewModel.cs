@@ -264,9 +264,9 @@ public partial class TeamViewModel : ObservableObject
     internal static RosterRow RosterOf(RosterLine r)
     {
         var n = Math.Max(1, r.Games);
-        string Avg(double total) => (total / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-        string Pct(int made, int att) => att == 0 ? StatFormat.Missing : TeamStatText.Percent((double)made / att);
+        string Avg(double? total) => total is { } t ? (t / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : StatFormat.Missing;
+        string Pct(double? made, double? att) => made is { } m && att is { } a and not 0 ? TeamStatText.Percent(m / a) : StatFormat.Missing;
         return new RosterRow(r.PlayerId, r.Name, r.Games, Avg(r.Min), Avg(r.Pts), Avg(r.Reb), Avg(r.Ast),
-            Pct(r.Fgm, r.Fga), Pct(r.Fg3m, r.Fg3a), TeamStatText.Signed((double)r.PlusMinus / n), r.Score, r);
+            Pct(r.Fgm, r.Fga), Pct(r.Fg3m, r.Fg3a), r.PlusMinus is { } pm ? TeamStatText.Signed(pm / n) : StatFormat.Missing, r.Score, r);
     }
 }

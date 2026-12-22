@@ -23,6 +23,10 @@ public static class StandingsFormat
 {
     /// <summary>First season with the play-in tournament (seeds 7–10).</summary>
     public const string FirstPlayInSeason = "2020-21";
+    /// <summary>First season with sixteen playoff teams. Before it the places are marked by who really played.</summary>
+    public const string FirstSixteenTeams = "1983-84";
+    /// <summary>The only season with a Central Division beside the Eastern and the Western.</summary>
+    public const string CentralSeason = "1949-50";
 
     /// <summary>
     /// Conference views only: seeds 1–6 playoff and 7–10 play-in from 2020-21, seeds 1–8 playoff before.
@@ -62,16 +66,17 @@ public partial class StandingsViewModel : ObservableObject
     public IReadOnlyList<string> SeasonOptions { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPlayIn))]
+    [NotifyPropertyChangedFor(nameof(HasPlayIn), nameof(HasCentral))]
     public partial string SelectedSeason { get; set; }
 
-    /// <summary>"East", "West" or "League".</summary>
+    /// <summary>"East", "West" or "League", or "Central" in the one season with three divisions.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasZones), nameof(HasPlayIn))]
     public partial string View { get; set; } = "East";
 
     /// <summary>Whether this view marks playoff places, and whether the season had a play-in.</summary>
     public bool HasZones => StandingsFormat.Zone(1, View, SelectedSeason) == StandingsZone.Playoff;
+    public bool HasCentral => SelectedSeason == StandingsFormat.CentralSeason;
     public bool HasPlayIn => StandingsFormat.Zone(7, View, SelectedSeason) == StandingsZone.PlayIn;
 
     [ObservableProperty]
@@ -94,7 +99,11 @@ public partial class StandingsViewModel : ObservableObject
         View = view; // again only when it isn't the East
     }
 
-    partial void OnSelectedSeasonChanged(string value) => ResetAndLoad();
+    partial void OnSelectedSeasonChanged(string value)
+    {
+        if (View == "Central" && !HasCentral) View = "East"; // loads
+        else ResetAndLoad();
+    }
 
     partial void OnViewChanged(string value) => ResetAndLoad();
 
@@ -135,10 +144,12 @@ public partial class StandingsViewModel : ObservableObject
     {
         IReadOnlyList<StandingRow> standings;
         IReadOnlyDictionary<int, IReadOnlyList<bool>> results;
+        IReadOnlySet<int>? playoffs = null;
         var names = new Dictionary<int, TeamSeason?>();
         using (var db = _openDb())
         {
-            standings = db.GetStandings(SelectedSeason);
+            standings = db.GetFullStandings(SelectedSeason);
+            if (string.CompareOrdinal(SelectedSeason, StandingsFormat.FirstSixteenTeams) < 0) playoffs = db.GetPlayoffTeams(SelectedSeason);
             results = db.GetLastResults(SelectedSeason, 10);
             foreach (var s in standings)
                 names[s.TeamId] = db.GetTeamSeason(s.TeamId, SelectedSeason);
@@ -146,8 +157,9 @@ public partial class StandingsViewModel : ObservableObject
 
         StandingRowVm Make(StandingRow s, int rank, double gb)
         {
-            return StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason)
+            var row = StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason)
                 with { Results = results.GetValueOrDefault(s.TeamId) ?? [] };
+            return playoffs is null || View == "League" ? row : row with { Zone = playoffs.Contains(s.TeamId) ? StandingsZone.Playoff : StandingsZone.None };
         }
 
         if (View != "League")

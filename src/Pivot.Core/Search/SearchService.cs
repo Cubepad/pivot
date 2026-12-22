@@ -44,7 +44,7 @@ public static class SearchService
     private static readonly Regex DayMonth = new(@"^([0-9]{1,2})\s+([a-z]{3,9})\.?$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     private static readonly Regex MonthDay = new(@"^([a-z]{3,9})\.?\s+([0-9]{1,2})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    public static IReadOnlyList<SearchGroup> Search(PivotDb db, string text, DateOnly today)
+    public static IReadOnlyList<SearchGroup> Search(PivotDb db, string text, DateOnly today, SeasonEra era = SeasonEra.All)
     {
         var trimmed = (text ?? "").Trim();
         if (trimmed.Length > MaxText) trimmed = trimmed[..MaxText].Trim();
@@ -63,7 +63,7 @@ public static class SearchService
         games.AddRange(Meetings(db, franchises, folded, today));
         if (games.Count > 0) groups.Add(new SearchGroup("Games", games.Take(MaxGames).ToList()));
 
-        var players = db.SearchPlayers(trimmed, MaxPlayers);
+        var players = db.SearchPlayers(trimmed, MaxPlayers, era);
         if (players.Count > 0) groups.Add(new SearchGroup("Players", players.Select(p => (SearchResult)new PlayerResult(p)).ToList()));
         return groups;
     }

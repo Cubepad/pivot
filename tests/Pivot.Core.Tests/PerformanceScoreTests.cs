@@ -90,7 +90,7 @@ public class PerformanceScoreTests
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate(Migrations.Load().Where(m => m.Version < Migrations.ScoreFormula).ToList());
         AddGame(db, "1", Huge);
-        db.Scalar("INSERT INTO score_seasons VALUES ('2025-26', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) RETURNING 1");
+        db.Scalar("INSERT INTO score_seasons VALUES ('2025-26', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) RETURNING 1");
         db.Migrate();
         using var fresh = NewDb();
         AddGame(fresh, "1", Huge);
@@ -120,7 +120,11 @@ public class PerformanceScoreTests
         {
             using var db = NewDb();
             AddGame(db, "1", line, mate);
-            if (!won) db.Scalar("UPDATE team_game_lines SET won = 1 - won RETURNING 1");
+            if (!won)
+            {
+                db.Scalar("UPDATE team_game_lines SET won = 1 - won RETURNING 1");
+                db.UpsertPlayerGameLines([line with { GameId = "1" }]); // scores are worked out when lines come in
+            }
             return db.GetScore("1", 10)!.Value;
         }
         var equal = star with { PlayerId = 11 };

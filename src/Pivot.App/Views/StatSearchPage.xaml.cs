@@ -38,7 +38,8 @@ public sealed partial class StatSearchPage : Page, IPageState
 
     private readonly Navigator _navigator;
     private readonly ScrollRestore _scroll;
-    private bool _renderQueued;
+    private readonly Core.AppSettings _settings;
+    private bool _renderQueued, _filling;
     private IReadOnlyList<string> _columns = [];
 
     public StatSearchViewModel ViewModel { get; }
@@ -53,7 +54,9 @@ public sealed partial class StatSearchPage : Page, IPageState
         ViewModel = services.GetRequiredService<StatSearchViewModel>(); // transient: owned by this page
         _navigator = services.GetRequiredService<Navigator>();
         Records = services.GetRequiredService<RecordsViewModel>();
+        _settings = services.GetRequiredService<Core.AppSettings>();
         InitializeComponent();
+        foreach (var era in Core.AppSettings.Eras) EraBox.Items.Add(era);
         HeaderRow.MinName = StatResultRow.NameWidth;
         _scroll = new ScrollRestore(() => Browsing ? RecordsScroll : ScrollRestore.Inside(ResultsList));
         Loaded += (_, _) => { if (Browsing) _scroll.TryApply(); };
@@ -98,6 +101,7 @@ public sealed partial class StatSearchPage : Page, IPageState
             if (!r.AllTime) return;
             Records.AllTime = true;
             ScopeBar.SelectedItem = ScopeAll; // raises its change later, when there is nothing left to do
+            ShowEra();
             FillRecords();
             return;
         }
@@ -122,6 +126,23 @@ public sealed partial class StatSearchPage : Page, IPageState
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
+    /// <summary>The era box, where it changes something: all-time records, and questions that don't say when.</summary>
+    private void ShowEra()
+    {
+        EraBox.Visibility = Visible(Browsing ? Records.AllTime : ViewModel.Query?.SpansEras == true);
+        _filling = true;
+        EraBox.SelectedIndex = (int)(Browsing ? _settings.Era : ViewModel.Query?.Era ?? _settings.Era);
+        _filling = false;
+    }
+
+    private void EraBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || EraBox.SelectedIndex < 0) return;
+        _settings.Era = (Core.SeasonEra)EraBox.SelectedIndex;
+        if (Browsing) FillRecords();
+        else _ = ViewModel.ApplyEra();
+    }
+
     private StatResult? _rendered;
 
     private void Render()
@@ -129,6 +150,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         var vm = ViewModel;
         QuestionText.Text = Browsing ? RecordsTitle : char.ToUpper(vm.Question[0]) + vm.Question[1..];
         RecordsPanel.Visibility = Visible(Browsing);
+        ShowEra();
         if (!ReferenceEquals(ChipsRepeater.Tag, vm.Chips))
         {
             ChipsRepeater.Tag = vm.Chips;
@@ -233,6 +255,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         var all = sender.SelectedItem == ScopeAll;
         if (all == Records.AllTime) return;
         Records.AllTime = all;
+        ShowEra();
         FillRecords();
     }
 

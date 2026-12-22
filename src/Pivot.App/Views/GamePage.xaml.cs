@@ -269,8 +269,8 @@ public sealed partial class GamePage : Page, IPageState
 
     private static LeadersItem Leaders(string gameId, int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
         new(teamId, season, abbr, string.IsNullOrEmpty(name) ? abbr : name, players.Select(p => new LeaderItem(p.PlayerId, p.Name,
-            p.Pts.ToString(CultureInfo.InvariantCulture), p.Reb.ToString(CultureInfo.InvariantCulture), p.Ast.ToString(CultureInfo.InvariantCulture),
-            $"Open {p.Name}", $"{p.Name}: {PerformanceScore.Spoken(p.Score)}, {p.Pts} points, {p.Reb} rebounds, {p.Ast} assists", gameId, p.Score ?? double.NaN)).ToList());
+            p.Pts.ToString(CultureInfo.InvariantCulture), StatFormat.Count(p.Reb), StatFormat.Count(p.Ast),
+            $"Open {p.Name}", $"{p.Name}: {PerformanceScore.Spoken(p.Score)}, {p.Pts} points{StatFormat.Spoken(p.Reb, "rebounds")}{StatFormat.Spoken(p.Ast, "assists")}", gameId, p.Score ?? double.NaN)).ToList());
 
     /// <summary>The tabs and the chosen one's content. An unplayed game has no tabs, only the overview's note.</summary>
     private void RenderTabs()
@@ -367,11 +367,12 @@ public sealed partial class GamePage : Page, IPageState
 
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
     {
-        string N(int v) => v.ToString(CultureInfo.InvariantCulture);
+        static string N(int? v) => StatFormat.Count(v);
         var ts = r.Ts is { } share ? (100 * share).ToString("0.0", CultureInfo.InvariantCulture) : "\u2014";
-        var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{r.Min} minutes, {r.Pts} points, " +
-            $"{r.Reb} rebounds, {r.Ast} assists, {r.Stl} steals, {r.Blk} blocks, {r.Tov} turnovers, {r.Pf} fouls, " +
-            $"field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, {(r.Ts is null ? "" : $"true shooting {ts} percent, ")}plus-minus {r.PlusMinus}";
+        var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{(r.Min == StatFormat.Missing ? "" : $"{r.Min} minutes, ")}{r.Pts} points" +
+            StatFormat.Spoken(r.Reb, "rebounds") + StatFormat.Spoken(r.Ast, "assists") + StatFormat.Spoken(r.Stl, "steals") + StatFormat.Spoken(r.Blk, "blocks") +
+            StatFormat.Spoken(r.Tov, "turnovers") + StatFormat.Spoken(r.Pf, "fouls") +
+            $", field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, {(r.Ts is null ? "" : $"true shooting {ts} percent, ")}plus-minus {r.PlusMinus}";
         // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
         var link = !totals && r.PlayerId != 0;
         return new BoxLineItem(r.PlayerId, r.Name, starter ? "\u2002" + (r.Position.Length > 0 ? r.Position : "Starter") : "", r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),

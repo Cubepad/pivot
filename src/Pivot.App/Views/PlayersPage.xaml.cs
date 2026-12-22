@@ -85,7 +85,7 @@ public sealed partial class PlayersPage : Page, IPageState
     private void FillBoxes()
     {
         _filling = true;
-        RankingBox.SelectedItem = ViewModel.Ranking.Label;
+        RankingBox.SelectedItem = ViewModel.Shown.Label; // points in a season without the stat
         SeasonBox.SelectedItem = ViewModel.Season;
         TypeBox.SelectedItem = ViewModel.GameType;
         TotalsItem.IsEnabled = ViewModel.CanTotal;
@@ -163,6 +163,7 @@ public sealed partial class PlayersPage : Page, IPageState
     {
         if (_filling || SeasonBox.SelectedItem is not string season) return;
         ViewModel.Season = season;
+        FillBoxes();
         _ = ViewModel.Load();
     }
 

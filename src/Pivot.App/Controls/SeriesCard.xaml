@@ -9,13 +9,13 @@
     <!-- A playoff series: each team's seed, logo and wins. Filled in by Render. -->
     <Grid>
         <controls:Card x:Name="Root" Padding="12,8" Click="Root_Click">
-            <Grid RowSpacing="6" ColumnSpacing="8">
+            <Grid RowSpacing="6" ColumnSpacing="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="24" />
                     <RowDefinition Height="24" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition x:Name="SeedColumn" Width="10" />
                     <ColumnDefinition Width="24" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />

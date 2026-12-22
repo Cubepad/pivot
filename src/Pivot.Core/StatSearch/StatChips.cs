@@ -19,7 +19,12 @@ public static class StatChips
         if (q.Opponent is { } opponent) chips.Add(new("Against the " + opponent.Name, q with { Opponent = null }));
         if (q.Home is { } home) chips.Add(new(home ? "Home games" : "Away games", q with { Home = null }));
         if (q.Won is { } won) chips.Add(new(won ? "In wins" : "In losses", q with { Won = null }));
-        chips.Add(new(q.Period.Label, q.Period == StatPeriod.AllTime ? null : q with { Period = StatPeriod.AllTime }));
+        if (q.Era != SeasonEra.All)
+        {
+            if (q.Period != StatPeriod.AllTime) chips.Add(new(q.Period.Label, q with { Period = StatPeriod.AllTime }));
+            chips.Add(new($"{Seasons.First(q.Era)} on", q with { Era = SeasonEra.All }));
+        }
+        else chips.Add(new(q.Period.Label, q.Period == StatPeriod.AllTime ? null : q with { Period = StatPeriod.AllTime }));
         if (q.Round is { } round) chips.Add(new(Playoffs.PlayoffSeries.RoundNames[round - 1] + (round < 4 ? ", 2001-02 on" : ""), q with { Round = null }));
         else if (q.SeasonType is { } type) chips.Add(new(type == SeasonTypes.Regular ? "Regular season" : type, q with { SeasonType = null }));
         if (q.Active) chips.Add(new("Still going", q with { Active = false }));
@@ -37,6 +42,33 @@ public static class StatChips
             StatShow.Streaks => $"{who} streaks{each}",
             StatShow.Counts => $"Most matching games{each}", _ => $"{who} games" + (q.Sort != StatNames.Date ? "" : q.Descending ? ", newest first" : ", oldest first"),
         };
+    }
+
+    /// <summary>
+    /// What a question that reaches back past a stat's first season, or past complete box scores, can't count:
+    /// "Performance scores start in 1983-84". Empty when there is nothing to say.
+    /// </summary>
+    public static string Note(StatQuery q)
+    {
+        var p = q.Period;
+        var first = Seasons.First(q.Era) is { } era ? Seasons.StartYear(era)
+            : p.FirstSeason is { } season ? Seasons.StartYear(season) : p.From is { } from ? Seasons.StartYear(Seasons.Current(from)) : Seasons.FirstStartYear;
+        // Named players bring their own years, and the table shows them.
+        if (first >= Seasons.PlayByPlayStartYear || q.Players.Count > 0) return "";
+        var stats = q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat]).Append(q.Sort)
+            .Where(s => s is not (StatNames.Games or StatNames.Date)).Distinct().ToList();
+        if (stats.Count == 0) return "";
+        var latest = stats.MaxBy(StatNames.FirstYear)!;
+        var start = StatNames.FirstYear(latest);
+        if (start > first && start > 1951) // rebounds and minutes began so early that the next note says enough
+        {
+            var name = StatNames.Plural(latest);
+            return $"{char.ToUpperInvariant(name[0])}{name[1..]}{(latest == StatNames.Score ? "s start" : name.EndsWith('s') ? " start" : " starts")} in {Seasons.Format(start)}";
+        }
+        // Season averages and totals have the league's own numbers from 1951-52; single games don't.
+        var single = q.Show is StatShow.Games or StatShow.Counts or StatShow.Streaks;
+        return single && first < Seasons.BoxScoreStartYear && stats.Any(s => s is not ("PTS" or "FGM" or "FTM" or StatNames.OppPts))
+            ? "Some box scores before 1983-84 are incomplete" : "";
     }
 
     /// <summary>"31 games by 28 players", "12 players", "1 game".</summary>

@@ -21,6 +21,7 @@ internal static class StatWordings
         (@"\b(\d|1[0-5]) (?:bombs|triples|treys)\b", " $1 threes "), (@"\btreys?\b", " threes "),
         (@"\bcharity stripe\b", " free throw line "), (@"\bswat(?:s|ted|ting)?\b|\breject(?:s|ed|ing|ions?)\b", " blocks "),
         (@"\bpick[- ]?pockets?\b|\bpicked pockets\b|\bswipes?\b", " steals "), (@"\bball ?hogs?\b|\bchuckers?\b", " most field goal attempts leaders "),
+        (@"\b(?:(?:in|during|since|of|from) )?(?:the )?(?:three|3)[- ]?(?:points?|pointers?|pt) era\b", " since 1979-80 "),
         (@"\b(?:snipers?|sharp ?shooters?)\b", " three point shooters "), (@"\bcrash(?:es|ed|ing)? the (?:boards|glass)\b", " rebounds "), (@"\bthe offensive glass\b", " offensive rebounds "),
         (@"\b(?:could|can)(?:nt| not|not) miss\b", " best field goal percentage "), (@"\b(?:could|can)(?:nt| not|not) (?:hit (?:anything|a shot)|make a shot|buy a (?:bucket|shot))\b", " worst field goal percentage "),
         (@"\bcough(?:s|ed|ing)? up the (?:ball|rock)(?! (?:the )?(?:most|least))\b", " most turnovers "),

@@ -2,7 +2,10 @@ using Pivot.Core.Data;
 
 namespace Pivot.Core.Compare;
 
-public record ComparedPlayer(int PlayerId, string Name, int FromYear, IReadOnlyList<PlayerGameRow> Games, DateOnly? BirthDate);
+/// <param name="Gaps">What official season totals add to the games' missing stats.</param>
+/// <param name="Partial">The career's first seasons aren't downloaded yet.</param>
+public record ComparedPlayer(int PlayerId, string Name, int FromYear, IReadOnlyList<PlayerGameRow> Games, DateOnly? BirthDate,
+    IReadOnlyList<SeasonGap>? Gaps = null, bool Partial = false);
 
 public record StatRow(string Key, IReadOnlyList<double?> Values, IReadOnlyList<int> LeaderIndexes);
 

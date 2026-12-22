@@ -1,3 +1,4 @@
+using Pivot.Core.Stats;
 using Pivot.Core.Data;
 using Pivot.Core.Nba;
 using Pivot.Core.Players;
@@ -151,7 +152,7 @@ public sealed class PlayerViewModelTests : IDisposable
         Assert.Equal("2026-27", vm.Season);
         vm.Season = "2025-26";
         Assert.Equal(new[] { "G1", "G2", "G3" }, vm.SeasonGames.Select(g => g.GameId)); // oldest first, no playoffs
-        Assert.Equal((3, 30.0), (vm.SeasonTotals!.Games, vm.SeasonTotals.Pts / 3.0));
+        Assert.Equal((3, 30.0), (vm.SeasonTotals!.Games, vm.SeasonTotals.Value("PTS", StatView.Totals)!.Value / 3));
         Assert.Equal([("Home", 2, 30.0), ("Away", 1, 30.0), ("Wins", 2, 30.0), ("Losses", 1, 30.0), ("November", 1, 20.0), ("January", 1, 30.0), ("February", 1, 40.0)],
             vm.Splits.Select(s => (s.Label, s.Games, s.Pts!.Value)));
 
@@ -218,11 +219,11 @@ public sealed class PlayerViewModelTests : IDisposable
         vm.Load(P);
         Assert.NotNull(vm.SeasonTotals);
         Assert.Equal(1, vm.SeasonTotals!.Games);
-        Assert.Equal(24, vm.SeasonTotals.Pts);
+        Assert.Equal(24, vm.SeasonTotals.Value("PTS", StatView.Totals));
         Assert.Equal(24 / (2 * (16 + 0.44 * 5)) - 190 / (2 * (160 + 0.44 * 40)), vm.SeasonRts!.Value, 10);
 
         vm.Load(Old);
-        Assert.Equal(("2000-01", 1, 12), (vm.Season, vm.SeasonTotals!.Games, vm.SeasonTotals.Pts));
+        Assert.Equal(("2000-01", 1, 12.0), (vm.Season, vm.SeasonTotals!.Games, vm.SeasonTotals.Value("PTS", StatView.Totals)!.Value));
         Assert.Equal("2000-01", vm.LogSeason);
         Assert.Single(vm.GameLog);
     }
