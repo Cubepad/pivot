@@ -81,7 +81,7 @@ The first time it opens, Pivot downloads this season, then works back through th
 
 ## Your data
 
-Your stats, favourites and searches stay on your PC. Pivot goes online only to fetch stats, photos and logos from NBA.com and live scores from ESPN. On a Copilot+ PC, Windows' own on-device AI can help read search questions; that also runs on your PC, and you can turn it off.
+Your stats, favourites and searches stay on your PC. Pivot goes online only to fetch stats, photos and logos from NBA.com and live scores from ESPN. If you [build Pivot yourself](#building-it-yourself) on a Copilot+ PC, Windows' own on-device AI can also help read search questions. It runs on your PC too, and you can turn it off. Windows doesn't offer it to the downloaded .exe, which uses Pivot's built-in reader.
 
 ## How it's built
 
