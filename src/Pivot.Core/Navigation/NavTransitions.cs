@@ -12,7 +12,8 @@ public static class NavTransitions
         if (travel) return NavTransition.None;
         return tag switch
         {
-            "Player" or "Team" or "Game" or "TeamCompare" or "StatSearch" => NavTransition.DrillIn,
+            "Player" or "TeamCompare" or "StatSearch" => NavTransition.DrillIn,
+            "Team" or "Game" => NavTransition.None, // these fade their own background in, unscaled, and slide the content over it
             _ => NavTransition.Entrance, // the rail pages, Settings, and anything unknown
         };
     }

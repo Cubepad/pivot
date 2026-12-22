@@ -20,6 +20,11 @@
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <!-- When a game still to come starts, where the score will be. -->
+        <Style x:Key="TimeStyle" TargetType="TextBlock" BasedOn="{StaticResource WinnerScoreStyle}">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
         <Style x:Key="WinnerNameStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
@@ -59,13 +64,14 @@
                 </Grid.ColumnDefinitions>
                 <controls:TeamLogo x:Name="AwayLogo" Size="56" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                    <TextBlock x:Name="TimeText" Style="{StaticResource TimeStyle}" HorizontalAlignment="Center" Visibility="Collapsed" />
+                    <StackPanel x:Name="ScorePanel" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                         <TextBlock x:Name="AwayScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
                         <TextBlock Text="–" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <TextBlock x:Name="HomeScore" Style="{StaticResource WinnerScoreStyle}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                    <StackPanel x:Name="StatusPanel" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <!-- The game is being played now. -->
                         <Ellipse x:Name="LiveDot" Width="7" Height="7" VerticalAlignment="Center" Visibility="Collapsed"
                                  Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
@@ -81,8 +87,38 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
-                <TextBlock x:Name="HomeName" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource WinnerNameStyle}" />
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="6" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="AwayName" Style="{StaticResource WinnerNameStyle}" />
+                    <FontIcon x:Name="AwayStar" Grid.Column="1" Glyph="&#xE735;" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                </Grid>
+                <Grid Grid.Column="1" ColumnSpacing="6" HorizontalAlignment="Right">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon x:Name="HomeStar" Glyph="&#xE735;" FontSize="11" VerticalAlignment="Center" Visibility="Collapsed"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock x:Name="HomeName" Grid.Column="1" Style="{StaticResource WinnerNameStyle}" />
+                </Grid>
+                <!-- Each team's record and place: on the cards of your teams only. -->
+                <Grid x:Name="Records" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="12" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="AwayRecord" Style="{StaticResource StatusStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="HomeRecord" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource StatusStyle}"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </Grid>
             </Grid>
 
             <!-- The game's best performance. -->

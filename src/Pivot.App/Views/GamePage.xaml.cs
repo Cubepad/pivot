@@ -92,6 +92,12 @@ public sealed partial class GamePage : Page, IPageState
             _live.Changed -= OnLiveChanged;
             _live.Changed += OnLiveChanged;
             ViewModel.ShowLive();
+            if (!_entered && !_restored)
+            {
+                Motion.Fade(Surface, 200);
+                Motion.Enter(ContentScroll, durationMs: 280);
+            }
+            _entered = true;
             if (!ViewModel.FlowLoading) _scroll.TryApply();
         };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -122,6 +128,9 @@ public sealed partial class GamePage : Page, IPageState
         RenderAll();
     }
 
+    private bool _entered; // the page has come in
+    private bool _restored; // Back or Forward, which are not animated
+
     private sealed record State(bool Box, bool More, PlayerSort Sort, double Scroll);
 
     public object? SaveState() => new State(Tabs.SelectedItem == BoxTab, MoreButton.IsChecked == true, _sort, _scroll.Offset);
@@ -129,6 +138,7 @@ public sealed partial class GamePage : Page, IPageState
     /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
     public void RestoreState(object state)
     {
+        _restored = true;
         if (state is not State s) return;
         _sort = s.Sort;
         MoreButton.IsChecked = s.More;

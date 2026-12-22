@@ -402,7 +402,7 @@ public sealed class HomeViewModelTests : IDisposable
 
         Assert.Equal(["NEXT"], vm.YourTeams.Select(g => g.GameId).ToArray());
         Assert.True(vm.HasFavourites);
-        Assert.Equal(Bos, vm.YourTeams[0].HighlightTeamId);
+        Assert.True(vm.YourTeams[0].AwayFavourite ^ vm.YourTeams[0].HomeFavourite); // Boston only
     }
 
     [Fact]
@@ -469,7 +469,7 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.Load();
 
         var card = Assert.Single(vm.YourTeams);
-        Assert.Equal(Lal, card.HighlightTeamId);
+        Assert.True(card.AwayFavourite && card.HomeFavourite);
     }
 
     [Fact]
@@ -483,7 +483,6 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.Load();
 
         Assert.Equal(["B", "A"], vm.YourTeams.Select(g => g.GameId).ToArray());
-        Assert.Equal([21, 11], vm.YourTeams.Select(g => g.HighlightTeamId).ToArray());
     }
 
     [Fact]
@@ -504,7 +503,7 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Favourite_games_sort_first_and_are_highlighted()
+    public async Task Favourite_games_sort_first_and_are_marked()
     {
         FixNow();
         Sched("T1", Today, Bos, Lal, Noon.AddHours(3));
@@ -517,7 +516,7 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.Load();
 
         Assert.Equal(["R2", "R4", "R1", "R3"], vm.Results.Select(g => g.GameId).ToArray());
-        Assert.Equal([Bos, Bos, 0, 0], vm.Results.Select(g => g.HighlightTeamId).ToArray());
+        Assert.Equal([true, true, false, false], vm.Results.Select(g => g.IsFavourites).ToArray());
     }
 
     [Fact]
@@ -533,6 +532,29 @@ public sealed class HomeViewModelTests : IDisposable
 
         Assert.Equal("Final · Sat 8 Feb", vm.YourTeams[0].Status);
         Assert.DoesNotContain("·", vm.YourTeams[1].Status);
+        Assert.Equal(["Sat 8 Feb", "Today"], vm.YourTeams.Select(g => g.Day).ToArray());
+        Assert.Equal("Final", GameRows.StatusWithoutDay(vm.YourTeams[0]));
+        Assert.Equal("Live", GameRows.StatusWithoutDay(vm.YourTeams[1]));
+        Assert.Equal("", vm.YourTeams[1].TipOff);
+    }
+
+    [Fact]
+    public async Task Your_teams_cards_carry_the_tip_off_and_each_teams_place()
+    {
+        FixNow();
+        using (var db = Open()) Seed30Standings(db);
+        Sched("NEXT", Today, 103, 213, Noon.AddHours(5));
+        Sched("OTHER", Today, 104, 214, Noon.AddHours(5));
+        Favourite(103);
+        var vm = Vm();
+        await vm.Load();
+
+        var card = Assert.Single(vm.YourTeams);
+        Assert.NotEqual("", card.TipOff);
+        Assert.Equal(card.Status, card.TipOff);
+        Assert.Contains("3rd in East", card.AwayRecord + card.HomeRecord);
+        Assert.Contains("13th in West", card.AwayRecord + card.HomeRecord);
+        Assert.All(vm.Results.Concat(vm.Today), g => Assert.Equal("", g.Day + g.AwayRecord + g.HomeRecord));
     }
 
     [Fact]

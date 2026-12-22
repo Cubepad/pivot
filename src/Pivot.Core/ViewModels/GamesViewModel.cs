@@ -11,17 +11,20 @@ namespace Pivot.Core.ViewModels;
 /// played game; for one without a score it is "Live", "Final" (score not synced yet), the local tip-off time,
 /// "Scheduled" or "Not final" (see <see cref="GameStatusText.Unplayed"/>). Played is false until both scores are synced.
 /// The team ids and season pick the sparkline's team colours. The names are the teams' names ("Raptors"), empty when
-/// unknown. <paramref name="FlowUnavailable"/> means NBA.com has no play-by-play for it; <paramref name="HighlightTeamId"/>
-/// is the favourite team to outline the card for (0 for none). <paramref name="Label"/> and
+/// unknown. <paramref name="FlowUnavailable"/> means NBA.com has no play-by-play for it; <paramref name="AwayFavourite"/> and
+/// <paramref name="HomeFavourite"/> mark a favourite team on its card. <paramref name="Label"/> and
 /// <paramref name="LabelDetail"/> are the game's <see cref="GameLabel"/>, empty for an ordinary game.
 /// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown. <paramref name="Best"/> is a played game's highest performance score.
+/// <paramref name="TipOff"/> is the local start time of a game still to come, empty otherwise. <paramref name="Day"/>, <paramref name="AwayRecord"/>
+/// and <paramref name="HomeRecord"/> ("18-11 · 5th in East") are filled in for the cards of your teams only.
 /// <paramref name="Live"/> is the scoreboard's word on a game without a result yet; the Shown members and
 /// <see cref="Winner"/> take it into account, AwayPts, HomePts and Played never do.
 /// </summary>
 public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string HomeAbbr, int? HomePts, string Status,
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
-    string AwayName = "", string HomeName = "", bool FlowUnavailable = false, int HighlightTeamId = 0, DateOnly Date = default,
-    string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null, LiveGame? Live = null)
+    string AwayName = "", string HomeName = "", bool FlowUnavailable = false, bool AwayFavourite = false, bool HomeFavourite = false, DateOnly Date = default,
+    string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null, LiveGame? Live = null,
+    string TipOff = "", string Day = "", string AwayRecord = "", string HomeRecord = "")
 {
     /// <summary>The score to show: the result, else the live one; null before tip-off.</summary>
     public int? ShownAwayPts => Played ? AwayPts : Live?.AwayPts;
@@ -29,6 +32,9 @@ public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string 
 
     /// <summary>The status to show: a live game's quarter and clock instead of its stored status.</summary>
     public string ShownStatus => !Played && Live is { } live ? live.Text : Status;
+
+    /// <summary>One of the two teams is a favourite.</summary>
+    public bool IsFavourites => AwayFavourite || HomeFavourite;
 
     /// <summary>Being played right now, with a score to show.</summary>
     public bool IsUnderWay => !Played && Live is { IsFinal: false };
@@ -74,12 +80,6 @@ public partial class GamesViewModel : ObservableObject
     /// <summary>Monday to Sunday of the week the shown day is in; empty until something is synced.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<WeekDay> Week { get; set; } = [];
-
-    [ObservableProperty]
-    public partial bool HasPreviousWeek { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasNextWeek { get; set; }
 
     [ObservableProperty]
     public partial string? Message { get; set; }
@@ -167,27 +167,6 @@ public partial class GamesViewModel : ObservableObject
         if (d is { } date) GoTo(date);
     }
 
-    public void PreviousWeek() => StepWeek(-1);
-
-    public void NextWeek() => StepWeek(1);
-
-    /// <summary>The same weekday a week away or, when it has no games, the nearest day of that week that does; a week
-    /// without any (the summer) is skipped.</summary>
-    private void StepWeek(int direction)
-    {
-        var target = Date.AddDays(7 * direction);
-        var monday = Monday(target);
-        DateOnly? day;
-        using (var db = _openDb())
-        {
-            var counts = db.CountGamesByDay(monday, monday.AddDays(6));
-            day = counts.Count > 0
-                ? counts.Keys.OrderBy(d => Math.Abs(d.DayNumber - target.DayNumber)).ThenBy(d => d).First()
-                : db.AdjacentGameDate(direction < 0 ? monday : monday.AddDays(6), direction);
-        }
-        if (day is { } date) GoTo(date);
-    }
-
     private static DateOnly Monday(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
     partial void OnDateChanged(DateOnly value)
@@ -246,12 +225,8 @@ public partial class GamesViewModel : ObservableObject
         var counts = db.CountGamesByDay(monday, monday.AddDays(6));
         var today = _today();
         var synced = items.Count > 0 || hasPrevious || hasNext;
-        var hasPreviousWeek = db.AdjacentGameDate(monday, -1) != null;
-        var hasNextWeek = db.AdjacentGameDate(monday.AddDays(6), 1) != null;
         Week = !synced ? [] : Enumerable.Range(0, 7).Select(i => monday.AddDays(i))
             .Select(d => new WeekDay(d, counts.GetValueOrDefault(d), d == today, d == date)).ToList();
-        HasPreviousWeek = hasPreviousWeek;
-        HasNextWeek = hasNextWeek;
         Games = _live is null ? items : GameRows.WithLive(items, _live.Games);
         HasPrevious = hasPrevious;
         HasNext = hasNext;

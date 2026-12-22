@@ -132,6 +132,11 @@ public sealed partial class TeamPage : Page, IPageState
     private PlayerSort _rosterSort = PlayerSort.Default;
     private string _rosterView; // "Cards" or "List": the setting's, until this page's switch is used
     private bool _syncingRoster;
+    private bool _entered; // the page has come in
+    private bool _restored; // Back or Forward, which are not animated
+    private bool _filled; // a load has finished, so there is something to show
+    // A load usually takes a tenth of a second. Saying so, or dimming the page, for that long is only a flicker.
+    private readonly DispatcherTimer _slow = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     private static readonly (string Key, string Label)[] RosterSorts =
     [
@@ -170,10 +175,19 @@ public sealed partial class TeamPage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            if (!_entered && !_restored) Motion.Fade(Surface, 200);
+            _entered = true;
             if (!ViewModel.Loading) _scroll.TryApply();
+        };
+        _slow.Tick += (_, _) =>
+        {
+            _slow.Stop();
+            LoadingPanel.Visibility = Visible(ViewModel.Loading);
+            if (ViewModel.Loading) ContentScroll.Opacity = 0.35;
         };
         Unloaded += (_, _) =>
         {
+            _slow.Stop();
             _shell.SyncCompleted -= OnSyncCompleted;
             _note.Stop();
         };
@@ -207,6 +221,7 @@ public sealed partial class TeamPage : Page, IPageState
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
     {
+        _restored = true;
         if (state is not State s) return;
         _restoredMonth = s.Month;
         (_rosterSort, _rosterView) = (s.RosterSort, s.RosterView); // the roster renders when its data arrives
@@ -322,10 +337,29 @@ public sealed partial class TeamPage : Page, IPageState
         ContentArea.Visibility = Visible(hasData || ViewModel.Loading);
         ContentScroll.Visibility = Visible(hasData);
 
-        LoadingPanel.Visibility = Visible(ViewModel.Loading);
-        ContentScroll.Opacity = ViewModel.Loading ? 0.35 : 1;
         ContentScroll.IsHitTestVisible = !ViewModel.Loading;
+        if (ViewModel.Loading)
+        {
+            if (!_slow.IsEnabled && LoadingPanel.Visibility == Visibility.Collapsed) _slow.Start();
+        }
+        else
+        {
+            _slow.Stop();
+            LoadingPanel.Visibility = Visibility.Collapsed;
+            ContentScroll.Opacity = 1;
+            Fill();
+        }
         RenderSurface();
+    }
+
+    /// <summary>The first load is in: bring the page in whole. Until then only the background shows, not a page of dashes.</summary>
+    private void Fill()
+    {
+        if (_filled) return;
+        _filled = true;
+        PagePanel.Opacity = 1;
+        PagePanel.IsHitTestVisible = true;
+        if (!_restored) Motion.Enter(PageContent, durationMs: 280);
     }
 
     /// <summary>

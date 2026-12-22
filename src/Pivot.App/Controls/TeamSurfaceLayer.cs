@@ -12,7 +12,8 @@ namespace Pivot.App.Controls;
 /// <summary>
 /// A background in the team's colour (or, for a game, the away colour from the left into the home colour at the right).
 /// It is one opaque picture drawn in memory (<see cref="SurfacePixels"/>), complete from its first frame: no live acrylic,
-/// whose effect warms up and drops out as pages and cards come and go, and no fade. That is what keeps it from flashing.
+/// whose effect warms up and drops out as pages and cards come and go. That is what keeps it from flashing. Nor should a
+/// page zoom it: rescaled on every frame, its grain shimmers.
 /// Stretched over a whole page that small picture looks soft and grainy, so with <see cref="Sharp"/> a finer one is drawn
 /// off the UI thread and laid over it when ready; the small one stays underneath, so nothing is ever blank.
 /// <see cref="Radius"/> rounds the corners for use inside a card. On a page, place it as the first child of the root
@@ -98,7 +99,9 @@ public sealed partial class TeamSurfaceLayer : Grid
     {
         var dark = ActualTheme == ElementTheme.Dark;
         var kind = Allowed ? _kind : Kind.None;
-        object key = (kind, _firstId, _secondId, _season, dark);
+        // By what it looks like: another season in the same colours keeps the picture.
+        var spec = kind == Kind.None ? null : Spec(dark);
+        object key = spec is null ? "" : $"{spec.Diagonal} {spec.Tint} {spec.TintOpacity} {string.Join(' ', spec.Stops)}";
         if (key.Equals(_drawn)) return;
         _drawn = key;
         _picture.Fill = kind == Kind.None ? null : Picture(key, dark);
@@ -152,6 +155,7 @@ public sealed partial class TeamSurfaceLayer : Grid
             if (SharpCache.Count >= MaxSharp) SharpCache.RemoveAt(0);
             SharpCache.Add((key, width, height, brush));
             _fine.Fill = brush;
+            Motion.Fade(_fine, 250); // its grain differs from the small picture's, so a straight swap can be seen
         }
         catch (Exception)
         {

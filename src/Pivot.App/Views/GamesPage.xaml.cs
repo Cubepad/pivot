@@ -248,18 +248,18 @@ public sealed partial class GamesPage : Page, IPageState
         catch (Exception ex) { ShowError("Couldn't show today", ex); }
     }
 
-    private void PreviousWeek_Click(object sender, RoutedEventArgs e)
+    private void Previous_Click(object sender, RoutedEventArgs e)
     {
         _scroll.Cancel();
-        try { ViewModel.PreviousWeek(); }
-        catch (Exception ex) { ShowError("Couldn't show the previous week", ex); }
+        try { ViewModel.Previous(); }
+        catch (Exception ex) { ShowError("Couldn't show the previous day", ex); }
     }
 
-    private void NextWeek_Click(object sender, RoutedEventArgs e)
+    private void Next_Click(object sender, RoutedEventArgs e)
     {
         _scroll.Cancel();
-        try { ViewModel.NextWeek(); }
-        catch (Exception ex) { ShowError("Couldn't show the next week", ex); }
+        try { ViewModel.Next(); }
+        catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
     }
 
     private void GameCard_Click(object sender, RoutedEventArgs e)

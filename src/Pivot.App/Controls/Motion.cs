@@ -42,6 +42,18 @@ internal static class Motion
         visual.StartAnimation("Opacity", fade);
     }
 
+    /// <summary>Fades an element in where it stands.</summary>
+    public static void Fade(UIElement element, int durationMs)
+    {
+        if (!Enabled) return;
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, visual.Compositor.CreateLinearEasingFunction());
+        fade.Duration = TimeSpan.FromMilliseconds(durationMs);
+        visual.StartAnimation("Opacity", fade);
+    }
+
     /// <summary>Keeps a list that just opened out of sight until <see cref="Unroll"/> brings it in. A popup says it has opened only
     /// after a frame or more, in which the whole list would show and then start again from nothing.</summary>
     public static void HideUntilUnrolled(UIElement element)

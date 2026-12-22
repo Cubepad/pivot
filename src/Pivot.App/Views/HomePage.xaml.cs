@@ -42,11 +42,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         // The highlight brushes are picked against the theme's background: rebuild them when it changes.
-        ActualThemeChanged += (_, _) =>
-        {
-            RefreshCardHighlights();
-            RefreshStandingHighlights();
-        };
+        ActualThemeChanged += (_, _) => RefreshStandingHighlights();
 
         // The shell outlives this page: listen for finished syncs and live scores only while loaded.
         Loaded += (_, _) =>
@@ -188,11 +184,7 @@ public sealed partial class HomePage : Page
             {
                 if (Equals(shown[i], items[i])) continue;
                 shown[i] = items[i];
-                if (list.TryGetElement(i) is GameCard card)
-                {
-                    card.Game = items[i];
-                    card.HighlightBrush = Highlight(items[i]);
-                }
+                if (list.TryGetElement(i) is GameCard card) card.Game = items[i];
             }
             return;
         }
@@ -206,29 +198,6 @@ public sealed partial class HomePage : Page
         for (var i = 0; i < a.Count; i++)
             if (a[i].GameId != b[i].GameId) return false;
         return true;
-    }
-
-    /// <summary>A favourite's game is outlined in that favourite's colour.</summary>
-    private Brush? Highlight(GameListItem item) =>
-        item.HighlightTeamId != 0 ? TeamBrushes.Visible(item.HighlightTeamId, item.Season, ActualTheme) : null;
-
-    private void GameList_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
-    {
-        if (args.Element is GameCard card && sender.ItemsSourceView?.GetAt(args.Index) is GameListItem item)
-            card.HighlightBrush = Highlight(item);
-    }
-
-    private void RefreshCardHighlights()
-    {
-        RefreshCardHighlights(YourTeamsList, _yourTeams);
-        RefreshCardHighlights(ResultsList, _results);
-        RefreshCardHighlights(TodayList, _today);
-    }
-
-    private void RefreshCardHighlights(ItemsRepeater list, List<GameListItem> shown)
-    {
-        for (var i = 0; i < shown.Count; i++)
-            if (list.TryGetElement(i) is GameCard card) card.HighlightBrush = Highlight(shown[i]);
     }
 
     private void RenderStandings()

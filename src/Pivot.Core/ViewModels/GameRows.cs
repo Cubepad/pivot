@@ -26,8 +26,9 @@ public static class GameRows
         var label = GameLabels.For(db, g);
         return new GameListItem(g.GameId, g.AwayAbbr, g.AwayPts, g.HomeAbbr, g.HomePts, status,
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,
-            g.AwayName, g.HomeName, unavailable, 0, g.Date, label?.Title ?? "", label?.Detail ?? "",
-            ArenaText.For(g.Arena, g.ArenaCity), played ? db.GetTopScore(g.GameId) : null);
+            g.AwayName, g.HomeName, unavailable, false, false, g.Date, label?.Title ?? "", label?.Detail ?? "",
+            ArenaText.For(g.Arena, g.ArenaCity), played ? db.GetTopScore(g.GameId) : null,
+            TipOff: !played && g.Status is not (null or GameStatus.Live or GameStatus.Final or GameStatus.Postponed) && g.StartUtc != null ? status : "");
     }
 
     /// <summary>The rows with the live scores of those without a result; the same list when that changes none of them.</summary>
@@ -43,6 +44,11 @@ public static class GameRows
         }
         return changed ?? rows;
     }
+
+    /// <summary>The status of a card of your teams without the day it carries ("Postponed · Sat 8 Feb").</summary>
+    public static string StatusWithoutDay(GameListItem g) =>
+        g.Day.Length > 0 && g.Status.EndsWith(HomeViewModel.DaySeparator + g.Day, StringComparison.Ordinal)
+            ? g.Status[..^(HomeViewModel.DaySeparator.Length + g.Day.Length)] : g.Status;
 
     /// <summary>True when hovering the game can show its flow: it was played and NBA.com is not known to lack one.</summary>
     public static bool CanPreview(GameListItem g) => g.Played && !g.FlowUnavailable;

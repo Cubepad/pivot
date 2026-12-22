@@ -24,7 +24,7 @@ public partial class HomeViewModel : ObservableObject
     private const int MaxFlowFetches = 15;
     /// <summary>A player's latest game older than this isn't news: they are injured, resting or between seasons.</summary>
     private const int PlayerGameDays = 3;
-    private const string DaySeparator = " · ";
+    internal const string DaySeparator = " · ";
     private const string GameWord = "game";
     private const string GamesWord = "games";
     private const string DateTextFormat = "dddd d MMMM";
@@ -201,8 +201,14 @@ public partial class HomeViewModel : ObservableObject
         {
             var game = NextGame(db, id, today, nowUtc) ?? db.LatestFinishedTeamGame(id, today);
             if (game == null || yourTeams.Any(c => c.GameId == game.GameId)) continue;
-            var card = GameRows.Build(db, game, _zone, _culture, nowUtc) with { HighlightTeamId = FirstFavouriteIn(favourites, game.HomeTeamId, game.AwayTeamId) };
-            if (game.Date != today) card = card with { Status = card.Status + DaySeparator + game.Date.ToString(CardDayFormat, _culture) };
+            var day = game.Date.ToString(CardDayFormat, _culture);
+            var card = Card(db, game, favourites, nowUtc) with
+            {
+                Day = game.Date == today ? "Today" : day,
+                AwayRecord = RecordLine(db, game.AwayTeamId, game.Season),
+                HomeRecord = RecordLine(db, game.HomeTeamId, game.Season),
+            };
+            if (game.Date != today) card = card with { Status = card.Status + DaySeparator + day };
             yourTeams.Add(card);
         }
         var shown = yourTeams.Select(c => c.GameId).ToHashSet();
@@ -225,17 +231,23 @@ public partial class HomeViewModel : ObservableObject
             g.Status == GameStatus.Live
             || (g.Status != GameStatus.Postponed && g.StartUtc is { } start && start >= nowUtc - CardLookBack && start <= nowUtc + CardLookAhead));
 
-    private static int FirstFavouriteIn(IReadOnlyList<int> favourites, int homeId, int awayId) =>
-        favourites.FirstOrDefault(f => f == homeId || f == awayId);
+    private GameListItem Card(PivotDb db, GameSummary game, IReadOnlyList<int> favourites, DateTimeOffset nowUtc) =>
+        GameRows.Build(db, game, _zone, _culture, nowUtc) with { AwayFavourite = favourites.Contains(game.AwayTeamId), HomeFavourite = favourites.Contains(game.HomeTeamId) };
 
-    /// <summary>The day's rows minus the Your-teams games, favourites' games first (stable) and highlighted.</summary>
+    /// <summary>"18-11 · 5th in East" that season; empty without standings.</summary>
+    private static string RecordLine(PivotDb db, int teamId, string season) =>
+        db.GetStandings(season).FirstOrDefault(s => s.TeamId == teamId) is not { } s ? ""
+        : TeamStatText.Conference(s.Conference) is { } conference ? $"{s.Wins}-{s.Losses} · {TeamStatText.Ordinal(s.ConfRank)} in {conference}"
+        : $"{s.Wins}-{s.Losses}";
+
+    /// <summary>The day's rows minus the Your-teams games, favourites' games first (stable) and marked.</summary>
     private List<GameListItem> Rows(PivotDb db, IReadOnlyList<GameSummary> games, HashSet<string> shown, IReadOnlyList<int> favourites,
         DateTimeOffset nowUtc)
     {
         var rows = games.Where(g => !shown.Contains(g.GameId))
-            .Select(g => GameRows.Build(db, g, _zone, _culture, nowUtc) with { HighlightTeamId = FirstFavouriteIn(favourites, g.HomeTeamId, g.AwayTeamId) })
+            .Select(g => Card(db, g, favourites, nowUtc))
             .ToList();
-        return rows.Where(r => r.HighlightTeamId != 0).Concat(rows.Where(r => r.HighlightTeamId == 0)).ToList();
+        return rows.Where(r => r.IsFavourites).Concat(rows.Where(r => !r.IsFavourites)).ToList();
     }
 
     private IReadOnlyList<HomeStandings> ReadStandings(PivotDb db, IReadOnlyList<int> favourites)

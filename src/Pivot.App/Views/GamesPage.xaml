@@ -116,17 +116,17 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Button Click="PreviousWeek_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
-                                IsEnabled="{x:Bind ViewModel.HasPreviousWeek, Mode=OneWay}"
-                                ToolTipService.ToolTip="Previous week" AutomationProperties.Name="Previous week">
+                        <Button Click="Previous_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
+                                IsEnabled="{x:Bind ViewModel.HasPrevious, Mode=OneWay}"
+                                ToolTipService.ToolTip="Previous day with games" AutomationProperties.Name="Previous day with games">
                             <FontIcon Glyph="&#xE76B;" FontSize="12" />
                         </Button>
                         <Grid x:Name="WeekDays" Grid.Column="1" ColumnSpacing="4">
                             <Border x:Name="DayMark" Style="{StaticResource DayMarkStyle}" />
                         </Grid>
-                        <Button Grid.Column="2" Click="NextWeek_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
-                                IsEnabled="{x:Bind ViewModel.HasNextWeek, Mode=OneWay}"
-                                ToolTipService.ToolTip="Next week" AutomationProperties.Name="Next week">
+                        <Button Grid.Column="2" Click="Next_Click" VerticalAlignment="Stretch" Width="36" Padding="0" Background="Transparent" BorderThickness="0"
+                                IsEnabled="{x:Bind ViewModel.HasNext, Mode=OneWay}"
+                                ToolTipService.ToolTip="Next day with games" AutomationProperties.Name="Next day with games">
                             <FontIcon Glyph="&#xE76C;" FontSize="12" />
                         </Button>
                     </Grid>

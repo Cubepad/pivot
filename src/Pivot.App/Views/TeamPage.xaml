@@ -133,7 +133,9 @@
             </StackPanel>
         </controls:PageColumn>
 
-        <Grid x:Name="PagePanel" RowSpacing="12">
+        <!-- Out of sight until the first load is in, so the page never shows as a set of dashes. -->
+        <Grid x:Name="PagePanel" Opacity="0" IsHitTestVisible="False">
+        <Grid x:Name="PageContent" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -512,15 +514,17 @@
                     </controls:PageColumn>
                 </ScrollViewer>
 
-                <!-- Loading: the tab content dims and this sits over it. -->
-                <controls:PageColumn>
-                    <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,64,0,0"
-                                Spacing="8" Visibility="Collapsed">
-                        <ProgressRing IsActive="True" HorizontalAlignment="Center" />
-                        <TextBlock Text="Loading team…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </controls:PageColumn>
             </Grid>
         </Grid>
+        </Grid>
+
+        <!-- Only for a load that takes a while: over the empty page, or over the tab content, which dims. -->
+        <controls:PageColumn IsHitTestVisible="False">
+            <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,240,0,0"
+                        Spacing="8" Visibility="Collapsed">
+                <ProgressRing IsActive="True" HorizontalAlignment="Center" />
+                <TextBlock Text="Loading team…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+        </controls:PageColumn>
     </Grid>
 </Page>

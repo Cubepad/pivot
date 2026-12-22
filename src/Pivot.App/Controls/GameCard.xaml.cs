@@ -2,7 +2,6 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Controls;
@@ -16,9 +15,9 @@ public sealed class FlowWantedEventArgs(string gameId) : EventArgs
 
 /// <summary>
 /// One game as a card: both teams' logos and names, the score (the winner's in primary text, the loser's in secondary)
-/// and the status, over a surface of the two teams' colours (away from the left, home from the right). A special
-/// game's label runs across the top. Hovering opens a <see cref="CardPreview"/>. <see cref="HighlightBrush"/> outlines the card
-/// (a favourite's game). Clicking, Enter or Space raises <see cref="Click"/>.
+/// and the status, over a surface of the two teams' colours (away from the left, home from the right). A game still to
+/// come has its tip-off time in the score's place. A special game's label runs across the top, and a favourite has a star by its name.
+/// Hovering opens a <see cref="CardPreview"/>. Clicking, Enter or Space raises <see cref="Click"/>.
 /// </summary>
 public sealed partial class GameCard : UserControl
 {
@@ -30,28 +29,16 @@ public sealed partial class GameCard : UserControl
             card._preview.OnGameChanged((GameListItem?)e.OldValue, (GameListItem?)e.NewValue);
         }));
 
-    public static readonly DependencyProperty HighlightBrushProperty = DependencyProperty.Register(
-        nameof(HighlightBrush), typeof(Brush), typeof(GameCard), new PropertyMetadata(null, (d, _) => ((GameCard)d).ApplyHighlight()));
-
     private readonly CardPreview _preview;
 
     public GameCard()
     {
         InitializeComponent();
         _preview = new CardPreview(this, CardRoot, () => Game, RequestFlow, () => Click?.Invoke(this, new RoutedEventArgs()));
-        // The surface repaints itself on a theme change; the highlight is the page's per-theme brush, set again by it.
-        ActualThemeChanged += (_, _) =>
-        {
-            ApplySurface();
-            ApplyHighlight();
-        };
     }
 
     /// <summary>The game shown.</summary>
     public GameListItem? Game { get => (GameListItem?)GetValue(GameProperty); set => SetValue(GameProperty, value); }
-
-    /// <summary>The outline colour, or null for the card's normal border.</summary>
-    public Brush? HighlightBrush { get => (Brush?)GetValue(HighlightBrushProperty); set => SetValue(HighlightBrushProperty, value); }
 
     /// <summary>Raised by the inner card on a click, Enter or Space.</summary>
     public event RoutedEventHandler? Click;
@@ -91,7 +78,17 @@ public sealed partial class GameCard : UserControl
         AwayName.Text = string.IsNullOrEmpty(g.AwayName) ? g.AwayAbbr : g.AwayName;
         HomeName.Text = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
 
-        // A game that hasn't started shows no scores, only the dash.
+        AwayStar.Visibility = Shown(g.AwayFavourite);
+        HomeStar.Visibility = Shown(g.HomeFavourite);
+        AwayRecord.Text = g.AwayRecord;
+        HomeRecord.Text = g.HomeRecord;
+        Records.Visibility = Shown(g.AwayRecord.Length > 0 || g.HomeRecord.Length > 0);
+
+        // Without a score there is one thing to say: when it starts, or why it doesn't. The day goes underneath.
+        var scored = g.ShownAwayPts != null && g.ShownHomePts != null;
+        ScorePanel.Visibility = Shown(scored);
+        TimeText.Visibility = Shown(!scored);
+        TimeText.Text = g.TipOff.Length > 0 ? g.TipOff : g.Live?.Text ?? GameRows.StatusWithoutDay(g);
         AwayScore.Text = g.ShownAwayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         HomeScore.Text = g.ShownHomePts?.ToString(CultureInfo.InvariantCulture) ?? "";
         var winner = g.Winner;
@@ -99,7 +96,8 @@ public sealed partial class GameCard : UserControl
         HomeScore.Style = Resource(winner == GameSide.Away ? "LoserScoreStyle" : "WinnerScoreStyle");
         AwayName.Style = Resource(winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle");
         HomeName.Style = Resource(winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle");
-        StatusText.Text = g.ShownStatus;
+        StatusText.Text = scored ? g.ShownStatus : g.Day;
+        StatusPanel.Visibility = Shown(StatusText.Text.Length > 0);
         StatusText.Style = Resource(g.IsUnderWay ? "LiveStatusStyle" : "StatusStyle");
         LiveDot.Visibility = g.IsUnderWay ? Visibility.Visible : Visibility.Collapsed;
         LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
@@ -112,25 +110,13 @@ public sealed partial class GameCard : UserControl
         ApplySurface();
     }
 
+    private static Visibility Shown(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
     private Style Resource(string key) => (Style)Resources[key];
 
     private void ApplySurface()
     {
         if (Game is { } g) Surface.SetGame(g.HomeTeamId, g.AwayTeamId, g.Season);
         else Surface.Clear();
-    }
-
-    private void ApplyHighlight()
-    {
-        if (HighlightBrush is { } brush)
-        {
-            CardRoot.BorderBrush = brush;
-            CardRoot.BorderThickness = new Thickness(2);
-        }
-        else
-        {
-            CardRoot.ClearValue(Control.BorderBrushProperty); // back to the card style's own border
-            CardRoot.ClearValue(Control.BorderThicknessProperty);
-        }
     }
 }

@@ -97,8 +97,7 @@
                             <HyperlinkButton Content="Browse teams" Click="BrowseTeams_Click" Padding="0,4" />
                         </StackPanel>
                     </controls:Card>
-                    <ItemsRepeater x:Name="YourTeamsList" ItemTemplate="{StaticResource GameCardTemplate}"
-                                   ElementPrepared="GameList_ElementPrepared" AutomationProperties.Name="Your teams' games">
+                    <ItemsRepeater x:Name="YourTeamsList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Your teams' games">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>
@@ -139,8 +138,7 @@
                                          AutomationProperties.Name="See all games" />
                     </Grid>
                     <TextBlock x:Name="ResultsEmptyText" Style="{StaticResource EmptyTextStyle}" Visibility="Collapsed" />
-                    <ItemsRepeater x:Name="ResultsList" ItemTemplate="{StaticResource GameCardTemplate}"
-                                   ElementPrepared="GameList_ElementPrepared" AutomationProperties.Name="Latest results">
+                    <ItemsRepeater x:Name="ResultsList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Latest results">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>
@@ -150,8 +148,7 @@
                 <!-- Today -->
                 <StackPanel x:Name="TodaySection" Spacing="8" Visibility="Collapsed">
                     <TextBlock Text="Today" Style="{StaticResource SectionTitleStyle}" />
-                    <ItemsRepeater x:Name="TodayList" ItemTemplate="{StaticResource GameCardTemplate}"
-                                   ElementPrepared="GameList_ElementPrepared" AutomationProperties.Name="Today's games">
+                    <ItemsRepeater x:Name="TodayList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Today's games">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>
