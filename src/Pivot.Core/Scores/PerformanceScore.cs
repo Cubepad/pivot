@@ -6,10 +6,11 @@ namespace Pivot.Core.Scores;
 public enum ScoreTier { Normal, Ten, Legendary }
 
 /// <summary>
-/// Pivot's own rating of one player's game. Every box score number is worth points, using what a possession and a rebound
-/// were worth that season. What a typical player would have made in the same minutes is taken off, and the rest is put on a
-/// scale where 6 is typical and <see cref="ForTen"/> points above it is a 10. The stored value goes past 10; only the text stops there.
-/// The scale was set on every regular season game from 1996-97 to December 2026: about 22 tens a full season, and eight 10+ in all.
+/// Pivot's own rating of one player's game. Every box score number is worth points, using what a possession was worth that
+/// season; what an ordinary player would have given is taken off, and the rest is put on a curve where 6 is ordinary.
+/// The curve rises quickly through good games and slowly near the top: the best player of a season averages about 8.7 and
+/// a 10 stays rare (about 20 a regular season). The stored value goes past 10; only the text stops there.
+/// Set on every game from 1996-97 to December 2026, and checked against each season's MVP.
 /// </summary>
 public static class PerformanceScore
 {
@@ -19,12 +20,18 @@ public static class PerformanceScore
     public const double Ten = 10;
     public const double Legendary = 12;
 
-    /// <summary>Points above a typical player, at the average pace since 1996-97, that make a 10.</summary>
-    private const double ForTen = 19;
-    /// <summary>Below typical the scale is a little steeper: this many points cost one.</summary>
-    private const double PerPointBelow = 4;
+    /// <summary>
+    /// What is expected of a player: mostly the same whoever plays (18 minutes' worth), plus a quarter of the minutes played. So a
+    /// star isn't marked down for carrying a team through 38 minutes. The min weight holds that quarter; this is 18 / 0.25.
+    /// </summary>
+    internal const double ExpectedMinutes = 72;
 
-    private static readonly string[] Stats = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
+    // The curve: points above ordinary → score. Straight lines, each flatter than the one before, so the lowest line counts.
+    private const double ForEight = 9.7, ForNine = 17.4, ForTen = 28, ForLowest = 22;
+    /// <summary>Past 10 the scale stretches again, so that 12 (Legendary) falls in the gap above all but seven games since 1996-97.</summary>
+    private const double PastTen = 0.0629;
+
+    private static readonly string[] Stats = ["pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta"];
 
     /// <summary>
     /// The SQL for one line's score, or NULL under <see cref="MinMinutes"/>. The line is aliased <paramref name="line"/> and its
@@ -32,9 +39,12 @@ public static class PerformanceScore
     /// </summary>
     public static string Sql(string line)
     {
-        var value = "(" + string.Join(" + ", Stats.Select(s => $"ss.{s} * {line}.{s}")) + ")";
-        return string.Create(CultureInfo.InvariantCulture,
-            $"(CASE WHEN {line}.min >= {MinMinutes} THEN MAX(1.0, {Typical} + MIN({value} * {(Ten - Typical) / ForTen}, {value} / {PerPointBelow:0.0})) END)");
+        var value = $"ss.min * ({line}.min + {ExpectedMinutes}) + " + string.Join(" + ", Stats.Select(s => $"ss.{s} * {line}.{s}"));
+        // The inner SELECT names the value, so the long sum is worked out once.
+        return string.Create(CultureInfo.InvariantCulture, $"""
+            (CASE WHEN {line}.min >= {MinMinutes} THEN (SELECT MAX(1.0, MIN({Typical} + v * {(Typical - 1) / ForLowest}, {Typical} + v * {(8 - Typical) / ForEight},
+            8 + (v - {ForEight}) * {1 / (ForNine - ForEight)}, 9 + (v - {ForNine}) * {1 / (ForTen - ForNine)}) + MAX(0.0, v - {ForTen}) * {PastTen}) FROM (SELECT {value} AS v)) END)
+            """);
     }
 
     /// <summary>The value as people see it: one decimal. Tiers and limits go by this, so the text and the colour always agree.</summary>

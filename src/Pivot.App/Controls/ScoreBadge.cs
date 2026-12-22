@@ -36,9 +36,9 @@ public sealed partial class ScoreBadge : UserControl
         IsTabStop = false;
         VerticalAlignment = VerticalAlignment.Center;
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, Microsoft.UI.Xaml.FontNumeralAlignment.Tabular);
-        _box = new Border { Child = _text, VerticalAlignment = VerticalAlignment.Center };
+        _box = new Border { Child = _text, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4) };
         Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _box, _label } };
-        ActualThemeChanged += (_, _) => Update(); // the label's purple
+        ActualThemeChanged += (_, _) => Update(); // the tints follow it
         Update();
     }
 
@@ -61,19 +61,23 @@ public sealed partial class ScoreBadge : UserControl
         _box.Height = Math.Round(Size * 1.7);
         _box.MinWidth = Math.Round(Size * 2.9);
         _box.Padding = new Thickness(Math.Round(Size * 0.4), 0, Math.Round(Size * 0.4), 0);
-        _box.CornerRadius = new CornerRadius(Math.Round(Size * 0.4));
-        _box.BorderThickness = new Thickness(tier == ScoreTier.Legendary ? 1.5 : 0);
-        _box.BorderBrush = tier == ScoreTier.Legendary ? Solid(ScoreColors.LegendaryEdge) : null;
+        _box.BorderThickness = new Thickness(none ? 0 : 1);
         if (none)
         {
             _box.Background = null;
             _text.ClearValue(TextBlock.ForegroundProperty);
         }
+        else if (tier == ScoreTier.Normal)
+        {
+            var look = ScoreColors.Look(Score, ActualTheme != ElementTheme.Light);
+            (_box.Background, _box.BorderBrush, _text.Foreground) = (Solid(look.Fill), Solid(look.Edge), Solid(look.Text));
+        }
         else
         {
-            var fill = tier == ScoreTier.Legendary ? ScoreColors.Legendary : ScoreColors.Fill(Score);
-            _box.Background = tier == ScoreTier.Ten ? Blend() : Solid(fill);
-            _text.Foreground = Solid(tier == ScoreTier.Ten ? Rgb.Parse("FFFFFF") : ScoreColors.TextOn(fill));
+            var legendary = tier == ScoreTier.Legendary;
+            _box.Background = legendary ? Solid(ScoreColors.Legendary) : Blend();
+            _box.BorderBrush = Solid(legendary ? ScoreColors.LegendaryEdge : ScoreColors.TenEdge);
+            _text.Foreground = Solid(Rgb.Parse("FFFFFF"));
         }
         _label.Visibility = ShowLabel && tier == ScoreTier.Legendary ? Visibility.Visible : Visibility.Collapsed;
         _label.FontSize = Math.Max(12, Size * 0.6);

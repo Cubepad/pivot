@@ -64,9 +64,9 @@ public class PerformanceScoreTests
     public void A_season_uses_its_own_numbers_once_it_has_enough_games()
     {
         using var db = NewDb();
-        for (var i = 1; i < ScoreWeights.EnoughGames; i++) AddGame(db, i.ToString(), Plain);
+        for (var i = 1; i < ScoreWeights.EnoughGames; i++) AddGame(db, i.ToString(), Plain with { Min = 24 });
         var before = db.GetScore("1", 11);
-        AddGame(db, ScoreWeights.EnoughGames.ToString(), Plain);
+        AddGame(db, ScoreWeights.EnoughGames.ToString(), Plain with { Min = 24 });
         // Everyone had the same game, so it is exactly the typical one.
         Assert.NotEqual(PerformanceScore.Typical, before!.Value, 3);
         Assert.Equal(PerformanceScore.Typical, db.GetScore("1", 11)!.Value, 6);
@@ -80,6 +80,30 @@ public class PerformanceScoreTests
         AddGame(db, "1", Huge);
         db.Migrate();
         Assert.NotNull(db.GetScore("1", 10));
+    }
+
+    [Fact]
+    public void Scores_from_an_older_formula_are_worked_out_again_on_upgrade()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate(Migrations.Load().Where(m => m.Version < Migrations.ScoreFormula).ToList());
+        AddGame(db, "1", Huge);
+        var right = db.GetScore("1", 10);
+        db.Scalar("UPDATE score_seasons SET pts = 0 RETURNING 1");
+        db.Migrate();
+        Assert.Equal(right, db.GetScore("1", 10));
+    }
+
+    [Fact]
+    public void Carrying_a_team_beats_a_tidy_supporting_game()
+    {
+        using var db = NewDb();
+        // Wembanyama's and Vassell's lines of 20 December 2026, and a 40-point game on 24 shots.
+        AddGame(db, "1", new PlayerGameLine("", 10, 1, 35, 27, 12, 2, 10, 1, 0, 4, 3, 4, 8, 17, 0, 4, 11, 12, 10),
+            new PlayerGameLine("", 11, 1, 31, 21, 6, 1, 5, 5, 2, 0, 0, 2, 8, 15, 3, 7, 2, 2, 22));
+        AddGame(db, "2", new PlayerGameLine("", 10, 1, 37, 40, 3, 0, 3, 8, 0, 1, 3, 2, 14, 24, 4, 8, 8, 11, -3));
+        Assert.True(db.GetScore("1", 10) > db.GetScore("1", 11));
+        Assert.InRange(db.GetScore("2", 10)!.Value, 8.5, 9.4);
     }
 
     [Theory]
@@ -100,20 +124,21 @@ public class PerformanceScoreTests
     [Fact]
     public void Colours_run_from_red_through_yellow_and_green_to_dark_blue_and_stay_readable()
     {
-        Rgb low = ScoreColors.Fill(1), yellow = ScoreColors.Fill(6), green = ScoreColors.Fill(6.6), blue = ScoreColors.Fill(8.2), dark = ScoreColors.Fill(9.9);
-        Assert.True(low.R > 150 && low.G < 60);
-        Assert.True(yellow.R > 200 && yellow.G > 180 && yellow.B < 100);
+        Rgb low = ScoreColors.Hue(1), yellow = ScoreColors.Hue(6), green = ScoreColors.Hue(6.9), blue = ScoreColors.Hue(8.4), deep = ScoreColors.Hue(9.9);
+        Assert.True(low.R > 200 && low.G < 90);
+        Assert.True(yellow.R > 200 && yellow.G > 170 && yellow.B < 100);
         Assert.True(green.G > green.R && green.G > green.B);
         Assert.True(blue.B > blue.G && blue.G > blue.R);
-        Assert.True(ScoreColors.Contrast(dark, Rgb.Parse("FFFFFF")) > ScoreColors.Contrast(blue, Rgb.Parse("FFFFFF")));
-        for (var s = 10; s <= 99; s++)
-        {
-            var c = ScoreColors.Fill(s / 10.0);
-            Assert.True(ScoreColors.Contrast(c, ScoreColors.TextOn(c)) >= 4.5, $"{s / 10.0}");
-            if (s == 10) continue;
-            var p = ScoreColors.Fill((s - 1) / 10.0);
-            Assert.True(Math.Abs(c.R - p.R) + Math.Abs(c.G - p.G) + Math.Abs(c.B - p.B) < 110, $"jump at {s / 10.0}");
-        }
+        Assert.True(ScoreColors.Contrast(deep, Rgb.Parse("FFFFFF")) > ScoreColors.Contrast(blue, Rgb.Parse("FFFFFF")));
+        foreach (var dark in new[] { true, false })
+            for (var s = 10; s <= 99; s++)
+            {
+                var look = ScoreColors.Look(s / 10.0, dark);
+                Assert.True(ScoreColors.Contrast(look.Fill, look.Text) >= 4.5, $"{s / 10.0} dark {dark}: {ScoreColors.Contrast(look.Fill, look.Text):0.0}");
+                if (s == 10) continue;
+                var p = ScoreColors.Look((s - 1) / 10.0, dark).Fill;
+                Assert.True(Math.Abs(look.Fill.R - p.R) + Math.Abs(look.Fill.G - p.G) + Math.Abs(look.Fill.B - p.B) < 90, $"jump at {s / 10.0}");
+            }
         foreach (var c in new[] { ScoreColors.TenStart, ScoreColors.TenEnd, ScoreColors.Legendary })
             Assert.True(ScoreColors.Contrast(c, Rgb.Parse("FFFFFF")) >= 4.5);
     }

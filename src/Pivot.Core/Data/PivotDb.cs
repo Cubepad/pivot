@@ -58,8 +58,8 @@ public sealed class PivotDb : IDisposable
                 return 0;
             });
         }
-        // The games stored before scores existed.
-        if (before < Migrations.ScoreSeasons && SchemaVersion >= Migrations.ScoreSeasons)
+        // The games stored before scores existed, or scored by an older formula.
+        if (before < Migrations.ScoreFormula && SchemaVersion >= Migrations.ScoreSeasons)
             Atomic(() => RefreshScores(Query("SELECT DISTINCT season FROM games WHERE home_pts IS NOT NULL ORDER BY season", [], r => r.GetString(0))));
     }
 

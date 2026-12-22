@@ -15,7 +15,7 @@ public sealed record ScoreWeights(double Min, double Pts, double Oreb, double Dr
     private const double AveragePace = 0.400137;
 
     /// <summary>Averages over 1996-97 to 2026-27, for when no season has enough games.</summary>
-    public static ScoreWeights Default { get; } = Of(pointsPerPossession: 1.0594, offensiveShare: 0.2632, pace: AveragePace, typicalPerMinute: 0.22157);
+    public static ScoreWeights Default { get; } = Of(pointsPerPossession: 1.0573, offensiveShare: 0.2629, pace: AveragePace, typicalPerMinute: 0.38333);
 
     public static ScoreWeights? From(ScoreTotals t)
     {
@@ -28,14 +28,15 @@ public sealed record ScoreWeights(double Min, double Pts, double Oreb, double Dr
     }
 
     /// <summary>
-    /// A shot costs most of a possession (not all: someone has to take it), a miss gives a little back through the chance of an
-    /// offensive rebound, and a turnover costs all of it. A quick season has more of everything, so values are divided by pace.
-    /// Assists, steals, blocks and fouls are worth what on/off results since 1996-97 say they are.
+    /// A shot costs a little over half a possession: creating shots for a team is work, and someone has to take the hard ones. Free throws
+    /// cost less still, since drawing a foul hurts the other team. A miss gives a little back through the chance of an offensive
+    /// rebound. A quick season has more of everything, so values are divided by pace. Min is a quarter of what is ordinary per
+    /// minute (see <see cref="PerformanceScore.ExpectedMinutes"/>).
     /// </summary>
     private static ScoreWeights Of(double pointsPerPossession, double offensiveShare, double pace, double typicalPerMinute)
     {
-        var (v, o, shot, p) = (pointsPerPossession, offensiveShare, 0.8 * pointsPerPossession, pace / AveragePace);
-        return new ScoreWeights(Min: -typicalPerMinute / p, Pts: 1 / p, Oreb: v * (1 - o) / p, Dreb: v * o / p, Ast: 0.5 / p,
-            Stl: (v + 0.3) / p, Blk: 0.8 / p, Tov: -v / p, Pf: -0.38 / p, Fgm: -shot * o / p, Fga: -shot * (1 - o) / p, Fta: -0.44 * shot / p);
+        var (v, o, shot, p) = (pointsPerPossession, offensiveShare, 0.55 * pointsPerPossession, pace / AveragePace);
+        return new ScoreWeights(Min: -0.25 * typicalPerMinute / p, Pts: 1 / p, Oreb: 0.95 * v * (1 - o) / p, Dreb: 0.5 / p, Ast: 0.65 / p,
+            Stl: (v + 0.3) / p, Blk: 1 / p, Tov: -0.9 * v / p, Pf: -0.2 / p, Fgm: -shot * o / p, Fga: -shot * (1 - o) / p, Fta: -0.34 * shot / p);
     }
 }
