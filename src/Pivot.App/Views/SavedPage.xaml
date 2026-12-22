@@ -29,12 +29,12 @@
         </DataTemplate>
 
         <DataTemplate x:Key="PerformanceTemplate" x:DataType="vm:SavedPerformance">
-            <controls:PerformanceCard Performance="{x:Bind}" Featured="True" />
+            <controls:PerformanceCard Performance="{x:Bind}" />
         </DataTemplate>
 
         <!-- A favourite player: the same card, with a star to unpin them. -->
         <DataTemplate x:Key="PlayerTemplate" x:DataType="vm:SavedPerformance">
-            <controls:PerformanceCard Performance="{x:Bind}" Featured="True" ShowStar="True" StarClick="PlayerStar_Click" />
+            <controls:PerformanceCard Performance="{x:Bind}" ShowStar="True" StarClick="PlayerStar_Click" />
         </DataTemplate>
 
         <DataTemplate x:Key="ComparisonTemplate" x:DataType="vm:SavedItem">

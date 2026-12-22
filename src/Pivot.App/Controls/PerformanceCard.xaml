@@ -5,11 +5,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls">
 
-    <!-- Who, the three headline numbers, the shooting, and the game it was in. Filled in by Render. -->
+    <!-- Who (the photo on a tile of the team's colour), the three headline numbers, the shooting, and the game it was in. Filled in by Render. -->
     <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click">
-        <Grid x:Name="Body" ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
+        <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -19,24 +18,24 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Border x:Name="Accent" Grid.RowSpan="3" Width="4" CornerRadius="2" />
-            <controls:TeamTile x:Name="Tile" Grid.Column="1" Width="76" Height="76" Visibility="Collapsed" />
-            <controls:Headshot x:Name="Photo" Grid.Column="1" Size="48" />
-            <StackPanel x:Name="Who" Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+            <controls:TeamTile x:Name="Tile" Width="76" Height="76" />
+            <controls:Headshot x:Name="Photo" Size="76" IsCutout="True" />
+            <!-- Low enough to run under the buttons in the corner, so a long name fits. -->
+            <StackPanel Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" Margin="0,0,0,4" Spacing="2">
                 <HyperlinkButton x:Name="NameLink" Padding="0" Click="Player_Click" ToolTipService.ToolTip="Open player page">
-                    <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="16" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </HyperlinkButton>
                 <TextBlock x:Name="GameLine" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
             </StackPanel>
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-8,-8,0">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-8,-8,0">
                 <controls:SaveToggle x:Name="Save" />
                 <Button x:Name="Star" Width="32" Height="32" Padding="0" Background="Transparent" BorderThickness="0" Click="Star_Click"
                         ToolTipService.ToolTip="Remove from favourites" Visibility="Collapsed">
                     <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                 </Button>
             </StackPanel>
-            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
+            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
                 <controls:ScoreBadge x:Name="Badge" Size="20" ShowLabel="True" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="Pts" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
@@ -51,7 +50,7 @@
                     <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel x:Name="Details" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Spacing="2">
+            <StackPanel x:Name="Details" Grid.Row="2" Grid.ColumnSpan="3" Spacing="2">
                 <TextBlock x:Name="Shooting" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" />
                 <TextBlock x:Name="Other" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>

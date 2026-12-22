@@ -19,45 +19,20 @@ public sealed partial class PerformanceCard : UserControl
     public static readonly DependencyProperty ShowStarProperty = DependencyProperty.Register(
         nameof(ShowStar), typeof(bool), typeof(PerformanceCard), new PropertyMetadata(false, (d, _) => ((PerformanceCard)d).Render()));
 
-    public static readonly DependencyProperty FeaturedProperty = DependencyProperty.Register(
-        nameof(Featured), typeof(bool), typeof(PerformanceCard), new PropertyMetadata(false, (d, _) => ((PerformanceCard)d).Feature()));
-
-    public PerformanceCard()
-    {
-        InitializeComponent();
-        ActualThemeChanged += (_, _) => Render(); // the accent bar is theme-specific
-    }
+    public PerformanceCard() => InitializeComponent();
 
     public SavedPerformance? Performance { get => (SavedPerformance?)GetValue(PerformanceProperty); set => SetValue(PerformanceProperty, value); }
 
     public bool ShowStar { get => (bool)GetValue(ShowStarProperty); set => SetValue(ShowStarProperty, value); }
 
-    /// <summary>The Saved page's look: the photo stands on a tile of the team's colour, in place of the strip at the left.</summary>
-    public bool Featured { get => (bool)GetValue(FeaturedProperty); set => SetValue(FeaturedProperty, value); }
-
     public event RoutedEventHandler? StarClick;
-
-    private void Feature()
-    {
-        Accent.Visibility = Featured ? Visibility.Collapsed : Visibility.Visible;
-        Body.Margin = new Thickness(Featured ? -Body.ColumnSpacing : 0, 0, 0, 0); // the empty strip's column keeps its spacing
-        Tile.Visibility = Featured ? Visibility.Visible : Visibility.Collapsed;
-        (Photo.Size, Photo.IsCutout) = Featured ? (76, true) : (48, false);
-        NameText.FontSize = Featured ? 16 : 14;
-        // Low enough to run under the buttons in the corner, so a long name fits.
-        Who.VerticalAlignment = Featured ? VerticalAlignment.Bottom : VerticalAlignment.Center;
-        Who.Margin = new Thickness(0, 0, 0, Featured ? 4 : 0);
-        Grid.SetColumnSpan(Who, Featured ? 2 : 1);
-        Render();
-    }
 
     private void Render()
     {
         if (Performance is not { } p) return;
         var played = p.GameId.Length > 0;
         var whenPlayed = played ? Visibility.Visible : Visibility.Collapsed;
-        Accent.Background = TeamBrushes.Visible(p.TeamId, p.Season, ActualTheme);
-        if (Featured) Tile.SetTeam(p.TeamId, p.Season);
+        Tile.SetTeam(p.TeamId, p.Season);
         Photo.DisplayName = p.Name;
         Photo.PlayerId = p.PlayerId;
         NameText.Text = p.Name;
