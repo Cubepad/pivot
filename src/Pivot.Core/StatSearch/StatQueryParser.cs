@@ -21,7 +21,7 @@ public static class StatQueryParser
     {
         (@"triple[- ]doubles?", "{TD}"), (@"double[- ]doubles?", "{DD}"),
         (@"\blegendary\b", "<ge> 12 {SCORE}"), (@"\bperfect (?:10s?|tens?|scores?)\b", "<ge> 10 {SCORE}"),
-        (@"\b(?:performance|pivot) (?:scores?|ratings?)\b|\bratings?\b|(?<=\b(?:highest|best|top|worst|lowest))[- ]rated\b", " {SCORE} "),
+        (@"\b(?:performance|pivot) (?:scores?|ratings?)\b|\bratings?\b|\brated\b", " {SCORE} "),
         (@"true[- ]shooting(?: (?:percentages?|pct|%))?|\bts ?%|\bts\b", "{TS%}"),
         (@"effective (?:field goals?|fg|shooting)(?: (?:percentages?|pct|%))?|\befg ?%?", "{EFG%}"),
         (@"assists?[- ]to[- ]turnovers?(?: ratio)?|\bast/to\b|assists per turnover", "{AST/TO}"),
@@ -77,7 +77,8 @@ public static class StatQueryParser
         "grabbing put puts putting posted post posts posting dish dished dropped drop drops shot shoot shoots shooting had play plays played playing go went going got getting " +
         "finish finished finishing total combined much many most more least top best highest high higher leading leader leaders biggest largest lowest fewest worst low bottom " +
         "average averages averaged averaging mean rate ratio time times during within over under so far least either both own career " +
-        "sorted sort order ordered ranked rank ranking recently ones one if still ever while still vs against efficient efficiently percent percentage pct shooter shooters collected tallied notched").Split(' '));
+        "sorted sort order ordered ranked rank ranking recently ones one if still ever while still vs against efficient efficiently percent percentage pct shooter shooters collected tallied notched " +
+        "take takes taking took attempting will ive im id lets us nights machine machines whos").Split(' '));
 
     private const string Num = @"(-?\d+(?:\.\d+)?|\.\d+) ?(%)?";
     private const string Op = "<(ge|gt|le|lt|eq)>";
@@ -104,7 +105,7 @@ public static class StatQueryParser
     private const string LowWords = "fewest|lowest|least|worst|smallest|bottom";
     private static readonly Regex TopNumber = R(@"\b(top|best|first|highest|bottom|worst|lowest) (\d{1,3})\b(?! ?%)");
     private static readonly Regex Superlative = R($@"\b({HighWords}|{LowWords})(?: (?:in|by|the|total|number|of|single|game|average|averages|per|made))*[ ~]*{Stat}");
-    private static readonly Regex LeadersIn = R($@"\b(?:lead(?:s|ers?|ing)?|led|ranked|rank|sorted|sort|ordered|order)(?: (?:in|by|the|league|nba|for))*[ ~]*{Stat}|{Stat} (?:lead|leaders?)\b");
+    private static readonly Regex LeadersIn = R($@"\b(?:lead(?:s|ers?|ing)?|led|ranked|rank|sorted|sort|ordered|order)(?:[ ~]+(?:in|by|the|league|nba|for))*[ ~]*{Stat}|{Stat} (?:lead|leaders?)\b");
     private static readonly Regex BareStat = R(Stat);
     private static readonly Regex LeftOver = R(@"[a-z0-9%.+]+|<[a-z]{2}>");
 
@@ -121,13 +122,23 @@ public static class StatQueryParser
     private static readonly Regex RookieWord = R(@"\brookies?\b|\bfirst[- ]year players?\b");
     private static readonly Regex Against = R(@"(?:\b(?:against|versus|vs|v|facing|beat|beating|beats|to|at|playing)|<gt>)(?: the)?$");
 
+    private static readonly Regex MostAfter = R($@"({Stat})(?: the)? most\b(?! *(?:\{{|games?|times?))");
+    private static readonly Regex StatAgainstStat = R($@"\b(more|fewer|less) {Stat} than {Stat}");
+    private static readonly Regex EveryCategory = R(@"(?:<ge> ?)?(\d+)(?: ?\+)? (?:in|of|across) (?:every|all|each)(?: \w+)? (?:categor(?:y|ies)|stats?)\b");
+    private static readonly Regex DoubleFigures = R(@"\bdouble[- ](?:digits?|figures?)(?:(?: |~|\band\b|\bin\b|\bfor\b)*\{[A-Z0-9_%]+\})+");
+    private static readonly Regex Times = R(@"(?<!\b(?:top|best|last|first|past|worst) )(?:<g[et]> ?)?\b(\d{1,2})(?: ?\+| or more)?(?: (times)\b| +(?=\{[TD]D\}|(?:<g[et]> ?)?\d+ ?\+?[- ]*\{[A-Z0-9_%]+\}[- ]*(?:<ge> )?games?\b))");
+    private static readonly Regex StatNumList = R(@"(?<![\d%+] ?)(?:\{[A-Z0-9_%]+\} \d+ ?%?(?: and| ~)* ?){2,}(?!\{)");
+    private static readonly Regex Best = R(@"\b(best|top|greatest|finest|biggest|worst)\b(?:[ ~]+(?:rookies?(?= )|individual|single|overall|all|around|nba|player(?= )|rated))*[ ~]+(players?|rookies?|performers?|guys?|performances?|games?|nights?|outings?|showings?|teams?)\b");
+
     public static StatParse Parse(PivotDb db, string text, DateOnly today)
     {
         var entities = new StatEntities(db);
         var t = Prepare(entities.ExpandAbbreviations(text ?? ""));
 
         // ---- Names ----
+        t = entities.Spell(t, Filler);
         var players = entities.TakePlayers(ref t);
+        t = StatWordings.Plain(t, today);
         t = Swap(t, StatWords.Take(2)); // "double-double" before "double" can be anything else
         t = Swap(t, OpWords); // so "over the Celtics" can be told from "over 30"
         NamedId? team = null, opponent = null;
@@ -146,6 +157,8 @@ public static class StatQueryParser
         // ---- When ----
         t = t.Replace("career high", " most ~ in a game ~ all time ").Replace("season high", " most ~ in a game ");
         t = Swap(t, StatWords); // before the number words: "three pointers"
+        t = Regex.Replace(t, @"(\d ?%) shooting\b(?! \{)", "$1 {FG%} "); // "20 points on 80% shooting"
+        t = MostAfter.Replace(t, "most $1"); // "who fouls the most"
         // "Over 50% from three with 5 attempts": attempts at the shot already named.
         t = Regex.Replace(t, @"\battempts?\b", t.Contains("{3P", StringComparison.Ordinal) || t.Contains("{FG3M}", StringComparison.Ordinal) ? "{FG3A}"
             : t.Contains("{FT", StringComparison.Ordinal) ? "{FTA}" : "{FGA}");
@@ -164,6 +177,24 @@ public static class StatQueryParser
             if (!conditions.Any(x => x.Stat == c.Stat && x.Op == c.Op)) conditions.Add(c);
         }
 
+        var notDone = new List<string>();
+        t = StatAgainstStat.Replace(t, m =>
+        {
+            notDone.Add($"{m.Groups[1].Value} {StatNames.Plural(m.Groups[2].Value)} than {StatNames.Plural(m.Groups[3].Value)}");
+            return Gap;
+        });
+        t = EveryCategory.Replace(t, m =>
+        {
+            foreach (var stat in new[] { "PTS", "REB", "AST", "STL", "BLK" }) Add(stat, "ge", Value(m.Groups[1].Value), false);
+            return Gap;
+        });
+        t = DoubleFigures.Replace(t, m =>
+        {
+            foreach (Match stat in BareStat.Matches(m.Value)) Add(stat.Groups[1].Value, "ge", 10, false);
+            return Gap;
+        });
+        // "Three 40 point games", "10 or more triple doubles", "30 points 3 times": how often.
+        t = Times.Replace(t, m => { minGames = Math.Max(1, (int)Value(m.Groups[1].Value)); return m.Groups[2].Success ? " " : Gap; }, 1);
         t = Regex.Replace(t, @"\{TD\}", _ => { Add(StatNames.Doubles, "ge", 3, false); return Gap; });
         t = Regex.Replace(t, @"\{DD\}", _ => { Add(StatNames.Doubles, "ge", 2, false); return Gap; });
         bool? won = null;
@@ -205,11 +236,13 @@ public static class StatQueryParser
         }
 
         t = NoStat.Replace(t, m => { Add(m.Groups[1].Value, "eq", 0, false); return Gap; });
+        t = StatNumList.Replace(t, m => StatNum.Replace(m.Value, x => $"{{{x.Groups[1].Value}}} <ge> {x.Groups[2].Value}{x.Groups[3].Value}")); // "points 30 rebounds 10"
         // "points over 30, rebounds over 10" reads stat first; "over 30 points and 10 rebounds" number first.
         var firstStat = BareStat.Match(t);
         var firstOp = Regex.Match(t, Op);
         var statFirst = StatOpNum.Match(t) is { Success: true } s && s.Index == firstStat.Index && firstOp.Success && firstStat.Index < firstOp.Index
-            && !Regex.IsMatch(t[..firstStat.Index], @"[\d%] ?$");
+            && !Regex.IsMatch(t[..firstStat.Index], @"[\d%] ?$")
+            && !Regex.IsMatch(t, $@"<..> ?{Num}{Of}{Stat}[^\d{{]*$"); // "by true shooting, at least 20 points"
         string StatThenNumber(string x) => StatOpNum.Replace(x, m => { Add(m.Groups[1].Value, m.Groups[2].Value, Value(m.Groups[3].Value), m.Groups[4].Success); return Gap; });
         if (statFirst) t = StatThenNumber(t);
         t = OpNumStat.Replace(t, m => { Add(m.Groups[4].Value, m.Groups[1].Value, Value(m.Groups[2].Value), m.Groups[3].Success); return Gap; });
@@ -264,6 +297,19 @@ public static class StatQueryParser
             (sort, superlative, descending) = ("FG%", true, !Regex.IsMatch(shooting.Groups[1].Value, $"^(?:{LowWords})$"));
         }
         else if (Regex.IsMatch(t, @"\bscoring leaders?\b|\bleading scoring\b")) (sort, superlative, leaders) = ("PTS", true, true);
+        // "Best players", "top performances": by performance score, or by the stat named elsewhere ("top players in steals").
+        if (!superlative && Best.Match(t) is { Success: true } best)
+        {
+            var worst = Regex.IsMatch(best.Groups[1].Value, $"^(?:{LowWords})$");
+            var group = !Regex.IsMatch(best.Groups[2].Value, "^(?:perf.*ances?|games?|nights?|outings?|showings?)$");
+            var named = BareStat.Match(t) is { Success: true } stat ? SortKey(stat.Groups[1].Value) : null;
+            if (sort is null && (named is null || group))
+            {
+                sort = named ?? (best.Groups[2].Value.StartsWith("team", StringComparison.Ordinal) ? "PLUS_MINUS" : StatNames.Score);
+                descending = worst == Stats.StatKeys.LowerIsBetter(sort);
+                (superlative, leaders) = (true, group && !best.Groups[2].Value.StartsWith("team", StringComparison.Ordinal));
+            }
+        }
         t = BareStat.Replace(t, m => { sort ??= SortKey(m.Groups[1].Value); return Gap; });
 
         var averaging = Cut(ref t, Averaging);
@@ -280,6 +326,10 @@ public static class StatQueryParser
 
         t = Regex.Replace(t, @"\bthe ball\b", " "); // not LaMelo
         players.AddRange(entities.TakeSingleNames(ref t, Filler).Where(p => players.All(x => x.Id != p.Id)));
+
+        // "Kobe 81": the points of a named player's game.
+        if (players.Count == 1 && conditions.Count == 0 && sort is null)
+            t = Regex.Replace(t, @"(?<![\d.<>] ?)\b([2-9]\d|100)\b(?! ?[%\d])", m => { Add("PTS", "ge", Value(m.Value), false); return Gap; });
 
         var saysTeams = Regex.IsMatch(t, @"\bteams?\b") && !Regex.IsMatch(t, @"\bplayers?\b|\bwho\b") && players.Count == 0;
         var saysPlayers = players.Count > 0 || rookies || leaders || Regex.IsMatch(t, @"\bplayers?\b|\bwho\b|\banyone\b|\bsomeone\b|\bguys?\b");
@@ -299,6 +349,8 @@ public static class StatQueryParser
         var show =
             totals || beyondOneGame ? StatShow.Totals
             : averaging && !doubles ? StatShow.Averages
+            : leaders && conditions.Count > 0 && !singleGame && minGames is null && !doubles ? StatShow.Averages
+            : players.Count > 1 && conditions.Count == 0 && sort is null && !singleGame && period is null ? StatShow.Averages
             : conditions.Count > 0 && (minGames is not null || most && !howMany) ? StatShow.Counts
             : (won is not null || home is not null) && most && conditions.Count == 0 && sort is null ? StatShow.Counts
             : conditions.Count > 0 && !superlative && sort is null ? StatShow.Games
@@ -321,7 +373,7 @@ public static class StatQueryParser
 
         var unread = LeftOver.Matches(t).Select(m => m.Value)
             .Select(w => w switch { "<gt>" => "over", "<lt>" => "under", "<ge>" => "at least", "<le>" => "at most", "<eq>" => "exactly", _ => w })
-            .Where(w => !Filler.Contains(w) && w.Length > 0 && w != ".").Distinct().ToList();
+            .Where(w => !Filler.Contains(w) && w.Length > 0 && w != ".").Concat(notDone).Distinct().ToList();
 
         var query = new StatQuery
         {

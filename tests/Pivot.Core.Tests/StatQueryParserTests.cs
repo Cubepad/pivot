@@ -71,6 +71,84 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     }
 
     [Theory]
+    [InlineData("best performances last night", StatShow.Games, "SCORE", true)]
+    [InlineData("best player this month", StatShow.Averages, "SCORE", true)]
+    [InlineData("worst performances this week", StatShow.Games, "SCORE", false)]
+    [InlineData("mvp ladder", StatShow.Averages, "SCORE", true)]
+    [InlineData("lebron best games", StatShow.Games, "SCORE", true)]
+    [InlineData("best season by a player", StatShow.Averages, "SCORE", true)]
+    [InlineData("top players in steals", StatShow.Averages, "STL", true)]
+    [InlineData("best games with 5 blocks", StatShow.Games, "SCORE", true)]
+    [InlineData("best teams this season", StatShow.Averages, "PLUS_MINUS", true)]
+    [InlineData("best defensive teams", StatShow.Averages, "OPP_PTS", false)]
+    [InlineData("who is leading the league in scoring", StatShow.Averages, "PTS", true)]
+    [InlineData("who leads the lakers in assists", StatShow.Averages, "AST", true)]
+    [InlineData("scoring champion", StatShow.Averages, "PTS", true)]
+    [InlineData("who fouls the most", StatShow.Totals, "PF", true)]
+    [InlineData("who turns the ball over the most", StatShow.Totals, "TOV", true)]
+    [InlineData("who takes the most threes", StatShow.Totals, "FG3A", true)]
+    [InlineData("least efficient scorers taking 15 shots", StatShow.Averages, "TS%", false)]
+    [InlineData("top 5 players by true shooting min 20 ppg", StatShow.Averages, "TS%", true)]
+    [InlineData("compare lebron and jokic", StatShow.Averages, "PTS", true)]
+    [InlineData("players with three 40 point games", StatShow.Counts, "GAMES", true)]
+    [InlineData("players who scored 30 points twice this month", StatShow.Counts, "GAMES", true)]
+    public void EverydayQuestions_AreUnderstood(string text, StatShow show, string sort, bool descending)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.True(p.Meaningful);
+        Assert.Equal((show, sort, descending), (p.Query.Show, p.Query.Sort, p.Query.Descending));
+    }
+
+    [Theory]
+    [InlineData("players averaging 25 5 and 5", "At least 25 points & At least 5 rebounds & At least 5 assists")]
+    [InlineData("players averaging 20/10", "At least 20 points & At least 10 rebounds")]
+    [InlineData("averaging 20 points and 10 assists", "At least 20 points & At least 10 assists")]
+    [InlineData("who dropped 40 in a loss", "At least 40 points")]
+    [InlineData("games where a player had 50", "At least 50 points")]
+    [InlineData("50 piece", "At least 50 points")]
+    [InlineData("lebron 61", "At least 61 points")]
+    [InlineData("20 points on 80% shooting", "At least 20 points & At least 80% field goal shooting")]
+    [InlineData("didn't miss a free throw with 10 attempts", "At least 100% free throw shooting & At least 10 free throw attempts")]
+    [InlineData("50/40/90 seasons", "At least 50% field goal shooting & At least 40% three-point shooting & At least 90% free throw shooting")]
+    [InlineData("5x5 games", "At least 5 points & At least 5 rebounds & At least 5 assists & At least 5 steals & At least 5 blocks")]
+    [InlineData("points 30 rebounds 10", "At least 30 points & At least 10 rebounds")]
+    [InlineData("double digit assists", "At least 10 assists")]
+    [InlineData("players rated over 9 last night", "Over 9 performance score")]
+    [InlineData("games decided by 3 or less", "At most 3 plus-minus")]
+    [InlineData("most asists with 30 ponts", "At least 30 points")] // typing slips
+    public void EverydayLimits_AreUnderstood(string text, string expected)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal(expected, Limits(p.Query));
+    }
+
+    [Theory]
+    [InlineData("best player lately", "Last 2 weeks")]
+    [InlineData("60 point games this decade", "The 2020s")]
+    [InlineData("scoring leaders 2016", "2015-16")]
+    [InlineData("40 point games on christmas", "25 December 2025")]
+    [InlineData("50/40/90 seasons", "All seasons since 1996-97")]
+    public void EverydayPeriods_AreUnderstood(string text, string label) => Assert.Equal(label, Parse(text).Query.Period.Label);
+
+    [Theory]
+    [InlineData("leborn 30 points", "LeBron James")]
+    [InlineData("jokich rebouns", "Nikola Joki\u0107")]
+    public void NamesWithATypingSlip_AreFound(string text, string name)
+    {
+        var p = Parse(text);
+        Assert.Empty(p.Unread);
+        Assert.Equal(name, Assert.Single(p.Query.Players).Name);
+    }
+
+    [Theory]
+    [InlineData("players with more assists than points", "more assists than points")]
+    [InlineData("starters with 20 points", "starters")]
+    [InlineData("canadian players with 20 points", "canadian")]
+    public void WhatCannotBeDone_IsSaid(string text, string unread) => Assert.Equal([unread], Parse(text).Unread);
+
+    [Theory]
     [InlineData("10 rebounds on the glass last week")]
     [InlineData("no turnovers with the ball this season")]
     public void EverydayWords_AreNotPlayers(string text) => Assert.Empty(Parse(text).Query.Players);

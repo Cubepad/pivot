@@ -27,6 +27,9 @@ internal sealed class StatEntities
         ["bron"] = "lebron james", ["kat"] = "karl anthony towns", ["pg13"] = "paul george", ["cp3"] = "chris paul", ["ant man"] = "anthony edwards",
         ["greek freak"] = "giannis antetokounmpo", ["the joker"] = "nikola jokic", ["dame"] = "damian lillard", ["melo"] = "carmelo anthony",
         ["tmac"] = "tracy mcgrady", ["mj"] = "michael jordan", ["shaq"] = "shaquille oneal",
+        ["ad"] = "anthony davis", ["ant"] = "anthony edwards", ["jt"] = "jayson tatum", ["kg"] = "kevin garnett", ["vc"] = "vince carter",
+        ["d wade"] = "dwyane wade", ["dwade"] = "dwyane wade", ["russ"] = "russell westbrook", ["the beard"] = "james harden", ["king james"] = "lebron james",
+        ["black mamba"] = "kobe bryant", ["chef curry"] = "stephen curry", ["joker"] = "nikola jokic", ["jdub"] = "jalen williams", ["dlo"] = "dangelo russell",
     };
 
     private readonly PivotDb _db;
@@ -87,6 +90,14 @@ internal sealed class StatEntities
         if (!text.Any(char.IsLower)) return text;
         return Regex.Replace(text, @"\b[A-Z]{3}\b", m => _abbreviations.TryGetValue(m.Value, out var nickname) ? nickname : m.Value,
             RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    }
+
+    /// <summary>Puts right small typing slips in names and stats, e.g. "leborn" or "asists".</summary>
+    public string Spell(string text, ISet<string> ordinary)
+    {
+        var teamWords = _teams.Keys.SelectMany(k => k.Split(' ')).ToHashSet();
+        return StatWordings.Spell(text, w => ordinary.Contains(w) || _single.ContainsKey(w) || teamWords.Contains(w) || PlayerAliases.ContainsKey(w) || TeamAliases.ContainsKey(w),
+            _single.Where(x => x.Value.Any(p => p.ToYear >= _latestYear)).Select(x => x.Key).Concat(teamWords).Distinct());
     }
 
     /// <summary>Takes full player names and well-known nicknames out of the text.</summary>
