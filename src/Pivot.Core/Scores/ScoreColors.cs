@@ -14,7 +14,7 @@ public static class ScoreColors
 {
     private static readonly (double At, Rgb Color)[] Stops = new (double, string)[]
     {
-        (1, "E5484D"), (4, "EF5B45"), (5, "F58A3A"), (6, "F0C23C"), (6.9, "6CC36A"), (7.4, "2E9BE6"), (8, "2968E0"), (9.9, "1D3FA6"),
+        (1, "E5484D"), (4.8, "EF5B45"), (5.7, "F58A3A"), (6.4, "F0C23C"), (7.1, "6CC36A"), (7.6, "2E9BE6"), (8.2, "2968E0"), (9.9, "1D3FA6"),
     }.Select(s => (s.Item1, Rgb.Parse(s.Item2))).ToArray();
 
     private static readonly Rgb Black = Rgb.Parse("000000");

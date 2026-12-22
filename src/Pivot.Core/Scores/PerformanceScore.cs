@@ -8,16 +8,17 @@ public enum ScoreTier { Normal, Ten, Legendary }
 /// <summary>
 /// Pivot's own rating of one player's game. Every box score number is worth points, using what a possession was worth that
 /// season; plus-minus and the opponent's scoring stand in for the defense a box score misses; what an ordinary player would have given is taken off.
-/// Finishing far ahead of every teammate adds to it, most of all in a win, and the result is put on a curve where 6 is ordinary.
-/// The curve rises quickly through good games and slowly after: the best player of a season averages about 8.5 and
+/// Finishing far ahead of every teammate adds to it, most of all in a win, and the result is put on a curve where 6.8 is ordinary.
+/// The curve rises quickly through good games and slowly after: the best player of a season averages about 8.6 and
 /// a 10 stays rare (about 22 a regular season). The stored value goes past 10; the text and the averages stop there.
-/// Set on every game from 1996-97 to December 2026, and checked against each season's MVP.
+/// Set on every game from 1996-97 to December 2026, checked against each season's MVP and, for how ordinary and poor games
+/// score, against 398 of Sofascore's public ratings (0.25 apart on average).
 /// </summary>
 public static class PerformanceScore
 {
     /// <summary>Fewer minutes than this say too little for a score.</summary>
     public const int MinMinutes = 10;
-    public const double Typical = 6;
+    public const double Typical = 6.8;
     public const double Ten = 10;
     public const double Legendary = 12;
 
@@ -29,7 +30,9 @@ public static class PerformanceScore
 
     // The curve: points above ordinary → score, in straight lines through these. It climbs fast through good games (7.5)
     // to really good ones (8), then slowly: 9 is an extremely good game (about 200 a season).
-    private const double ForGood = 9.6, Good = 8.23, ForGreat = 17.8, Great = 8.57, ForTen = 37.1, ForLowest = 22;
+    private const double ForGood = 9.6, Good = 8, ForGreat = 17.8, Great = 8.57, ForTen = 37.1;
+    /// <summary>What a point under ordinary costs. Gentle: a poor game scores about 6, only a dreadful one under 5.</summary>
+    private const double BelowTypical = 0.1;
     /// <summary>What a point is worth past 10, so that 12 (Legendary) falls in the gap above all but seven games since 1996-97.</summary>
     private const double PastTen = 0.11;
 
@@ -61,7 +64,7 @@ public static class PerformanceScore
         // The innermost SELECT has no table, so SQLite works out its long sums once however often they are used.
         return string.Create(CultureInfo.InvariantCulture, $"""
             (CASE WHEN {line}.min >= {MinMinutes} THEN (SELECT CASE
-            WHEN v <= 0 THEN MAX(1.0, {Typical} + v * {(Typical - 1) / ForLowest})
+            WHEN v <= 0 THEN MAX(1.0, {Typical} + v * {BelowTypical})
             WHEN v <= {ForGood} THEN {Typical} + v * {(Good - Typical) / ForGood}
             WHEN v <= {ForGreat} THEN {Good} + (v - {ForGood}) * {(Great - Good) / (ForGreat - ForGood)}
             WHEN v <= {ForTen} THEN {Great} + (v - {ForGreat}) * {(Ten - Great) / (ForTen - ForGreat)}

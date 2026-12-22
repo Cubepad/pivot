@@ -36,14 +36,14 @@ public class PerformanceScoreTests
     private static readonly PlayerGameLine Bad = new("", 11, 1, 30, 4, 2, 0, 2, 1, 0, 0, 5, 5, 2, 15, 0, 7, 0, 2, -20);
 
     [Fact]
-    public void A_huge_game_is_a_ten_plus_a_plain_one_about_six_and_a_bad_one_low()
+    public void A_huge_game_is_a_ten_plus_a_plain_one_ordinary_and_a_bad_one_low()
     {
         using var db = NewDb();
         AddGame(db, "1", Huge, Plain);
         AddGame(db, "2", Bad);
         Assert.Equal(ScoreTier.Legendary, PerformanceScore.Tier(db.GetScore("1", 10)!.Value));
-        Assert.InRange(db.GetScore("1", 11)!.Value, 5.2, 6.8);
-        Assert.InRange(db.GetScore("2", 11)!.Value, 1, 3.5);
+        Assert.InRange(db.GetScore("1", 11)!.Value, 6.5, 7.3);
+        Assert.InRange(db.GetScore("2", 11)!.Value, 1, 5.8);
         Assert.Equal((10, "Big Night"), (db.GetTopScore("1")!.PlayerId, db.GetTopScore("1")!.Name));
     }
 
@@ -187,7 +187,7 @@ public class PerformanceScoreTests
     [Fact]
     public void Colours_run_from_red_through_yellow_and_green_to_dark_blue_and_stay_readable()
     {
-        Rgb low = ScoreColors.Hue(1), yellow = ScoreColors.Hue(6), green = ScoreColors.Hue(6.9), blue = ScoreColors.Hue(8.4), deep = ScoreColors.Hue(9.9);
+        Rgb low = ScoreColors.Hue(1), yellow = ScoreColors.Hue(6.4), green = ScoreColors.Hue(7.1), blue = ScoreColors.Hue(8.4), deep = ScoreColors.Hue(9.9);
         Assert.True(low.R > 200 && low.G < 90);
         Assert.True(yellow.R > 200 && yellow.G > 170 && yellow.B < 100);
         Assert.True(green.G > green.R && green.G > green.B);
