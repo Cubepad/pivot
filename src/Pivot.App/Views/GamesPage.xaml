@@ -17,6 +17,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -42,13 +43,33 @@
 
                 <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Grid.Row="1" Severity="Error" IsClosable="True" IsOpen="False" />
 
+                <!-- The week around the day shown, with each day's number of games. The days are built in code. -->
+                <Grid x:Name="WeekPanel" Grid.Row="2" ColumnSpacing="8" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Click="PreviousWeek_Click" VerticalAlignment="Stretch" Width="32" Padding="0" Background="Transparent" BorderThickness="0"
+                            IsEnabled="{x:Bind ViewModel.HasPreviousWeek, Mode=OneWay}"
+                            ToolTipService.ToolTip="Previous week" AutomationProperties.Name="Previous week">
+                        <FontIcon Glyph="&#xE76B;" FontSize="12" />
+                    </Button>
+                    <Grid x:Name="WeekDays" Grid.Column="1" ColumnSpacing="8" />
+                    <Button Grid.Column="2" Click="NextWeek_Click" VerticalAlignment="Stretch" Width="32" Padding="0" Background="Transparent" BorderThickness="0"
+                            IsEnabled="{x:Bind ViewModel.HasNextWeek, Mode=OneWay}"
+                            ToolTipService.ToolTip="Next week" AutomationProperties.Name="Next week">
+                        <FontIcon Glyph="&#xE76C;" FontSize="12" />
+                    </Button>
+                </Grid>
+
                 <!-- Empty day, or nothing synced yet -->
-                <TextBlock x:Name="MessageText" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,64"
+                <TextBlock x:Name="MessageText" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,64"
                            Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            Visibility="Collapsed" />
 
                 <!-- The day's games as a card grid. The negative side margins and padding put the scrollbar at the window edge. -->
-                <ScrollViewer x:Name="GamesScroll" Grid.Row="2" Margin="-32,0" Padding="32,0">
+                <ScrollViewer x:Name="GamesScroll" Grid.Row="3" Margin="-32,0" Padding="32,0">
                     <ItemsRepeater x:Name="GamesList" ItemTemplate="{StaticResource GameCardTemplate}"
                                    AutomationProperties.Name="Games on this day" Margin="0,0,0,32">
                         <ItemsRepeater.Layout>

@@ -25,6 +25,9 @@ public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string 
         : a > h ? GameSide.Away : GameSide.Home;
 }
 
+/// <summary>A day of the week strip: how many games it has, and whether it is today or the day shown.</summary>
+public record WeekDay(DateOnly Date, int Games, bool IsToday, bool IsShown);
+
 /// <summary>Browse games by date. Reads SQLite only, from <see cref="Load"/> on; previous/next skip days without games.</summary>
 public partial class GamesViewModel : ObservableObject
 {
@@ -53,6 +56,16 @@ public partial class GamesViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasNext { get; set; }
+
+    /// <summary>Monday to Sunday of the week the shown day is in; empty until something is synced.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<WeekDay> Week { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool HasPreviousWeek { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasNextWeek { get; set; }
 
     [ObservableProperty]
     public partial string? Message { get; set; }
@@ -138,6 +151,29 @@ public partial class GamesViewModel : ObservableObject
         if (d is { } date) GoTo(date);
     }
 
+    public void PreviousWeek() => StepWeek(-1);
+
+    public void NextWeek() => StepWeek(1);
+
+    /// <summary>The same weekday a week away or, when it has no games, the nearest day of that week that does; a week
+    /// without any (the summer) is skipped.</summary>
+    private void StepWeek(int direction)
+    {
+        var target = Date.AddDays(7 * direction);
+        var monday = Monday(target);
+        DateOnly? day;
+        using (var db = _openDb())
+        {
+            var counts = db.CountGamesByDay(monday, monday.AddDays(6));
+            day = counts.Count > 0
+                ? counts.Keys.OrderBy(d => Math.Abs(d.DayNumber - target.DayNumber)).ThenBy(d => d).First()
+                : db.AdjacentGameDate(direction < 0 ? monday : monday.AddDays(6), direction);
+        }
+        if (day is { } date) GoTo(date);
+    }
+
+    private static DateOnly Monday(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+
     partial void OnDateChanged(DateOnly value)
     {
         if (!_suppress) Reload();
@@ -182,6 +218,16 @@ public partial class GamesViewModel : ObservableObject
         var items = db.GetGamesOn(date).Select(g => GameRows.Build(db, g, _zone, _culture, nowUtc)).ToList();
         var hasPrevious = db.AdjacentGameDate(date, -1) != null;
         var hasNext = db.AdjacentGameDate(date, 1) != null;
+        var monday = Monday(date);
+        var counts = db.CountGamesByDay(monday, monday.AddDays(6));
+        var today = _today();
+        var synced = items.Count > 0 || hasPrevious || hasNext;
+        var hasPreviousWeek = db.AdjacentGameDate(monday, -1) != null;
+        var hasNextWeek = db.AdjacentGameDate(monday.AddDays(6), 1) != null;
+        Week = !synced ? [] : Enumerable.Range(0, 7).Select(i => monday.AddDays(i))
+            .Select(d => new WeekDay(d, counts.GetValueOrDefault(d), d == today, d == date)).ToList();
+        HasPreviousWeek = hasPreviousWeek;
+        HasNextWeek = hasNextWeek;
         Games = items;
         HasPrevious = hasPrevious;
         HasNext = hasNext;

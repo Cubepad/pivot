@@ -554,6 +554,18 @@ public sealed class PivotDb : IDisposable
         return list;
     }
 
+    /// <summary>How many games each day has, from one day to another inclusive; days without games are left out.</summary>
+    public IReadOnlyDictionary<DateOnly, int> CountGamesByDay(DateOnly from, DateOnly to)
+    {
+        using var cmd = Cmd("SELECT date, COUNT(*) FROM games WHERE date BETWEEN $from AND $to GROUP BY date");
+        cmd.Set("$from", FormatDate(from));
+        cmd.Set("$to", FormatDate(to));
+        using var r = cmd.ExecuteReader();
+        var counts = new Dictionary<DateOnly, int>();
+        while (r.Read()) counts[ParseDate(r.GetString(0))] = r.GetInt32(1);
+        return counts;
+    }
+
     /// <summary>Every team-season row (id, season, city, name, abbreviation), oldest first within a team. Read once for search.</summary>
     public IReadOnlyList<TeamSeason> GetTeamNames()
     {

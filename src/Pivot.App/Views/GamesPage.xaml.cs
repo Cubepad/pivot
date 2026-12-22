@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.Core.ViewModels;
 
@@ -51,6 +54,7 @@ public sealed partial class GamesPage : Page, IPageState
         }
         catch (Exception ex) { ShowError("Couldn't load the games", ex); }
         RenderDate();
+        RenderWeek();
         RenderGames();
     }
 
@@ -86,6 +90,9 @@ public sealed partial class GamesPage : Page, IPageState
                 RenderDate();
                 GamesScroll.ChangeView(null, 0, null, disableAnimation: true); // a new day starts at the top
                 break;
+            case nameof(GamesViewModel.Week):
+                RenderWeek();
+                break;
             case nameof(GamesViewModel.Games):
             case nameof(GamesViewModel.Message):
                 RenderGames();
@@ -98,6 +105,53 @@ public sealed partial class GamesPage : Page, IPageState
         _syncingDate = true;
         try { DatePicker.Date = new DateTimeOffset(ViewModel.Date.ToDateTime(TimeOnly.MinValue)); }
         finally { _syncingDate = false; }
+    }
+
+    /// <summary>One day of the strip; made once and refilled, so a clicked day keeps its focus.</summary>
+    private sealed record DayTile(ToggleButton Button, TextBlock Weekday, TextBlock Number, TextBlock Games);
+
+    private readonly List<DayTile> _days = [];
+
+    private void RenderWeek()
+    {
+        var week = ViewModel.Week;
+        WeekPanel.Visibility = week.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        for (var i = 0; i < week.Count; i++)
+        {
+            if (i == _days.Count) _days.Add(AddDay(i));
+            var (day, tile) = (week[i], _days[i]);
+            var games = day.Games switch { 0 => "No games", 1 => "1 game", var n => $"{n.ToString(CultureInfo.InvariantCulture)} games" };
+            tile.Weekday.Text = day.IsToday ? "Today" : day.Date.ToString("ddd", CultureInfo.InvariantCulture);
+            tile.Number.Text = day.Date.ToString(day.Date.Day == 1 ? "d MMM" : "%d", CultureInfo.InvariantCulture);
+            tile.Games.Text = games;
+            tile.Button.IsChecked = day.IsShown;
+            tile.Button.IsEnabled = day.Games > 0 || day.IsShown;
+            AutomationProperties.SetName(tile.Button, $"{day.Date.ToString("dddd d MMMM", CultureInfo.InvariantCulture)}{(day.IsToday ? ", today" : "")}, {games}");
+        }
+    }
+
+    private DayTile AddDay(int index)
+    {
+        var weekday = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        var number = new TextBlock { FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        var games = new TextBlock { FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.NoWrap };
+        var content = new StackPanel();
+        content.Children.Add(weekday);
+        content.Children.Add(number);
+        content.Children.Add(games);
+        var button = new ToggleButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 8, 0, 8), CornerRadius = new CornerRadius(8) };
+        button.Click += (_, _) =>
+        {
+            if (index >= ViewModel.Week.Count) return;
+            _scroll.Cancel();
+            try { ViewModel.GoTo(ViewModel.Week[index].Date); }
+            catch (Exception ex) { ShowError("Couldn't show that day", ex); }
+            RenderWeek(); // the click toggled the button: the shown day stays on
+        };
+        WeekDays.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(button, index);
+        WeekDays.Children.Add(button);
+        return new DayTile(button, weekday, number, games);
     }
 
     /// <summary>The list the grid shows; replaced only when the day's games change, otherwise updated in place.</summary>
@@ -155,6 +209,20 @@ public sealed partial class GamesPage : Page, IPageState
         _scroll.Cancel();
         try { ViewModel.Next(); }
         catch (Exception ex) { ShowError("Couldn't show the next day", ex); }
+    }
+
+    private void PreviousWeek_Click(object sender, RoutedEventArgs e)
+    {
+        _scroll.Cancel();
+        try { ViewModel.PreviousWeek(); }
+        catch (Exception ex) { ShowError("Couldn't show the previous week", ex); }
+    }
+
+    private void NextWeek_Click(object sender, RoutedEventArgs e)
+    {
+        _scroll.Cancel();
+        try { ViewModel.NextWeek(); }
+        catch (Exception ex) { ShowError("Couldn't show the next week", ex); }
     }
 
     private void GameCard_Click(object sender, RoutedEventArgs e)

@@ -397,7 +397,7 @@ public sealed partial class GamePage : Page, IPageState
     private void BoxScroll_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is ScrollViewer { Content: FrameworkElement content })
-            content.Width = e.NewSize.Width; // its MinWidth wins in a narrower card
+            content.Width = Math.Max(0, e.NewSize.Width - content.Margin.Left - content.Margin.Right); // its MinWidth wins in a narrower card
     }
 
     private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) => FitChart();

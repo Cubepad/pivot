@@ -63,8 +63,9 @@
                     </Border>
                     <!-- Scrolls sideways only when narrower than the columns' minimum (the width follows the scroller's in BoxScroll_SizeChanged). -->
                     <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" SizeChanged="BoxScroll_SizeChanged"
-                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Margin="16,0">
-                        <StackPanel HorizontalAlignment="Left" MinWidth="{x:Bind MinWidth}">
+                                  VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Margin="8,0">
+                        <!-- The margin leaves room for the last heading's hover shape. -->
+                        <StackPanel HorizontalAlignment="Left" MinWidth="{x:Bind MinWidth}" Margin="8,0">
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
                             <controls:StatRowPanel>
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />

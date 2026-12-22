@@ -109,6 +109,56 @@ public sealed class GamesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Week_counts_the_games_of_each_day_from_monday_to_sunday()
+    {
+        Seed();
+        var vm = Vm(new DateOnly(2025, 2, 9)); // a Sunday without games: the default day is Saturday the 8th
+        Assert.Equal(new DateOnly(2025, 2, 3), vm.Week[0].Date);
+        Assert.Equal(new[] { 0, 2, 0, 0, 0, 1, 0 }, vm.Week.Select(d => d.Games));
+        Assert.Equal(new DateOnly(2025, 2, 8), Assert.Single(vm.Week, d => d.IsShown).Date);
+        Assert.Equal(new DateOnly(2025, 2, 9), Assert.Single(vm.Week, d => d.IsToday).Date);
+        Assert.False(vm.HasPreviousWeek);
+        Assert.False(vm.HasNextWeek);
+
+        vm.GoTo(new DateOnly(2025, 2, 4));
+        Assert.Equal(new DateOnly(2025, 2, 4), Assert.Single(vm.Week, d => d.IsShown).Date);
+    }
+
+    [Fact]
+    public void Stepping_a_week_lands_on_a_day_with_games_and_skips_empty_weeks()
+    {
+        Seed();
+        using (var db = Open())
+            db.UpsertGames(new[]
+            {
+                new Game("C1", "2024-25", "Regular Season", new DateOnly(2025, 2, 10), Bos, Lal, null, null),
+                new Game("C2", "2024-25", "Regular Season", new DateOnly(2025, 2, 14), Bos, Lal, null, null),
+                new Game("D1", "2024-25", "Regular Season", new DateOnly(2025, 3, 5), Bos, Lal, null, null),
+            });
+        var vm = Vm(new DateOnly(2025, 2, 8));
+
+        vm.NextWeek(); // Saturday the 15th has none; Friday is the nearest that does
+        Assert.Equal(new DateOnly(2025, 2, 14), vm.Date);
+        Assert.True(vm.HasPreviousWeek);
+        vm.NextWeek(); // two empty weeks
+        Assert.Equal(new DateOnly(2025, 3, 5), vm.Date);
+        Assert.False(vm.HasNextWeek);
+        vm.NextWeek(); // nothing further
+        Assert.Equal(new DateOnly(2025, 3, 5), vm.Date);
+        vm.PreviousWeek();
+        Assert.Equal(new DateOnly(2025, 2, 14), vm.Date);
+        vm.PreviousWeek();
+        Assert.Equal(new DateOnly(2025, 2, 8), vm.Date);
+    }
+
+    [Fact]
+    public void Week_is_empty_until_something_is_synced()
+    {
+        Seed(games: false);
+        Assert.Empty(Vm(new DateOnly(2025, 2, 8)).Week);
+    }
+
+    [Fact]
     public void No_games_synced_at_all()
     {
         Seed(games: false);

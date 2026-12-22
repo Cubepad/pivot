@@ -22,7 +22,7 @@ public sealed partial class ComparePlayerCard : UserControl
     {
         var before = _item;
         _item = item;
-        Strip.Background = Tint.Background = item.Brush;
+        Tint.Background = item.Brush;
         Photo.DisplayName = item.Name;
         Photo.PlayerId = item.PlayerId;
         NameText.Text = item.Name;

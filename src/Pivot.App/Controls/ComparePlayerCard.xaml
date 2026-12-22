@@ -9,10 +9,9 @@
     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1" CornerRadius="8">
         <Grid>
-            <!-- The player's colour: a strip across the top over a faint tint. -->
+            <!-- The player's colour, as a faint tint. -->
             <Border x:Name="Tint" Opacity="0.1" CornerRadius="7" />
-            <Border x:Name="Strip" Height="5" VerticalAlignment="Top" CornerRadius="7,7,0,0" />
-            <Grid Padding="16,17,8,12" ColumnSpacing="16" RowSpacing="6">
+            <Grid Padding="16,14,8,14" ColumnSpacing="16" RowSpacing="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
