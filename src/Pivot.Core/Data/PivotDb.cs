@@ -6,7 +6,7 @@ using Pivot.Core.Scores;
 
 namespace Pivot.Core.Data;
 
-public sealed class PivotDb : IDisposable
+public sealed partial class PivotDb : IDisposable
 {
     private const string StatCols = "pts, reb, oreb, dreb, ast, stl, blk, tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, plus_minus";
     private const string StatParams = "$pts, $reb, $oreb, $dreb, $ast, $stl, $blk, $tov, $pf, $fgm, $fga, $fg3m, $fg3a, $ftm, $fta, $pm";

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Pivot.Core.Awards;
 using Pivot.Core.Data;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
@@ -311,6 +312,35 @@ public static class Mappers
             t.Get<string?>(r, "POSITION") ?? "", t.Get<string?>(r, "HEIGHT") ?? "", t.Get<string?>(r, "WEIGHT") ?? "",
             t.Get<string?>(r, "SCHOOL") ?? "", t.Get<string?>(r, "COUNTRY") ?? "",
             DraftPart(t, r, "DRAFT_YEAR"), DraftPart(t, r, "DRAFT_ROUND"), DraftPart(t, r, "DRAFT_NUMBER"), fetchedAt);
+    }
+
+    /// <summary>A player's awards: one row for each award and season, weekly and monthly ones counted. Awards Pivot leaves out are skipped.</summary>
+    public static IReadOnlyList<PlayerAward> FromPlayerAwards(StatsTable t, int playerId)
+    {
+        var rows = new List<PlayerAward>();
+        foreach (var r in t.Rows)
+        {
+            var season = S(t, r, "SEASON");
+            if (AwardKinds.CodeOf(S(t, r, "DESCRIPTION")) is not { } code || AwardKinds.EndYear(season) == 0) continue;
+            var no = int.TryParse(S(t, r, "ALL_NBA_TEAM_NUMBER"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 3 ? n : (int?)null;
+            rows.Add(new PlayerAward(playerId, code, season, no, S(t, r, "TEAM"), 1));
+        }
+        // Listed twice in a season only means twice for the awards that are given out often.
+        return rows.GroupBy(a => (a.Award, a.Season)).Select(g => g.First() with { Times = AwardKinds.Get(g.Key.Award).Often ? g.Count() : 1 }).ToList();
+    }
+
+    /// <summary>Every draft pick. A zero is NBA.com's way of saying that a number isn't known.</summary>
+    public static IReadOnlyList<DraftPick> FromDraftHistory(StatsTable t)
+    {
+        static int? Known(int? n) => n is > 0 ? n : null;
+        var rows = new List<DraftPick>();
+        foreach (var r in t.Rows)
+        {
+            if (!int.TryParse(S(t, r, "SEASON"), NumberStyles.None, CultureInfo.InvariantCulture, out var year)) continue;
+            rows.Add(new DraftPick(I(t, r, "PERSON_ID"), S(t, r, "PLAYER_NAME"), year, Known(t.Get<int?>(r, "ROUND_NUMBER")), Known(t.Get<int?>(r, "ROUND_PICK")),
+                Known(t.Get<int?>(r, "OVERALL_PICK")), I(t, r, "TEAM_ID"), $"{S(t, r, "TEAM_CITY")} {S(t, r, "TEAM_NAME")}".Trim(), S(t, r, "ORGANIZATION")));
+        }
+        return rows;
     }
 
     private static int? DraftPart(StatsTable t, JsonElement[] row, string column) =>

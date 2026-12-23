@@ -59,7 +59,7 @@ public static class StatQueryParser
         (@"\bexactly\b|\bequal to\b|=", "<eq>"),
     }.Select(p => (R(p.Item1), p.Item2)).ToArray();
 
-    private static readonly Dictionary<string, int> NumberWords = new()
+    internal static readonly Dictionary<string, int> NumberWords = new()
     {
         ["zero"] = 0, ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7, ["eight"] = 8,
         ["nine"] = 9, ["ten"] = 10, ["eleven"] = 11, ["twelve"] = 12, ["thirteen"] = 13, ["fourteen"] = 14, ["fifteen"] = 15,
@@ -68,7 +68,7 @@ public static class StatQueryParser
     };
 
     /// <summary>Words that carry no meaning of their own here. Anything else left over is reported.</summary>
-    private static readonly HashSet<string> Filler = new((
+    internal static readonly HashSet<string> Filler = new((
         "a an the of in on for with and to by from at as that who whom which whose what where when how have has had having do does did done is are was were be been " +
         "being their his her him them they he she it its this these those there then than but also while per each every all any some only just me i my we us you " +
         "player players team teams game games guy guys man men someone anyone everybody everyone people nba league basketball season seasons year month week day night " +
@@ -784,7 +784,7 @@ public static class StatQueryParser
     private static double Value(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 
     /// <summary>Lower case, no accents, apostrophes or sentence punctuation; commas become breaks.</summary>
-    private static string Prepare(string text)
+    internal static string Prepare(string text)
     {
         if (text.Length > MaxText) text = text[..MaxText];
         var t = PivotDb.Fold(text)!.Replace('\u2019', '\'').Replace('\u2212', '-').Replace('\u2013', '-').Replace('\u2014', ' ').Replace("\u2265", ">=").Replace("\u2264", "<=");

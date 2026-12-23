@@ -86,6 +86,12 @@ internal static class AppServices
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>()));
 
+        // One instance: it runs in the background, and pages share its requests.
+        services.AddSingleton(sp => new Pivot.Core.Awards.AwardsService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
+
         // Singleton so the comparison survives navigation.
         services.AddSingleton(sp => new CompareViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -142,7 +148,8 @@ internal static class AppServices
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<ILocalModel>(),
-            sp.GetRequiredService<AppSettings>()));
+            sp.GetRequiredService<AppSettings>(),
+            sp.GetRequiredService<Pivot.Core.Awards.AwardsService>()));
 
         services.AddTransient(sp => new PlayerViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

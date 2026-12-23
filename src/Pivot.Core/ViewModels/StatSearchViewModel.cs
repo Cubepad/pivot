@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Pivot.Core.Awards;
 using Pivot.Core.Data;
 using Pivot.Core.StatSearch;
 
@@ -18,6 +19,7 @@ public partial class StatSearchViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private readonly ILocalModel _model;
     private readonly AppSettings? _settings;
+    private readonly AwardsService? _awards;
     private CancellationTokenSource? _cts;
     private int _version;
 
@@ -49,14 +51,19 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private bool _offerModel;
     [ObservableProperty] private bool _settingUp;
     [ObservableProperty] private string? _error;
+    /// <summary>The answer to a question about awards or the draft; <see cref="Result"/> is null then.</summary>
+    [ObservableProperty] private HonourResult? _honours;
+    /// <summary>Awards that couldn't be fetched, or that aren't all in yet; empty when the answer is whole.</summary>
+    [ObservableProperty] private string _honoursNote = "";
 
-    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null)
+    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null, AwardsService? awards = null)
     {
         _openDb = openDb;
         _today = today;
         _dispatch = dispatch;
         _model = model;
         _settings = settings;
+        _awards = awards;
     }
 
     /// <summary>Reads and runs a question. Never faults: failures land in <see cref="Error"/>.</summary>
@@ -66,6 +73,13 @@ public partial class StatSearchViewModel : ObservableObject
         return Start(async (version, ct) =>
         {
             var today = _today();
+            HonourParse? honours;
+            using (var db = _openDb()) honours = HonourQuestions.Read(db, Question, today);
+            if (honours is not null)
+            {
+                await AnswerHonours(honours, version, ct).ConfigureAwait(false);
+                return;
+            }
             StatParse read;
             var era = _settings?.Era ?? SeasonEra.All;
             using (var db = _openDb()) read = StatQueryParser.Parse(db, Question, today);
@@ -120,6 +134,32 @@ public partial class StatSearchViewModel : ObservableObject
                 OfferModel = state == LocalModelState.NeedsSetup;
                 Show(query, result);
             });
+        });
+    }
+
+    /// <summary>Awards or the draft. Players who are named are asked about first when they haven't been.</summary>
+    private async Task AnswerHonours(HonourParse read, int version, CancellationToken ct)
+    {
+        var q = read.Query;
+        var unknown = new List<string>();
+        if (q.Show != HonourShow.Draft && _awards is not null)
+            foreach (var p in q.Players)
+                if (!await _awards.EnsureAsync(p.Id, ct).ConfigureAwait(false)) unknown.Add(p.Name);
+        HonourResult result;
+        using (var db = _openDb()) result = HonourRunner.Run(db, q);
+        var note = unknown.Count > 0 ? $"Couldn't get awards from NBA.com for {string.Join(" and ", unknown)}."
+            : result.IsPartial ? $"Awards are still downloading: {result.Checked:N0} of {result.Players:N0} players so far, the best known first." : "";
+        Post(version, () =>
+        {
+            Reading = StatReading.Words;
+            (ReadAs, OfferModel, NotUnderstood) = ("", false, false);
+            Unread = string.Join(", ", read.Unread);
+            Missing = string.Join(" ", read.Missing);
+            (Query, Result) = (null, null);
+            Chips = HonourRunner.Chips(q);
+            CountText = HonourRunner.Count(result);
+            HonoursNote = note;
+            Honours = result; // last: the page draws the list on this
         });
     }
 
@@ -186,6 +226,7 @@ public partial class StatSearchViewModel : ObservableObject
 
     private void Show(StatQuery? query, StatResult? result)
     {
+        Honours = null;
         Query = query;
         Chips = query is null ? [] : StatChips.For(query, query.Show == StatShow.Games ? 0 : result!.MinGames);
         CountText = query is null ? "" : StatChips.Count(query, result!) + (StatChips.Note(query) is { Length: > 0 } note ? " \u00b7 " + note : "");
