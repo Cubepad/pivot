@@ -335,7 +335,7 @@
                         <!-- Box score: one card per team, away first; side by side when both fit (the breakpoint is set in code). -->
                         <StackPanel x:Name="BoxPanel" Spacing="12" Visibility="Collapsed">
                             <Grid ColumnSpacing="12">
-                                <TextBlock x:Name="BoxHint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <TextBlock x:Name="BoxHint" TextWrapping="Wrap" VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,112,0" />
                                 <ToggleButton x:Name="MoreButton" Content="More stats" HorizontalAlignment="Right" Click="MoreButton_Click"
                                               ToolTipService.ToolTip="Free throws, steals, blocks, turnovers and fouls" />
