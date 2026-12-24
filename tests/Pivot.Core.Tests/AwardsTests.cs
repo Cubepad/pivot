@@ -162,6 +162,16 @@ public sealed class AwardsTests : IDisposable
         Assert.Equal(["2008-09", "2011-12"], h[0].Seasons);
     }
 
+    [Fact]
+    public void AnHonoursQuestion_IsReadBackAsThatAward()
+    {
+        foreach (var kind in AwardKinds.All)
+        {
+            var read = Read(new Honour(kind, 1, []).Question("LeBron James"));
+            Assert.Equal((kind.Code, "LeBron James", 0), (read?.Query.Award, read?.Query.Players.FirstOrDefault()?.Name, read?.Unread.Count));
+        }
+    }
+
     // ---- Questions ----
 
     private HonourParse? Read(string text)

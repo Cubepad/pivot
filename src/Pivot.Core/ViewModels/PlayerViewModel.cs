@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Pivot.Core.Awards;
 using Pivot.Core.Data;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
@@ -35,6 +36,7 @@ public partial class PlayerViewModel : ObservableObject
 
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
+    private readonly AwardsService? _awards;
     private readonly Func<DateOnly> _today;
     private readonly Action<Action> _dispatch;
     private IReadOnlyList<PlayerGameRow> _games = [];
@@ -121,6 +123,18 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial SeasonScore? Score { get; set; }
 
+    /// <summary>The awards, best first; null until NBA.com has been asked about them.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<Honour>? Honours { get; set; }
+
+    /// <summary>NBA.com couldn't be reached and nothing is stored.</summary>
+    [ObservableProperty]
+    public partial bool HonoursFailed { get; set; }
+
+    /// <summary>The pick that brought the player into the league; null for undrafted players and until the draft is stored.</summary>
+    [ObservableProperty]
+    public partial DraftPick? Drafted { get; set; }
+
     /// <summary>The newest ten games of any season and type, newest first.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<GameLogRow> RecentGames { get; set; } = [];
@@ -156,11 +170,12 @@ public partial class PlayerViewModel : ObservableObject
     public string CurrentSeasonId => Seasons.Current(_today());
 
     public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
-        LeagueAveragesCache? leagues = null)
+        LeagueAveragesCache? leagues = null, AwardsService? awards = null)
     {
         _openDb = openDb;
         _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
+        _awards = awards;
         _today = today;
         _dispatch = dispatch ?? (a => a());
     }
@@ -184,6 +199,9 @@ public partial class PlayerViewModel : ObservableObject
             _games = player == null ? [] : db.GetPlayerGames(playerId);
             _gaps = player == null ? [] : db.GetSeasonGaps(playerId);
             partial = player != null && !db.HasWholeCareer(player);
+            HonoursFailed = false;
+            Honours = player != null && db.AwardsCheckedAt(playerId) is not null ? Honour.From(db.GetAwards(playerId)) : null;
+            Drafted = player == null ? null : db.GetDraftPick(playerId);
             IsFavourite = player != null && FavouritePlayers.Load(db).Contains(playerId);
             _league = LeagueAverages.Empty;
             if (player != null && _leagues.TryGet(out var known))
@@ -229,6 +247,7 @@ public partial class PlayerViewModel : ObservableObject
         RecentGames = LogRows(_games).Take(10).ToList();
 
         if (player != null) _ = LoadBioQuietlyAsync();
+        if (player != null) _ = LoadHonoursAsync();
         if (player != null && !haveLeague) _ = LoadLeagueAsync(_loadVersion);
     }
 
@@ -389,6 +408,31 @@ public partial class PlayerViewModel : ObservableObject
             Bio = bio;
             Age = Ages.AgeOn(bio.BirthDate, _today());
         });
+    }
+
+    /// <summary>Asks NBA.com about the awards when nothing recent is stored. Never faults.</summary>
+    public async Task LoadHonoursAsync()
+    {
+        if (_awards is null) return;
+        var (version, playerId) = (_loadVersion, PlayerId);
+        try
+        {
+            var known = await _awards.EnsureAsync(playerId, CancellationToken.None).ConfigureAwait(false);
+            IReadOnlyList<Honour>? honours = null;
+            if (known)
+            {
+                using var db = _openDb();
+                honours = Honour.From(db.GetAwards(playerId));
+            }
+            _dispatch(() =>
+            {
+                if (version != _loadVersion) return;
+                HonoursFailed = !known;
+                // Nothing new is nothing to draw again.
+                if (known && (Honours is null || !Honours.Select(h => (h.Text, h.Seasons.Count)).SequenceEqual(honours!.Select(h => (h.Text, h.Seasons.Count))))) Honours = honours;
+            });
+        }
+        catch (Exception) { /* the stored awards still stand */ }
     }
 
     private async Task LoadBioQuietlyAsync()

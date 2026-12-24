@@ -46,7 +46,7 @@ public static class HonourQuestions
         (@"\ball[- ]?stars?(?: game)? (?:mvps?|most valuable players?)\b", "ASMVP"),
         (@"\b(?:(?:western|eastern|west|east) )?(?:conference|conf|western|eastern|west|east) finals? mvps?\b", "CFMVP"),
         (@"\b(?:nba |emirates )?(?:cup|in[- ]season tournament) mvps?\b", "CUPMVP"),
-        (@"\ball[- ]tournament(?: teams?)?\b", AwardKinds.CupTeam),
+        (@"\b(?:(?:nba |emirates )?(?:cup|in[- ]season tournament) )?all[- ]tournament(?: teams?)?\b", AwardKinds.CupTeam),
         (@"\b(?:(?:nba )?finals?|playoffs?) (?:mvps?|most valuable players?)\b|\bfmvps?\b", AwardKinds.FinalsMvp),
         (@"\b(?:regular season )?mvps?\b|\bmost valuable players?\b", AwardKinds.Mvp),
         (@"\bdefensive players? of the month\b", "DPOTM"), (@"\brookies? of the month\b", "ROTM"),
@@ -60,7 +60,7 @@ public static class HonourQuestions
         (@"\ball[- ]?stars?\b(?! (?:break|weekend|games?\b))(?: (?:selections?|appearances?|nods?|nominations?))?", AwardKinds.AllStar),
         (@"\bhall of fame(?:rs?)?\b|\bhofs?(?:ers?)?\b", AwardKinds.HallOfFame),
         (@"\bolympic gold(?: medals?)?\b|\bgold medals?\b", "GOLD"), (@"\bolympic silver(?: medals?)?\b|\bsilver medals?\b", "SILVER"), (@"\bolympic bronze(?: medals?)?\b|\bbronze medals?\b", "BRONZE"),
-        (@"\bsportsmanship\b", "SPORT"),
+        (@"\bsportsmanship\b", "SPORT"), (@"\bcitizenship\b", "CITIZEN"),
     }.Select(x => (R(x.Item1), x.Item2)).ToArray();
 
     // "Champions of 2016" is a team, which the stats reader knows: rings only count with a player, or when they are counted.

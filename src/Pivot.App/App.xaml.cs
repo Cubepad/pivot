@@ -109,6 +109,7 @@ public partial class App : Application
             catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
+            if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Awards.AwardsService>().RunAsync(CancellationToken.None));
         };
 
         if (migrateError == null) _ = WarmLatestLogosAsync();

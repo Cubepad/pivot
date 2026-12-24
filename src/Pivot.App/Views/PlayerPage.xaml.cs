@@ -162,6 +162,10 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.IsFavourite):
                 RenderStar();
                 break;
+            case nameof(PlayerViewModel.Honours):
+            case nameof(PlayerViewModel.HonoursFailed):
+                RenderHonours();
+                break;
             case nameof(PlayerViewModel.GameLog):
                 RenderGameLog();
                 break;
@@ -189,6 +193,7 @@ public sealed partial class PlayerPage : Page, IPageState
     {
         RenderHeader();
         RenderStar();
+        RenderHonours();
         RenderSeason();
         RenderBreakdown();
         RenderHighs();
@@ -212,7 +217,7 @@ public sealed partial class PlayerPage : Page, IPageState
         Add("Height", HeightText(bio?.Height));
         // "Age 41" or "Born 1978": the first word is the label.
         if (ViewModel.AgeText.Split(' ', 2) is [var label, var value]) Add(label, value);
-        Add("Draft", Draft(bio));
+        Add("Draft", Draft(bio, ViewModel.Drafted));
         ScorePanel.Visibility = Visible(ViewModel.Score != null);
         if (ViewModel.Score is { } score)
         {
@@ -232,11 +237,33 @@ public sealed partial class PlayerPage : Page, IPageState
         return m.Success ? $"{m.Groups[1].Value}′{m.Groups[2].Value}″" : height;
     }
 
-    private static string? Draft(PlayerBio? bio)
+    private static string? Draft(PlayerBio? bio, Pivot.Core.Awards.DraftPick? pick)
     {
+        // The draft list knows the team too, and is stored: no waiting for the bio.
+        if (pick is not null)
+            return string.Join(", ", new[] { pick.Year.ToString(CultureInfo.InvariantCulture), pick.Round is { } r ? $"round {r}" : "", pick.Overall is { } n ? $"pick {n}" : "" }.Where(s => s.Length > 0))
+                + (pick.Team.Length > 0 ? $" ({pick.Team})" : "");
         if (bio?.DraftYear is not { } year) return null;
-        if (bio.DraftRound is { } round && bio.DraftNumber is { } pick) return $"{year}, round {round}, pick {pick}";
+        if (bio.DraftRound is { } round && bio.DraftNumber is { } number) return $"{year}, round {round}, pick {number}";
         return $"{year}";
+    }
+
+    /// <summary>A button for each award; its tooltip has the seasons and a click lists them in advanced search.</summary>
+    private void RenderHonours()
+    {
+        var honours = ViewModel.Honours;
+        HonoursText.Text = honours is { Count: > 0 } ? "" : honours is not null ? "None" : ViewModel.HonoursFailed ? "Couldn't get them from NBA.com" : "Getting them from NBA.com…";
+        HonoursText.Visibility = Visible(HonoursText.Text.Length > 0);
+        HonoursRow.Children.Clear();
+        foreach (var h in honours ?? [])
+        {
+            var button = new Button { Content = h.Text, CornerRadius = new CornerRadius(16), Height = 32, Padding = new Thickness(12, 0, 12, 0) };
+            var seasons = string.Join(", ", h.Seasons);
+            ToolTipService.SetToolTip(button, seasons);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{h.Text}: {seasons}");
+            button.Click += (_, _) => _navigator.Go("StatSearch", h.Question(ViewModel.Name));
+            HonoursRow.Children.Add(button);
+        }
     }
 
     private void RenderSeason()

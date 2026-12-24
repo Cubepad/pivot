@@ -19,7 +19,7 @@ public class PivotDbTests
     {
         using var db = NewDb();
         db.Migrate();
-        Assert.Equal(14L, db.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(15L, db.Scalar("SELECT version FROM schema_version"));
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM schema_version"));
     }
 

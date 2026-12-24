@@ -60,6 +60,7 @@
             <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False"
                      Title="Couldn't run the search" />
             <InfoBar x:Name="UnreadBar" Visibility="{x:Bind UnreadBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False" />
+            <InfoBar x:Name="HonoursBar" Visibility="{x:Bind HonoursBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False" />
             <InfoBar x:Name="ModelBar" Visibility="{x:Bind ModelBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="True" IsOpen="False"
                      Title="Windows can help read questions like this"
                      Message="It uses the AI model built into this PC, which Windows may need to download first. Your questions stay on this PC.">
@@ -86,6 +87,27 @@
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="views:StatResultItem">
                             <views:StatResultRow Item="{x:Bind}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+
+            <!-- The answer to a question about awards or the draft. -->
+            <Grid x:Name="HonoursPanel" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="HonoursCount" Margin="0,0,0,8" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                <Border Grid.Row="1" Padding="12,0,12,8" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <controls:StatRowPanel x:Name="HonoursHeader" />
+                </Border>
+                <ListView x:Name="HonoursList" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Honour_Click"
+                          ItemContainerStyle="{StaticResource StatResultRowStyle}" Padding="0,4,0,32" AutomationProperties.Name="Results">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="views:HonourItem">
+                            <views:HonourResultRow Item="{x:Bind}" />
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>

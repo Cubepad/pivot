@@ -154,12 +154,12 @@ public sealed class Navigator
         {
             var shown = frame.Navigate(page, arg, transition);
             if (shown) _lastParameter = arg;
+            frame.BackStack.Clear(); // not in the finally: after a page that failed this throws too, and would hide why
             return shown;
         }
         finally
         {
             _navigating = false;
-            frame.BackStack.Clear();
         }
     }
 

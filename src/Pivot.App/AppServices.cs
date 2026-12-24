@@ -156,7 +156,8 @@ internal static class AppServices
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
-            sp.GetRequiredService<LeagueAveragesCache>()));
+            sp.GetRequiredService<LeagueAveragesCache>(),
+            sp.GetRequiredService<Pivot.Core.Awards.AwardsService>()));
 
         services.AddSingleton(sp => new GameDetailsService(
             sp.GetRequiredService<INbaStatsClient>(),

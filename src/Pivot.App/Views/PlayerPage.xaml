@@ -216,6 +216,15 @@
                                 </StackPanel>
                             </Border>
 
+                            <!-- Awards: always there, so nothing moves when they arrive. Filled in by RenderHonours. -->
+                            <Border Style="{StaticResource CardStyle}">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="Awards" Style="{StaticResource SectionTitleStyle}" />
+                                    <TextBlock x:Name="HonoursText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MinHeight="32" />
+                                    <controls:WrapRow x:Name="HonoursRow" Spacing="8" />
+                                </StackPanel>
+                            </Border>
+
                             <Border x:Name="ChartCard" Style="{StaticResource CardStyle}">
                                 <StackPanel Spacing="12">
                                     <Grid ColumnSpacing="12">

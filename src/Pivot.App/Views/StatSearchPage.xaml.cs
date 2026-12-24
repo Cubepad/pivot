@@ -32,6 +32,9 @@ public sealed partial class StatSearchPage : Page, IPageState
         "Most 40 point games since 2020",
         "Longest streak of 30 point games",
         "Teams that held opponents under 90 points",
+        "Which seasons was LeBron James an All-Star",
+        "Most MVPs",
+        "First overall picks since 2010",
     };
 
     public const string RecordsTitle = "Records and milestones";
@@ -58,7 +61,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         InitializeComponent();
         foreach (var era in Core.AppSettings.Eras) EraBox.Items.Add(era);
         HeaderRow.MinName = StatResultRow.NameWidth;
-        _scroll = new ScrollRestore(() => Browsing ? RecordsScroll : ScrollRestore.Inside(ResultsList));
+        _scroll = new ScrollRestore(() => Browsing ? RecordsScroll : ScrollRestore.Inside(ViewModel.Honours is null ? ResultsList : HonoursList));
         Loaded += (_, _) => { if (Browsing) _scroll.TryApply(); };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         foreach (var example in Examples)
@@ -88,9 +91,12 @@ public sealed partial class StatSearchPage : Page, IPageState
 
     private sealed record State(StatQuery Query, StatReading Reading, string Unread, string Missing, string ReadAs, double Scroll);
 
+    /// <summary>Questions about awards and the draft are asked again: reading them is instant.</summary>
+    private sealed record HonoursState(double Scroll);
+
     private sealed record RecordsState(bool AllTime, double Scroll);
 
-    public object? SaveState() => Browsing ? new RecordsState(Records.AllTime, _scroll.Offset) : ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, ViewModel.Missing, ViewModel.ReadAs, _scroll.Offset) : null;
+    public object? SaveState() => Browsing ? new RecordsState(Records.AllTime, _scroll.Offset) : ViewModel.Query is { } q ? new State(q, ViewModel.Reading, ViewModel.Unread, ViewModel.Missing, ViewModel.ReadAs, _scroll.Offset) : ViewModel.Honours is null ? null : new HonoursState(_scroll.Offset);
 
     /// <summary>Runs the kept query, so removed filters, the order and what the model found come back without reading again.</summary>
     public void RestoreState(object state)
@@ -105,6 +111,7 @@ public sealed partial class StatSearchPage : Page, IPageState
             FillRecords();
             return;
         }
+        if (state is HonoursState h) _scroll.Request(h.Scroll);
         if (state is not State s) return;
         ViewModel.Restore(ViewModel.Question, s.Reading, s.Unread, s.Missing, s.ReadAs);
         _scroll.Request(s.Scroll);
@@ -162,7 +169,9 @@ public sealed partial class StatSearchPage : Page, IPageState
         ErrorBar.IsOpen = !string.IsNullOrEmpty(vm.Error);
         UnreadBar.Title = vm.Unread.Length > 0 ? $"Left out: {vm.Unread}" : "";
         UnreadBar.Message = vm.Unread.Length == 0 ? "" : vm.Missing.Length > 0 ? vm.Missing : "Pivot couldn't match this to a stat it has.";
-        UnreadBar.IsOpen = vm.Unread.Length > 0 && vm.Query != null;
+        UnreadBar.IsOpen = vm.Unread.Length > 0 && (vm.Query != null || vm.Honours != null);
+        HonoursBar.Message = vm.Honours is null ? "" : vm.HonoursNote;
+        HonoursBar.IsOpen = HonoursBar.Message.Length > 0;
         ModelBar.IsOpen = vm.OfferModel || vm.SettingUp;
         SetUpButton.IsEnabled = !vm.SettingUp;
         SetUpButton.Content = vm.SettingUp ? "Setting up…" : "Set up";
@@ -171,19 +180,24 @@ public sealed partial class StatSearchPage : Page, IPageState
         var found = result is { Rows.Count: > 0 };
         ResultsPanel.Visibility = Visible(found);
         ResultsPanel.Opacity = vm.Loading && !vm.Thinking ? 0.5 : 1; // the old results stay while a changed search runs
-        LoadingPanel.Visibility = Visible(vm.Loading && !found);
+        var honours = vm.Honours is { Rows.Count: > 0 };
+        HonoursPanel.Visibility = Visible(honours);
+        LoadingPanel.Visibility = Visible(vm.Loading && !found && !honours);
         LoadingText.Text = vm.Thinking ? "Reading your question with on-device AI…" : "Searching…";
-        var done = !Browsing && !vm.Loading && !found && string.IsNullOrEmpty(vm.Error);
+        var done = !Browsing && !vm.Loading && !found && !honours && string.IsNullOrEmpty(vm.Error);
         EmptyPanel.Visibility = Visible(done);
         if (done)
         {
             EmptyTitle.Text = vm.NotUnderstood ? "Pivot didn't understand that" : "Nothing matches";
             EmptyDetail.Text = vm.NotUnderstood ? (vm.Missing.Length > 0 ? vm.Missing + " " : "") + "Ask about players or teams, their stats and when. For example:"
+                : vm.Honours is { Query.Show: HonourShow.Draft } ? "No draft pick matches that."
+                : vm.Honours is not null ? "NBA.com lists no award like that."
                 : "Take out a filter above, or search all time.";
-            EmptyReader.Text = vm.ReaderText;
+            EmptyReader.Text = vm.Honours is null ? vm.ReaderText : "";
             ExamplesPanel.Visibility = Visible(vm.NotUnderstood);
         }
 
+        if (honours) ShowHonours(vm.Honours!);
         if (!found) return;
         var more = result!.Total > result.Rows.Count ? $" · showing the first {result.Rows.Count}" : "";
         CountText.Text = vm.CountText + more + " · " + (vm.Thinking ? "Reading the rest with on-device AI…" : vm.ReaderText);
@@ -192,6 +206,24 @@ public sealed partial class StatSearchPage : Page, IPageState
         _columns = [];
         ShowRows();
         _scroll.TryApply();
+    }
+
+    private HonourResult? _renderedHonours;
+
+    private void ShowHonours(HonourResult result)
+    {
+        if (ReferenceEquals(_renderedHonours, result)) return;
+        _renderedHonours = result;
+        HonoursCount.Text = ViewModel.CountText + (result.Total > result.Rows.Count ? $" · showing the first {result.Rows.Count}" : "")
+            + (result.Query.Show == HonourShow.Awards ? " · averages are that season's" : " · averages are the career's");
+        HonourResultRow.FillHeader(HonoursHeader, result.Query.Show);
+        HonoursList.ItemsSource = result.Rows.Select(r => new HonourItem(r)).ToList();
+        _scroll.TryApply();
+    }
+
+    private void Honour_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is HonourItem { Row.PlayerId: var id }) _navigator.Go("Player", id);
     }
 
     /// <summary>Builds the header and rows for the columns that fit. Called again when the width changes that.</summary>
