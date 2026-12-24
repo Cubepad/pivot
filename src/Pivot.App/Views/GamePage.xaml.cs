@@ -509,7 +509,7 @@ public sealed partial class GamePage : Page, IPageState
             : _chart.Shots.Count == 0 ? "NBA.com hasn't listed this game's shots yet."
             : _chart.Missing > 0 ? $"NBA.com hasn't listed {(_chart.Missing == 1 ? "1 shot" : $"{_chart.Missing} shots")} yet." : "";
         ShotsNote.Visibility = Visible(ShotsNote.Text.Length > 0);
-        ShotsColumns.Visibility = Visible(_chart is { Shots.Count: > 0 });
+        ShotsPeriod.Visibility = ShotsColumns.Visibility = Visible(_chart is { Shots.Count: > 0 });
         RenderShots(game);
     }
 
@@ -534,6 +534,14 @@ public sealed partial class GamePage : Page, IPageState
             box.ItemsSource = shooters;
             box.SelectedItem = shooters.FirstOrDefault(s => s.Id == picked) ?? shooters[0];
         }
+        // The whole game, then its quarters and overtimes.
+        var periods = Math.Max(4, chart.Shots.Select(s => (int)s.Period).DefaultIfEmpty(0).Max());
+        if (ShotsPeriod.Items.Count != periods + 1)
+        {
+            ShotsPeriod.Items.Clear();
+            for (var p = 0; p <= periods; p++) ShotsPeriod.Items.Add(new SelectorBarItem { Text = p == 0 ? "Full game" : Clock.PeriodLabel(p), Tag = p });
+            ShotsPeriod.SelectedItem = ShotsPeriod.Items[0];
+        }
         _fillingShooters = false;
         ShowShots();
     }
@@ -543,15 +551,22 @@ public sealed partial class GamePage : Page, IPageState
     private void ShowShots()
     {
         if (_chart is not { } chart || ViewModel.Game is not { } game) return;
+        var period = ShotsPeriod.SelectedItem?.Tag as int? ?? 0;
+        var when = period == 0 ? "" : $", {Clock.PeriodLabel(period)}";
         foreach (var (team, name, box, court) in new[] { (game.AwayTeamId, game.AwayName, AwayShooter, AwayShots), (game.HomeTeamId, game.HomeName, HomeShooter, HomeShots) })
         {
             var who = box.SelectedItem as Shooter;
-            var shots = chart.Shots.Where(s => s.TeamId == team && (who is null or { Id: 0 } || s.PlayerId == who.Id)).ToList();
-            court.Show(chart with { Shots = shots }, every: true, who is { Id: > 0 } ? who.Name : name, who is null or { Id: 0 } ? NameOf : null);
+            var shots = chart.Shots.Where(s => s.TeamId == team && (who is null or { Id: 0 } || s.PlayerId == who.Id) && (period == 0 || s.Period == period)).ToList();
+            court.Show(chart with { Shots = shots }, every: true, (who is { Id: > 0 } ? who.Name : name) + when, who is null or { Id: 0 } ? NameOf : null);
         }
     }
 
     private void Shooter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_fillingShooters) ShowShots();
+    }
+
+    private void ShotsPeriod_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (!_fillingShooters) ShowShots();
     }

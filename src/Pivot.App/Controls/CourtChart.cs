@@ -202,7 +202,7 @@ public sealed partial class CourtChart : UserControl
         if (near.Shot.Period == 0 || near.Far > 10) { Unpoint(); return; }
         var shot = near.Shot;
         Ring(shot.X, shot.Y, 8);
-        var period = shot.Period <= 4 ? $"Q{shot.Period}" : shot.Period == 5 ? "OT" : $"{shot.Period - 4}OT";
+        var period = Core.Games.Clock.PeriodLabel(shot.Period);
         _about.Text = $"{(_name is null ? "" : _name(shot.PlayerId) + " ")}{(shot.Made ? "made" : "missed")} a {(shot.Three ? "3" : "2")} from {Math.Sqrt(shot.X * shot.X + shot.Y * shot.Y) / 10:0} ft"
             + $"\n{period} {shot.Clock / 60}:{shot.Clock % 60:00}";
         _about.Text = char.ToUpper(_about.Text[0], CultureInfo.CurrentCulture) + _about.Text[1..];

@@ -36,7 +36,7 @@ Type a question like *"40 point games with 10 rebounds this season"* and get a t
 
 ### See how a game went
 
-Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot.
+Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time.
 
 ![A Nuggets win over the Clippers, with a chart of the lead and each team's best players](docs/images/game.png)
 

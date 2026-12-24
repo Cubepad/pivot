@@ -352,6 +352,7 @@
                         <StackPanel x:Name="ShotsPanel" Spacing="12" Visibility="Collapsed">
                             <TextBlock x:Name="ShotsNote" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                             <ProgressRing x:Name="ShotsBusy" IsActive="False" Width="32" Height="32" Margin="0,64" />
+                            <SelectorBar x:Name="ShotsPeriod" Margin="-12,0,0,0" AutomationProperties.Name="Quarter" SelectionChanged="ShotsPeriod_SelectionChanged" Visibility="Collapsed" />
                             <controls:ResponsiveColumns x:Name="ShotsColumns" ColumnSpacing="16" Breakpoint="900" Visibility="Collapsed">
                                 <Border x:Name="AwayShotsCard" Style="{StaticResource CardStyle}">
                                     <StackPanel Spacing="12">
