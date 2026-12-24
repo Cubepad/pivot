@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Pivot.Core.Awards;
+using Pivot.Core.Shots;
 using Pivot.Core.Data;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
@@ -328,6 +329,20 @@ public static class Mappers
         // Listed twice in a season only means twice for the awards that are given out often.
         return rows.GroupBy(a => (a.Award, a.Season)).Select(g => g.First() with { Times = AwardKinds.Get(g.Key.Award).Often ? g.Count() : 1 }).ToList();
     }
+
+    /// <summary>Shots, in NBA.com's order. A shot from a zone Pivot doesn't know goes by its value and distance.</summary>
+    public static IReadOnlyList<Shot> FromShots(StatsTable t) => t.Rows.Select(r =>
+    {
+        var three = S(t, r, "SHOT_TYPE").StartsWith('3');
+        var zone = ShotZones.Parse(S(t, r, "SHOT_ZONE_BASIC")) ?? (three ? ShotZone.AboveBreak : ShotZone.MidRange);
+        return new Shot(I(t, r, "PLAYER_ID"), I(t, r, "TEAM_ID"), (short)I(t, r, "LOC_X"), (short)I(t, r, "LOC_Y"), I(t, r, "SHOT_MADE_FLAG") == 1, three, zone,
+            (byte)I(t, r, "PERIOD"), (short)(60 * I(t, r, "MINUTES_REMAINING") + I(t, r, "SECONDS_REMAINING")));
+    }).ToList();
+
+    /// <summary>The league's makes and tries by zone; NBA.com splits each zone by side and distance.</summary>
+    public static IReadOnlyDictionary<ShotZone, ZoneCount> FromZoneAverages(StatsTable t) => t.Rows
+        .Select(r => (Zone: ShotZones.Parse(S(t, r, "SHOT_ZONE_BASIC")), Made: I(t, r, "FGM"), Tried: I(t, r, "FGA"))).Where(x => x.Zone is not null)
+        .GroupBy(x => x.Zone!.Value).ToDictionary(g => g.Key, g => new ZoneCount(g.Sum(x => x.Made), g.Sum(x => x.Tried)));
 
     /// <summary>Every draft pick. A zero is NBA.com's way of saying that a number isn't known.</summary>
     public static IReadOnlyList<DraftPick> FromDraftHistory(StatsTable t)

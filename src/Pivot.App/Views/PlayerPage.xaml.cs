@@ -109,18 +109,20 @@ public sealed partial class PlayerPage : Page, IPageState
             ErrorBar.Message = ex.Message;
             ErrorBar.IsOpen = true;
         }
+        Shots.SetPlayer(ViewModel.PlayerId, ViewModel.Name, ViewModel.Played);
         RenderAll();
     }
 
     /// <summary>The tab and what was picked on each; the player is the parameter.</summary>
-    private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll);
+    private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll, Controls.PlayerShots.Picks Shots);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset, Shots.Picked);
 
     /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        Shots.Picked = s.Shots; // before its tab shows and loads it
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         ShowTab(); // the bar raises its change later when it isn't loaded yet, which must not cancel the scroll below
         if (ViewModel.SeasonOptions.Contains(s.Season)) ViewModel.Season = s.Season;
@@ -406,18 +408,21 @@ public sealed partial class PlayerPage : Page, IPageState
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (LogPanel == null || !ShowTab()) return; // still loading the XAML, or that tab is showing already
+        if (LogPanel == null || ShotsPanel == null || !ShowTab()) return; // still loading the XAML, or that tab is showing already
         _scroll.Cancel();
         PageScroll.ChangeView(null, 0, null, true); // each tab starts at its top
-        if (IsLoaded) Controls.Motion.Enter(new FrameworkElement[] { OverviewPanel, CareerPanel, LogPanel }.First(p => p.Visibility == Visibility.Visible));
+        if (IsLoaded) Controls.Motion.Enter(Panels.First(p => p.Visibility == Visibility.Visible));
     }
+
+    private FrameworkElement[] Panels => [OverviewPanel, CareerPanel, LogPanel, ShotsPanel];
 
     /// <summary>Shows the selected tab's panel; false when it was showing already.</summary>
     private bool ShowTab()
     {
-        FrameworkElement panel = Tabs.SelectedItem == CareerTab ? CareerPanel : Tabs.SelectedItem == LogTab ? LogPanel : OverviewPanel;
+        FrameworkElement panel = Tabs.SelectedItem == CareerTab ? CareerPanel : Tabs.SelectedItem == LogTab ? LogPanel : Tabs.SelectedItem == ShotsTab ? ShotsPanel : OverviewPanel;
+        if (panel == ShotsPanel) Shots.Start();
         if (panel.Visibility == Visibility.Visible) return false;
-        foreach (var p in new FrameworkElement[] { OverviewPanel, CareerPanel, LogPanel }) p.Visibility = Visible(p == panel);
+        foreach (var p in Panels) p.Visibility = Visible(p == panel);
         return true;
     }
 

@@ -1,0 +1,220 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Pivot.Core.Shots;
+using Path = Microsoft.UI.Xaml.Shapes.Path;
+
+namespace Pivot.App.Controls;
+
+/// <summary>
+/// Shots on a half court with the hoop at the top. Either hexagons, as big as they are busy and coloured against the league, or every
+/// shot, made and missed. Pointing at one describes it in the line below. The marks are a few shapes, however many shots there are.
+/// </summary>
+public sealed partial class CourtChart : UserControl
+{
+    // Tenths of a foot, as NBA.com has them, moved so that the court's top left corner is 0,0.
+    private const double Wide = 500, High = 372.5, HoopX = 250, HoopY = 52.5;
+
+    private const string Lines = "M0,372.5 V0 H500 V372.5 M170,0 V190 H330 V0 M190,190 A60,60 0 0 0 310,190 M210,40 V52.5 A40,40 0 0 0 290,52.5 V40 " +
+        "M220,40 H280 M242.5,52.5 A7.5,7.5 0 1 1 257.5,52.5 A7.5,7.5 0 1 1 242.5,52.5 M30,0 V142 A237.5,237.5 0 0 0 470,142 V0";
+
+    private readonly Canvas _court = new() { Width = Wide, Height = High, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+    private readonly StackPanel _legend = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _about = new() { Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MinHeight = 40 };
+    private IReadOnlyList<Shot> _shots = [];
+    private IReadOnlyDictionary<ShotZone, ZoneCount> _league = new Dictionary<ShotZone, ZoneCount>();
+    private IReadOnlyList<HotSpot> _spots = [];
+    private Func<int, string>? _name;
+    private bool _every;
+    private Ellipse? _ring;
+
+    public CourtChart()
+    {
+        IsTabStop = false;
+        Content = new StackPanel { Spacing = 8, Children = { _legend, new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 580, Child = _court }, _about } };
+        _court.PointerMoved += (_, e) => Point(e.GetCurrentPoint(_court).Position);
+        _court.Tapped += (_, e) => Point(e.GetPosition(_court));
+        _court.PointerExited += (_, _) => Unpoint();
+        ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Draw);
+    }
+
+    /// <param name="every">Every shot rather than hot spots.</param>
+    /// <param name="name">Who a player id is, for a chart of several players.</param>
+    public void Show(ShotChart chart, bool every, string label, Func<int, string>? name = null)
+    {
+        (_shots, _league, _every, _name) = (chart.Shots, chart.League, every, name);
+        var made = _shots.Count(s => s.Made);
+        AutomationProperties.SetName(this, $"{label}: {made} of {_shots.Count} shots made. " + string.Join(". ", ShotZones.Lines(_shots, _league).Select(z =>
+            $"{ShotZones.Name(z.Zone)}, {z.Shots.Made} of {z.Shots.Tried}")));
+        Draw();
+    }
+
+    // ---- Drawing ----
+
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static Path Shape(string data) => (Path)XamlReader.Load($"<Path xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Data='{data}' IsHitTestVisible='False'/>");
+
+    /// <summary>Orange below the league, grey about the same, blue above: apart for every kind of colour blindness, and as in the scores.</summary>
+    private SolidColorBrush Level(int level)
+    {
+        var dark = ActualTheme != ElementTheme.Light;
+        var rgb = (level, dark) switch
+        {
+            (-2, true) => 0xE8702A, (-1, true) => 0xA8704D, (0, true) => 0x787878, (1, true) => 0x5580B0, (2, true) => 0x3B8FEF,
+            (-2, _) => 0xC4500B, (-1, _) => 0xDDA07A, (0, _) => 0xB0B0B0, (1, _) => 0x86AEDB, _ => 0x1B66C2,
+        };
+        return new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+    }
+
+    private static void Hexagon(StringBuilder path, double x, double y, double radius)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            var angle = Math.PI / 6 + i * Math.PI / 3;
+            path.Append(i == 0 ? 'M' : 'L').Append(N(x + radius * Math.Cos(angle))).Append(',').Append(N(y + radius * Math.Sin(angle)));
+        }
+        path.Append('Z');
+    }
+
+    private void Draw()
+    {
+        _court.Children.Clear();
+        _ring = null;
+        if (_every) DrawShots();
+        else DrawSpots();
+        var lines = Shape(Lines);
+        lines.Style = Themed("Path", "Stroke", "TextFillColorTertiaryBrush");
+        lines.StrokeThickness = 1.5;
+        _court.Children.Insert(0, lines);
+        Legend();
+        Unpoint();
+    }
+
+    private void DrawSpots()
+    {
+        _spots = HotSpots.From(_shots, _league);
+        foreach (var level in _spots.GroupBy(s => s.Level))
+        {
+            var path = new StringBuilder();
+            // The smallest still shows, and neighbours at full size keep a gap between them.
+            foreach (var s in level) Hexagon(path, HoopX + s.X, HoopY + s.Y, Math.Max(2.5, s.Size * (HotSpots.Radius - 0.8)));
+            var shape = Shape(path.ToString());
+            shape.Fill = Level(level.Key);
+            _court.Children.Add(shape);
+        }
+    }
+
+    private void DrawShots()
+    {
+        var many = _shots.Count > 400;
+        var (dot, cross) = many ? (3.0, 2.5) : (4.5, 4.0);
+        var (made, missed) = (new StringBuilder(), new StringBuilder());
+        foreach (var s in _shots.Where(s => s.Y <= HotSpots.Far))
+        {
+            var (x, y) = (HoopX + s.X, HoopY + s.Y);
+            if (s.Made) made.Append($"M{N(x - dot)},{N(y)}A{N(dot)},{N(dot)} 0 1 1 {N(x + dot)},{N(y)}A{N(dot)},{N(dot)} 0 1 1 {N(x - dot)},{N(y)}Z");
+            else missed.Append($"M{N(x - cross)},{N(y - cross)}L{N(x + cross)},{N(y + cross)}M{N(x + cross)},{N(y - cross)}L{N(x - cross)},{N(y + cross)}");
+        }
+        if (missed.Length > 0)
+        {
+            var shape = Shape(missed.ToString());
+            shape.Stroke = Level(-2);
+            shape.StrokeThickness = many ? 1 : 1.6;
+            shape.Opacity = many ? 0.7 : 1;
+            _court.Children.Add(shape);
+        }
+        if (made.Length > 0)
+        {
+            var shape = Shape("F1 " + made); // dots that overlap don't cut holes in each other
+            shape.Fill = Level(2);
+            shape.Opacity = many ? 0.8 : 1;
+            _court.Children.Add(shape);
+        }
+    }
+
+    // ---- Legend ----
+
+    private void Legend()
+    {
+        _legend.Children.Clear();
+        void Text(string text) => _legend.Children.Add(new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush") });
+        void Mark(string data, Action<Path> look)
+        {
+            var shape = Shape(data);
+            look(shape);
+            _legend.Children.Add(new Canvas { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Children = { shape } });
+        }
+        if (_every)
+        {
+            Mark("M3,8A5,5 0 1 1 13,8A5,5 0 1 1 3,8Z", p => p.Fill = Level(2));
+            Text("Made");
+            Mark("M4,4L12,12M12,4L4,12", p => { p.Stroke = Level(-2); p.StrokeThickness = 2; });
+            Text("Missed");
+            return;
+        }
+        Text("Below the league");
+        foreach (var level in new[] { -2, -1, 0, 1, 2 }) Mark(Hex(7), p => p.Fill = Level(level));
+        Text("Above");
+        _legend.Children.Add(new Border { Width = 12 });
+        Text("Fewer shots");
+        foreach (var size in new[] { 3.0, 5, 7 }) Mark(Hex(size), p => p.Style = Themed("Path", "Fill", "TextFillColorTertiaryBrush"));
+        Text("More");
+    }
+
+    private static string Hex(double radius)
+    {
+        var path = new StringBuilder();
+        Hexagon(path, 8, 8, radius);
+        return path.ToString();
+    }
+
+    // ---- Pointing ----
+
+    private void Point(Windows.Foundation.Point at)
+    {
+        var (x, y) = (at.X - HoopX, at.Y - HoopY);
+        double Away(double px, double py) => Math.Sqrt((px - x) * (px - x) + (py - y) * (py - y));
+        if (!_every)
+        {
+            if (_spots.Count == 0 || _spots.MinBy(s => Away(s.X, s.Y)) is not { } spot || Away(spot.X, spot.Y) > HotSpots.Radius) { Unpoint(); return; }
+            Ring(spot.X, spot.Y, HotSpots.Radius + 1);
+            var zone = ShotZones.Lines(_shots, _league).First(z => z.Zone == spot.Zone);
+            _about.Text = $"{spot.Shots.Made} of {spot.Shots.Tried} from here\n{ShotZones.Name(zone.Zone)}: {zone.Shots.Pct:0.0%}" + (zone.League is { } league ? $", league {league:0.0%}" : "");
+            return;
+        }
+        var near = _shots.Where(s => s.Y <= HotSpots.Far).Select(s => (Shot: s, Far: Away(s.X, s.Y))).OrderBy(s => s.Far).FirstOrDefault();
+        if (near.Shot.Period == 0 || near.Far > 10) { Unpoint(); return; }
+        var shot = near.Shot;
+        Ring(shot.X, shot.Y, 8);
+        var period = shot.Period <= 4 ? $"Q{shot.Period}" : shot.Period == 5 ? "OT" : $"{shot.Period - 4}OT";
+        _about.Text = $"{(_name is null ? "" : _name(shot.PlayerId) + " ")}{(shot.Made ? "made" : "missed")} a {(shot.Three ? "3" : "2")} from {Math.Sqrt(shot.X * shot.X + shot.Y * shot.Y) / 10:0} ft"
+            + $"\n{period} {shot.Clock / 60}:{shot.Clock % 60:00}";
+        _about.Text = char.ToUpper(_about.Text[0], CultureInfo.CurrentCulture) + _about.Text[1..];
+    }
+
+    private void Ring(double x, double y, double radius)
+    {
+        if (_ring is null) _court.Children.Add(_ring = new Ellipse { StrokeThickness = 2, IsHitTestVisible = false, Style = Themed("Ellipse", "Stroke", "TextFillColorPrimaryBrush") });
+        _ring.Visibility = Visibility.Visible;
+        _ring.Width = _ring.Height = 2 * radius;
+        Canvas.SetLeft(_ring, HoopX + x - radius);
+        Canvas.SetTop(_ring, HoopY + y - radius);
+    }
+
+    private void Unpoint()
+    {
+        if (_ring is not null) _ring.Visibility = Visibility.Collapsed;
+        _about.Text = _shots.Count == 0 ? "No shots" : _every ? "Point at a shot to see it" : "Point at a spot to see its shots";
+    }
+
+    /// <summary>A style whose brush follows the element's own theme, which a brush read from code doesn't.</summary>
+    internal static Style Themed(string type, string property, string brush) => (Style)XamlReader.Load(
+        $"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='{type}'><Setter Property='{property}' Value='{{ThemeResource {brush}}}'/></Style>");
+}

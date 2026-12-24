@@ -1,0 +1,84 @@
+using System.IO.Compression;
+
+namespace Pivot.Core.Shots;
+
+/// <summary>NBA.com's zones, in the order they are listed.</summary>
+public enum ShotZone { AtRim, Paint, MidRange, LeftCorner, RightCorner, AboveBreak, Backcourt }
+
+/// <summary>One shot. <see cref="X"/> and <see cref="Y"/> are tenths of a foot from the hoop, y going up the court.</summary>
+/// <param name="Clock">Seconds left in the period.</param>
+public readonly record struct Shot(int PlayerId, int TeamId, short X, short Y, bool Made, bool Three, ShotZone Zone, byte Period, short Clock);
+
+/// <summary>Makes and tries from a zone.</summary>
+public readonly record struct ZoneCount(int Made, int Tried)
+{
+    public double? Pct => Tried == 0 ? null : (double)Made / Tried;
+}
+
+/// <summary>A zone of a chart beside the league's.</summary>
+public sealed record ZoneLine(ShotZone Zone, ZoneCount Shots, double Share, double? League)
+{
+    /// <summary>Points above or below the league, as a fraction; null when either is unknown.</summary>
+    public double? Edge => Shots.Pct - League;
+}
+
+public static class ShotZones
+{
+    public static string Name(ShotZone zone) => zone switch
+    {
+        ShotZone.AtRim => "At the rim", ShotZone.Paint => "Paint, away from the rim", ShotZone.MidRange => "Mid-range", ShotZone.LeftCorner => "Left corner 3",
+        ShotZone.RightCorner => "Right corner 3", ShotZone.AboveBreak => "Above the break 3", _ => "Backcourt",
+    };
+
+    /// <summary>NBA.com's name; null for one it has added since.</summary>
+    public static ShotZone? Parse(string name) => name switch
+    {
+        "Restricted Area" => ShotZone.AtRim, "In The Paint (Non-RA)" => ShotZone.Paint, "Mid-Range" => ShotZone.MidRange, "Left Corner 3" => ShotZone.LeftCorner,
+        "Right Corner 3" => ShotZone.RightCorner, "Above the Break 3" => ShotZone.AboveBreak, "Backcourt" => ShotZone.Backcourt, _ => null,
+    };
+
+    /// <summary>Every zone with a shot in it.</summary>
+    public static IReadOnlyList<ZoneLine> Lines(IReadOnlyCollection<Shot> shots, IReadOnlyDictionary<ShotZone, ZoneCount> league) => shots.GroupBy(s => s.Zone).OrderBy(g => g.Key)
+        .Select(g => new ZoneLine(g.Key, new ZoneCount(g.Count(s => s.Made), g.Count()), (double)g.Count() / shots.Count, league.GetValueOrDefault(g.Key).Pct)).ToList();
+}
+
+/// <summary>Shots as compressed bytes: about 4 KB for a season.</summary>
+public static class ShotBlob
+{
+    private const byte Version = 1;
+
+    public static byte[] Write(IReadOnlyCollection<Shot> shots)
+    {
+        using var bytes = new MemoryStream();
+        using (var w = new BinaryWriter(new BrotliStream(bytes, CompressionLevel.Optimal, leaveOpen: true)))
+        {
+            w.Write(Version);
+            w.Write(shots.Count);
+            foreach (var s in shots)
+            {
+                w.Write(s.PlayerId); w.Write(s.TeamId); w.Write(s.X); w.Write(s.Y);
+                w.Write((byte)((s.Made ? 1 : 0) | (s.Three ? 2 : 0)));
+                w.Write((byte)s.Zone); w.Write(s.Period); w.Write(s.Clock);
+            }
+        }
+        return bytes.ToArray();
+    }
+
+    /// <summary>Null for bytes this version can't read, which counts as not stored.</summary>
+    public static IReadOnlyList<Shot>? Read(byte[] data)
+    {
+        try
+        {
+            using var r = new BinaryReader(new BrotliStream(new MemoryStream(data), CompressionMode.Decompress));
+            if (r.ReadByte() != Version) return null;
+            var shots = new Shot[r.ReadInt32()];
+            for (var i = 0; i < shots.Length; i++)
+            {
+                var (player, team, x, y, flags) = (r.ReadInt32(), r.ReadInt32(), r.ReadInt16(), r.ReadInt16(), r.ReadByte());
+                shots[i] = new Shot(player, team, x, y, (flags & 1) != 0, (flags & 2) != 0, (ShotZone)r.ReadByte(), r.ReadByte(), r.ReadInt16());
+            }
+            return shots;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or OverflowException) { return null; }
+    }
+}

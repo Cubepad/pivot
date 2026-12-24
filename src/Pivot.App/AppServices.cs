@@ -92,6 +92,11 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));
 
+        services.AddSingleton(sp => new Pivot.Core.Shots.ShotChartService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
+
         // Singleton so the comparison survives navigation.
         services.AddSingleton(sp => new CompareViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

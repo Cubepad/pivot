@@ -237,6 +237,7 @@
                                      AutomationProperties.Name="Game sections">
                             <SelectorBarItem x:Name="OverviewTab" Text="Overview" />
                             <SelectorBarItem x:Name="BoxTab" Text="Box score" />
+                            <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                         </SelectorBar>
 
                         <StackPanel x:Name="OverviewPanel" Spacing="16">
@@ -341,6 +342,44 @@
                                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />
                                 <ContentControl x:Name="HomeBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"
                                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />
+                            </controls:ResponsiveColumns>
+                        </StackPanel>
+
+                        <!-- Shots: every shot of each team, or of one player. Loaded the first time the tab is opened. -->
+                        <StackPanel x:Name="ShotsPanel" Spacing="12" Visibility="Collapsed">
+                            <TextBlock x:Name="ShotsNote" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            <ProgressRing x:Name="ShotsBusy" IsActive="False" Width="32" Height="32" Margin="0,64" />
+                            <controls:ResponsiveColumns x:Name="ShotsColumns" ColumnSpacing="16" Breakpoint="900" Visibility="Collapsed">
+                                <Border x:Name="AwayShotsCard" Style="{StaticResource CardStyle}">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:TeamLogo x:Name="AwayShotsLogo" Size="28" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="AwayShotsTitle" Grid.Column="1" Style="{StaticResource SectionTitleStyle}" TextTrimming="CharacterEllipsis" />
+                                            <ComboBox x:Name="AwayShooter" Grid.Column="2" MinWidth="180" AutomationProperties.Name="Whose shots" SelectionChanged="Shooter_SelectionChanged" />
+                                        </Grid>
+                                        <controls:CourtChart x:Name="AwayShots" />
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="HomeShotsCard" Style="{StaticResource CardStyle}">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:TeamLogo x:Name="HomeShotsLogo" Size="28" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="HomeShotsTitle" Grid.Column="1" Style="{StaticResource SectionTitleStyle}" TextTrimming="CharacterEllipsis" />
+                                            <ComboBox x:Name="HomeShooter" Grid.Column="2" MinWidth="180" AutomationProperties.Name="Whose shots" SelectionChanged="Shooter_SelectionChanged" />
+                                        </Grid>
+                                        <controls:CourtChart x:Name="HomeShots" />
+                                    </StackPanel>
+                                </Border>
                             </controls:ResponsiveColumns>
                         </StackPanel>
                     </StackPanel>

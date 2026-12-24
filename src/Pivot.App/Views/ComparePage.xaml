@@ -356,6 +356,18 @@
                             <ItemsRepeater x:Name="LastSectionRepeater" ItemTemplate="{StaticResource SectionTemplate}" />
                         </StackPanel>
                     </controls:ResponsiveColumns>
+
+                    <!-- Where each player shoots from in the season compared. Filled in by RenderShots. -->
+                    <Border x:Name="ShotsCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Hot spots" Style="{StaticResource SectionTitleStyle}" />
+                            <ItemsRepeater x:Name="ShotsRepeater">
+                                <ItemsRepeater.Layout>
+                                    <controls:EqualColumnsLayout Spacing="24" MinColumn="300" />
+                                </ItemsRepeater.Layout>
+                            </ItemsRepeater>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </controls:PageColumn>
         </ScrollViewer>

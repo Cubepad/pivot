@@ -14,6 +14,7 @@ using Pivot.Core.Games;
 using Pivot.Core.Layout;
 using Pivot.Core.Live;
 using Pivot.Core.Scores;
+using Pivot.Core.Shots;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
@@ -64,6 +65,7 @@ public sealed partial class GamePage : Page, IPageState
     private readonly Navigator _navigator;
     private readonly ShellViewModel _shell;
     private readonly LiveScores _live;
+    private readonly ShotChartService _shots;
     private readonly CompareNote _note;
     private readonly ScrollRestore _scroll;
     private PlayerSort _sort = PlayerSort.Default; // both teams' tables
@@ -79,6 +81,7 @@ public sealed partial class GamePage : Page, IPageState
         _navigator = services.GetRequiredService<Navigator>();
         _shell = services.GetRequiredService<ShellViewModel>();
         _live = services.GetRequiredService<LiveScores>();
+        _shots = services.GetRequiredService<ShotChartService>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
@@ -131,9 +134,9 @@ public sealed partial class GamePage : Page, IPageState
     private bool _entered; // the page has come in
     private bool _restored; // Back or Forward, which are not animated
 
-    private sealed record State(bool Box, bool More, PlayerSort Sort, double Scroll);
+    private sealed record State(string? Tab, bool More, PlayerSort Sort, double Scroll);
 
-    public object? SaveState() => new State(Tabs.SelectedItem == BoxTab, MoreButton.IsChecked == true, _sort, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, MoreButton.IsChecked == true, _sort, _scroll.Offset);
 
     /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -144,7 +147,7 @@ public sealed partial class GamePage : Page, IPageState
         MoreButton.IsChecked = s.More;
         SetBoxBreakpoint();
         RenderBox();
-        if (s.Box) Tabs.SelectedItem = BoxTab;
+        if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         _scroll.Request(s.Scroll);
     }
 
@@ -288,8 +291,12 @@ public sealed partial class GamePage : Page, IPageState
         var played = ViewModel.Teams.Count > 0;
         Tabs.Visibility = Visible(played);
         var box = played && Tabs.SelectedItem == BoxTab;
-        OverviewPanel.Visibility = Visible(!box);
+        ShotsTab.Visibility = Visible(ViewModel.Game is { } game && ShotChartService.Has(game.Season));
+        var shots = played && Tabs.SelectedItem == ShotsTab;
+        OverviewPanel.Visibility = Visible(!box && !shots);
         BoxPanel.Visibility = Visible(box);
+        ShotsPanel.Visibility = Visible(shots);
+        if (shots) _ = LoadShots();
     }
 
     private void RenderFlow()
@@ -425,7 +432,75 @@ public sealed partial class GamePage : Page, IPageState
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         RenderTabs();
-        if (IsLoaded) Motion.Enter(BoxPanel.Visibility == Visibility.Visible ? BoxPanel : OverviewPanel);
+        if (IsLoaded) Motion.Enter(new[] { BoxPanel, ShotsPanel, OverviewPanel }.First(p => p.Visibility == Visibility.Visible));
+    }
+
+    // ---- Shots ----
+
+    private ShotChart? _chart;
+    private bool _chartLoading, _fillingShooters;
+
+    private async Task LoadShots()
+    {
+        if (_chartLoading || _chart is { Missing: 0 } || ViewModel.Game is not { } game) return;
+        _chartLoading = true;
+        ShotsBusy.IsActive = _chart is null;
+        ShotsBusy.Visibility = Visible(_chart is null);
+        ShotsNote.Text = "";
+        var chart = await _shots.GetGameAsync(game.GameId, CancellationToken.None);
+        _chartLoading = false;
+        ShotsBusy.IsActive = false;
+        ShotsBusy.Visibility = Visibility.Collapsed;
+        _chart = chart ?? _chart;
+        ShotsNote.Text = _chart is null ? "Couldn't get the shots from NBA.com. Check your connection, then open this tab again."
+            : _chart.Shots.Count == 0 ? "NBA.com hasn't listed this game's shots yet."
+            : _chart.Missing > 0 ? $"NBA.com hasn't listed {(_chart.Missing == 1 ? "1 shot" : $"{_chart.Missing} shots")} yet." : "";
+        ShotsNote.Visibility = Visible(ShotsNote.Text.Length > 0);
+        ShotsColumns.Visibility = Visible(_chart is { Shots.Count: > 0 });
+        RenderShots(game);
+    }
+
+    private sealed record Shooter(int Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private void RenderShots(GameSummary game)
+    {
+        if (_chart is not { } chart) return;
+        _fillingShooters = true;
+        foreach (var (team, abbr, name, logo, title, box) in new[]
+        {
+            (game.AwayTeamId, game.AwayAbbr, game.AwayName, AwayShotsLogo, AwayShotsTitle, AwayShooter), (game.HomeTeamId, game.HomeAbbr, game.HomeName, HomeShotsLogo, HomeShotsTitle, HomeShooter),
+        })
+        {
+            (logo.TeamId, logo.Season, logo.Abbreviation, title.Text) = (team, game.Season, abbr, name);
+            var picked = (box.SelectedItem as Shooter)?.Id ?? 0;
+            var shooters = chart.Shots.Where(s => s.TeamId == team).GroupBy(s => s.PlayerId).OrderByDescending(g => g.Count())
+                .Select(g => new Shooter(g.Key, NameOf(g.Key))).Prepend(new Shooter(0, "All players")).ToList();
+            box.ItemsSource = shooters;
+            box.SelectedItem = shooters.FirstOrDefault(s => s.Id == picked) ?? shooters[0];
+        }
+        _fillingShooters = false;
+        ShowShots();
+    }
+
+    private string NameOf(int player) => ViewModel.Teams.SelectMany(t => t.Starters.Concat(t.Bench)).FirstOrDefault(r => r.PlayerId == player)?.Name ?? "A player";
+
+    private void ShowShots()
+    {
+        if (_chart is not { } chart || ViewModel.Game is not { } game) return;
+        foreach (var (team, name, box, court) in new[] { (game.AwayTeamId, game.AwayName, AwayShooter, AwayShots), (game.HomeTeamId, game.HomeName, HomeShooter, HomeShots) })
+        {
+            var who = box.SelectedItem as Shooter;
+            var shots = chart.Shots.Where(s => s.TeamId == team && (who is null or { Id: 0 } || s.PlayerId == who.Id)).ToList();
+            court.Show(chart with { Shots = shots }, every: true, who is { Id: > 0 } ? who.Name : name, who is null or { Id: 0 } ? NameOf : null);
+        }
+    }
+
+    private void Shooter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_fillingShooters) ShowShots();
     }
 
     private void MoreButton_Click(object sender, RoutedEventArgs e)

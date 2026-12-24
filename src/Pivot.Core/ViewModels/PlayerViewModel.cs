@@ -167,6 +167,9 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsFavourite { get; set; }
 
+    /// <summary>The seasons and season types with games.</summary>
+    public IEnumerable<(string Season, string Type)> Played => _games.Select(g => (g.Season, g.SeasonType)).Distinct();
+
     public string CurrentSeasonId => Seasons.Current(_today());
 
     public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,

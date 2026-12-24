@@ -159,6 +159,7 @@
                         <SelectorBarItem x:Name="OverviewTab" Text="Overview" />
                         <SelectorBarItem x:Name="CareerTab" Text="Career" />
                         <SelectorBarItem x:Name="LogTab" Text="Game log" />
+                        <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                     </SelectorBar>
                 </StackPanel>
             </controls:PageColumn>
@@ -472,6 +473,11 @@
                                     </ListView>
                                 </ScrollViewer>
                             </StackPanel>
+                        </Border>
+
+                        <!-- Shots: loaded the first time the tab is opened -->
+                        <Border x:Name="ShotsPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
+                            <controls:PlayerShots x:Name="Shots" />
                         </Border>
 
                         <!-- Game log -->

@@ -1,0 +1,134 @@
+using System.Text.Json;
+using Pivot.Core.Data;
+using Pivot.Core.Nba;
+using Pivot.Core.Shots;
+using Pivot.Core.Tests.Fakes;
+
+namespace Pivot.Core.Tests;
+
+public sealed class ShotTests : IDisposable
+{
+    private static readonly string[] ShotHeaders = ["PLAYER_ID", "TEAM_ID", "PERIOD", "MINUTES_REMAINING", "SECONDS_REMAINING", "SHOT_TYPE", "SHOT_ZONE_BASIC", "LOC_X", "LOC_Y", "SHOT_MADE_FLAG"];
+    private static readonly string[] LeagueHeaders = ["SHOT_ZONE_BASIC", "SHOT_ZONE_AREA", "FGA", "FGM"];
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-shots-{Guid.NewGuid():N}.db");
+    private readonly FakeStatsClient _client = new();
+    private readonly Clock _clock = new();
+    private int _answer = 3; // shots NBA.com lists
+
+    private PivotDb Open() => new($"Data Source={_path};Pooling=False");
+    private ShotChartService Service() => new(_client, Open, () => new DateOnly(2026, 12, 23), _clock);
+
+    public ShotTests()
+    {
+        using var db = Open();
+        db.Migrate();
+        db.UpsertPlayers([new(1, "A", 2020, 2026)]);
+        db.UpsertGames([new Game("N", "2026-27", "Regular Season", new(2026, 12, 1), 10, 20, 100, 90), new Game("O", "1995-96", "Regular Season", new(1996, 1, 1), 10, 20, 100, 90)]);
+        db.UpsertPlayerGameLines([new PlayerGameLine("N", 1, 10, 30, 7, 1, 0, 1, 1, 0, 0, 0, 0, 3, 3, 1, 1, 0, 0, 0)]);
+        _client.TablesWhen = c => c.Endpoint != "shotchartdetail" ? null :
+        [
+            Table("Shot_Chart_Detail", ShotHeaders, Enumerable.Range(0, _answer).Select(i => new object?[] { 1, 10, 4, 1, 30 + i, i == 0 ? "3PT Field Goal" : "2PT Field Goal", i == 0 ? "Left Corner 3" : "Restricted Area", -225 + i, 10, i % 2 }).ToArray()),
+            Table("LeagueAverages", LeagueHeaders, ["Mid-Range", "Center(C)", 10, 4], ["Mid-Range", "Left Side(L)", 30, 12], ["Restricted Area", "Center(C)", 100, 65]),
+        ];
+    }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" }) if (File.Exists(f)) File.Delete(f);
+    }
+
+    private static StatsTable Table(string name, string[] headers, params object?[][] rows) =>
+        new(name, headers, rows.Select(r => r.Select(v => JsonSerializer.SerializeToElement(v)).ToArray()).ToList());
+
+    [Fact]
+    public async Task Chart_IsFetchedOnce_ThenKept()
+    {
+        var chart = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;
+        Assert.Equal(new Shot(1, 10, -225, 10, false, true, ShotZone.LeftCorner, 4, 90), chart.Shots[0]);
+        Assert.Equal(new ZoneCount(16, 40), chart.League[ShotZone.MidRange]); // both sides
+        var again = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;
+        Assert.Equal(chart.Shots, again.Shots);
+        Assert.Equal(chart.League, again.League);
+        Assert.Single(_client.Calls);
+    }
+
+    [Fact]
+    public async Task Chart_ShortOfTheBoxScores_IsAskedForAgain_ButNotAtOnce()
+    {
+        _answer = 2;
+        Assert.Equal(1, (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!.Missing);
+        await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default);
+        Assert.Single(_client.Calls);
+        _clock.Now = _clock.Now.AddMinutes(11);
+        _answer = 3;
+        Assert.Equal((3, 0), await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default) is { } c ? (c.Shots.Count, c.Missing) : default);
+        Assert.Equal(2, _client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Offline_ShowsWhatIsKept_OrNothing()
+    {
+        _client.AlwaysThrow = new NbaApiException("offline", null);
+        Assert.Null(await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default));
+        Assert.Null(await Service().GetGameAsync("N", default));
+        _client.AlwaysThrow = null;
+        _answer = 2;
+        await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default);
+        _client.AlwaysThrow = new NbaApiException("offline", null);
+        _clock.Now = _clock.Now.AddDays(1);
+        Assert.Equal(2, (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!.Shots.Count);
+    }
+
+    [Fact]
+    public async Task Game_IsKept_AndNothingIsAskedBefore1996()
+    {
+        Assert.Equal(3, (await Service().GetGameAsync("N", default))!.Shots.Count);
+        Assert.Equal(3, (await Service().GetGameAsync("N", default))!.Shots.Count);
+        Assert.Equal(("N", "0"), (Assert.Single(_client.Calls).Parameters["GameID"], _client.Calls[0].Parameters["PlayerID"]));
+        Assert.Null(await Service().GetGameAsync("O", default));
+        Assert.Null(await Service().GetPlayerAsync(1, "1995-96", "Regular Season", default));
+        Assert.Single(_client.Calls);
+    }
+
+    [Fact]
+    public void Blob_RoundTrips_AndAnythingElseIsNotStored()
+    {
+        Shot[] shots = [new(2544, 1610612747, -249, -52, true, false, ShotZone.Backcourt, 7, 720), new(1, 2, 250, 880, false, true, ShotZone.AboveBreak, 1, 0)];
+        Assert.Equal(shots, ShotBlob.Read(ShotBlob.Write(shots)));
+        Assert.Null(ShotBlob.Read([1, 2, 3]));
+        Assert.Null(ShotBlob.Read([]));
+    }
+
+    [Fact]
+    public void HotSpots_HoldEveryNearShot_AndAreJudgedAgainstTheLeague()
+    {
+        var shots = Enumerable.Range(0, 40).Select(i => new Shot(1, 1, 0, 0, i < 32, false, ShotZone.AtRim, 1, 1))
+            .Append(new Shot(1, 1, 150, 100, false, false, ShotZone.MidRange, 1, 1)).Append(new Shot(1, 1, 0, 700, false, true, ShotZone.Backcourt, 1, 1)).ToList();
+        var league = new Dictionary<ShotZone, ZoneCount> { [ShotZone.AtRim] = new(65, 100), [ShotZone.MidRange] = new(42, 100) };
+        var spots = HotSpots.From(shots, league);
+        Assert.Equal(41, spots.Sum(s => s.Shots.Tried)); // not the heave
+        Assert.Equal((2, 1.0), (spots.MaxBy(s => s.Shots.Tried)!.Level, spots.MaxBy(s => s.Shots.Tried)!.Size));
+        var mid = spots.Single(s => s.Zone == ShotZone.MidRange);
+        Assert.Equal(-2, mid.Level);
+        Assert.True(Math.Sqrt(Math.Pow(mid.X - 150, 2) + Math.Pow(mid.Y - 100, 2)) <= HotSpots.Radius);
+        Assert.Empty(HotSpots.From([], league));
+        Assert.Equal(0, HotSpots.Level(null)); // no league figure: no judgement
+    }
+
+    [Fact]
+    public void Zones_GiveShareAndEdge()
+    {
+        Shot[] shots = [new(1, 1, 0, 0, true, false, ShotZone.AtRim, 1, 1), new(1, 1, 0, 0, false, false, ShotZone.AtRim, 1, 1), new(1, 1, 0, 260, true, true, ShotZone.AboveBreak, 1, 1), new(1, 1, 0, 260, true, true, ShotZone.AboveBreak, 1, 1)];
+        var lines = ShotZones.Lines(shots, new Dictionary<ShotZone, ZoneCount> { [ShotZone.AtRim] = new(6, 10) });
+        Assert.Equal([ShotZone.AtRim, ShotZone.AboveBreak], lines.Select(l => l.Zone));
+        Assert.Equal((0.5, -0.1), (lines[0].Share, Math.Round(lines[0].Edge!.Value, 3)));
+        Assert.Null(lines[1].Edge);
+    }
+}

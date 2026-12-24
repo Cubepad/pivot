@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
+using Pivot.Core.Shots;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
@@ -244,10 +245,47 @@ public sealed partial class ComparePage : Page
         LastSectionRepeater.ItemsSource = sections.Skip(left).ToList();
         LastSectionRepeater.Visibility = Visible(sections.Count > left);
         var showGames = ShowGames;
+        RenderShots();
         GamesList.ItemsSource = showGames ? GameItems(ViewModel.H2HData!.Games) : null;
         GamesList.MinWidth = showGames ? GamesRowWidth(ViewModel.Players.Count) : 0;
         LegendRepeater.ItemsSource = showGames ? _chips : null;
         UpdateChartColumn();
+    }
+
+    private string _shotsShown = "";
+
+    /// <summary>The hot spots of each player's season, fetched as needed. The same players and seasons aren't drawn again.</summary>
+    private void RenderShots()
+    {
+        var wanted = ViewModel.Mode == "Season" ? _chips.Where(c => ShotChartService.Has(c.Season)).ToList() : [];
+        ShotsCard.Visibility = Visible(wanted.Count > 0);
+        var key = string.Join("|", wanted.Select(c => $"{c.PlayerId} {c.Season}"));
+        if (wanted.Count == 0 || key == _shotsShown) return;
+        _shotsShown = key;
+        var places = new List<UIElement>();
+        foreach (var c in wanted)
+        {
+            var place = new Grid { MinHeight = 260, Children = { new ProgressRing { IsActive = true, Width = 32, Height = 32 } } };
+            places.Add(new StackPanel { Spacing = 8, Children = { new TextBlock { Text = $"{c.Name} \u00b7 {c.Season}", TextTrimming = TextTrimming.CharacterEllipsis }, place } });
+            _ = Fill(place, c);
+        }
+        ShotsRepeater.ItemsSource = places;
+
+        async Task Fill(Grid place, ChipItem c)
+        {
+            var chart = await ((App)Application.Current).Services.GetRequiredService<ShotChartService>().GetPlayerAsync(c.PlayerId, c.Season, Core.SeasonTypes.Regular, CancellationToken.None);
+            if (key != _shotsShown) return;
+            place.Children.Clear();
+            if (chart is null)
+            {
+                _shotsShown = ""; // the next change tries again
+                place.Children.Add(new TextBlock { Text = "Couldn't get the shots from NBA.com", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                return;
+            }
+            var court = new CourtChart();
+            place.Children.Add(court);
+            court.Show(chart, every: false, $"{c.Name}'s shots, {c.Season}");
+        }
     }
 
     /// <summary>Matches <see cref="GamesVisible"/>: head-to-head mode with at least one shared game.</summary>
