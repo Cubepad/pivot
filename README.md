@@ -4,13 +4,13 @@
 
 # Pivot
 
-**A fast, good-looking way to explore the NBA, from last night's games back to 1946.**
+**A fast, good-looking way to follow the NBA, from tonight's live games back to 1946.**
 
 A native Windows app. Free, with no account and no ads.
 
 </div>
 
-![Two Pivot windows in dark mode: the Boston Celtics' team page in front of a comparison between Shai Gilgeous-Alexander and Victor Wembanyama](docs/images/hero.png)
+![Pivot in dark mode: a live Thunder and Pelicans game with a chart of the lead, a mini window following Jared McCain's shots and stats, and Stephen Curry's page behind them](docs/images/hero.png)
 
 The numbers have always been out there, but often in pages that feel like spreadsheets. Pivot keeps every season on your own PC, so pages open right away, comparing players takes a couple of clicks, and it still works when you're offline.
 
@@ -18,9 +18,17 @@ The numbers have always been out there, but often in pages that feel like spread
 
 ### Start with your teams and players
 
-Star your favourites and Home opens on their next games and latest performances, followed by recent results and the standings.
+Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings.
 
-![Home, with games for two favourite teams and the latest lines from four favourite players](docs/images/home.png)
+![Home, with live scores for two favourite teams and the latest lines from four favourite players](docs/images/home.png)
+
+### Follow games live
+
+While a game is on, its page keeps up with it: the score, every player's stats and fouls, the lead chart, a performance score so far, and a map of every shot.
+
+Any player in a box score opens in a mini window that stays on top of your other windows, with their shots by quarter, stats, true shooting and performance score. Open one for each player you're watching.
+
+![A live Pacers and Suns game with both teams' shots, and a mini window on top with Devin Booker's shots and stats](docs/images/live.png)
 
 ### Compare players
 
@@ -38,30 +46,38 @@ Type a question like *"40 point games with 10 rebounds this season"* and get a t
 
 Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time.
 
-![A Nuggets win over the Clippers, with a chart of the lead and each team's best players](docs/images/game.png)
+![A Mavericks win over the Warriors, with the score by quarter, a chart of the lead and each team's best players](docs/images/game.png)
 
 ### Follow a whole season
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/player.png" alt="Luka Dončić's player page, with season averages, league ranks and a bar for every game"></td>
-    <td width="50%"><img src="docs/images/standings.png" alt="Eastern Conference standings with each team's last ten results"></td>
+    <td width="50%"><img src="docs/images/shots.png" alt="Stephen Curry's shot chart for the season, coloured by how he shoots from each spot compared with the league"></td>
   </tr>
   <tr>
-    <td><b>Players</b>: averages, league ranks, splits, career highs, awards, shot charts and every game</td>
-    <td><b>Standings</b>: by conference or the whole league, for any season</td>
+    <td><b>Players</b>: averages, league ranks, splits, career highs, awards and every game</td>
+    <td><b>Shot charts</b>: where a player shoots from, and how that compares with the league</td>
   </tr>
   <tr>
+    <td><img src="docs/images/standings.png" alt="Eastern Conference standings with each team's last ten results"></td>
     <td><img src="docs/images/playoffs.png" alt="The 2025-26 playoff bracket, won by the New York Knicks"></td>
-    <td><img src="docs/images/players.png" alt="The season's best players, ranked by performance score"></td>
   </tr>
   <tr>
+    <td><b>Standings</b>: by conference or the whole league, for any season</td>
     <td><b>Playoffs</b>: brackets, leaders and every champion</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/players.png" alt="The season's best players, ranked by performance score"></td>
+    <td><img src="docs/images/awards.png" alt="Advanced search listing every season LeBron James was an All-Star"></td>
+  </tr>
+  <tr>
     <td><b>Leaders</b>: rank players by any main stat, per game or in total</td>
+    <td><b>Awards and the draft</b>: search every winner, All-Star and pick</td>
   </tr>
 </table>
 
-While a game is on, its page keeps up with it: the score, every player's stats, fouls and performance score so far, the lead chart and the shot charts. Any player in a box score opens in a mini window that stays on top of other windows, with their shot chart by quarter, stats and performance score. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
 
 ## The performance score
 
@@ -91,7 +107,7 @@ Your stats, favourites and searches stay on your PC. Pivot goes online only to f
 |---|---|
 | App | C#, .NET 10, WinUI 3 (Windows App SDK) |
 | Storage | SQLite, on your PC |
-| Tests | xUnit, more than 1,400 of them |
+| Tests | xUnit, more than 1,500 of them |
 
 ```
 src/Pivot.App      the windows, pages and controls

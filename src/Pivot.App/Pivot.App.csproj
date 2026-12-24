@@ -5,7 +5,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Pivot.App</RootNamespace>
     <!-- Shown in Settings and on the .exe. Keep Package.appxmanifest the same. -->
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <Product>Pivot</Product>
     <AssemblyTitle>Pivot</AssemblyTitle>
     <Company>David Olaniyan</Company>
