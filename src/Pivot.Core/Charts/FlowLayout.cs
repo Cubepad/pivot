@@ -4,7 +4,7 @@ namespace Pivot.Core.Charts;
 
 /// <summary>
 /// Pixel geometry for a game-flow chart in a width × height box.
-/// <paramref name="Steps"/> is a step line: (x0,y0),(x1,y0),(x1,y1),(x2,y1)… ending at (width, y_last).
+/// <paramref name="Steps"/> is a step line: (x0,y0),(x1,y0),(x1,y1),(x2,y1)… ending at (width, y_last), or where the game has got to.
 /// </summary>
 public sealed record FlowGeometry(
     IReadOnlyList<(double X, double Y)> Steps,
@@ -44,11 +44,12 @@ public static class FlowLayout
         double Y(int margin) => zeroY - margin / scale * (height / 2);
 
         var steps = new List<(double X, double Y)>(pts.Count * 2);
+        var end = flow.Until is { } until ? X(until) : width;
         for (var i = 0; i < pts.Count; i++)
         {
             var y = Y(pts[i].Home - pts[i].Away);
             steps.Add((X(pts[i].Elapsed), y));
-            steps.Add((i + 1 < pts.Count ? X(pts[i + 1].Elapsed) : width, y));
+            steps.Add((i + 1 < pts.Count ? X(pts[i + 1].Elapsed) : end, y));
         }
 
         var marks = new List<(double X, string Label)>(flow.Periods);

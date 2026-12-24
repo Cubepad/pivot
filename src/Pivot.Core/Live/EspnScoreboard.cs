@@ -5,8 +5,8 @@ using Pivot.Core.Games;
 
 namespace Pivot.Core.Live;
 
-/// <summary>A game on ESPN's scoreboard, with NBA.com's team ids.</summary>
-public sealed record ScoreboardGame(int AwayTeamId, int HomeTeamId, int AwayPts, int HomePts, bool IsFinal, string Text);
+/// <summary>A game on ESPN's scoreboard, with NBA.com's team ids and ESPN's own id for the game.</summary>
+public sealed record ScoreboardGame(int AwayTeamId, int HomeTeamId, int AwayPts, int HomePts, bool IsFinal, string Text, string EventId = "");
 
 /// <summary>
 /// ESPN's public NBA scoreboard: a whole day in one answer, seconds behind play. NBA.com's own scoreboard trails by minutes,
@@ -44,7 +44,7 @@ public static class EspnScoreboard
     {
         var result = new List<ScoreboardGame>();
         foreach (var e in Items(root, "events"))
-            if (Game(e) is { } game) result.Add(game);
+            if (Game(e, Items(e, "competitions").FirstOrDefault(), Text(e, "id") ?? "") is { } game) result.Add(game);
         return result;
     }
 
@@ -52,16 +52,21 @@ public static class EspnScoreboard
     public static bool IsRefusal(Exception ex) =>
         ex is HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests };
 
-    private static ScoreboardGame? Game(JsonElement e)
+    internal static int? TeamId(string? espnId) => espnId is not null && Teams.TryGetValue(espnId, out var id) ? id : null;
+
+    /// <param name="e">What holds the status.</param>
+    /// <param name="competition">What holds the two teams.</param>
+    /// <param name="lastPeriod">The period to use when the status has none.</param>
+    internal static ScoreboardGame? Game(JsonElement e, JsonElement competition, string eventId, int lastPeriod = 0)
     {
         if (Property(e, "status") is not { } status || Property(status, "type") is not { } type) return null;
         var final = Property(type, "completed") is { ValueKind: JsonValueKind.True };
         if (!final && Text(type, "state") != "in") return null; // "post" without "completed" is a postponed game
-        if (Number(status, "period") is not { } p || p < 1) return null;
-        var period = (int)p;
+        var period = (int)(Number(status, "period") ?? lastPeriod);
+        if (period < 1) return null;
 
         (int Team, int Pts)? home = null, away = null;
-        foreach (var c in Items(Items(e, "competitions").FirstOrDefault(), "competitors"))
+        foreach (var c in Items(competition, "competitors"))
         {
             if (!Teams.TryGetValue(Text(c, "id") ?? "", out var team)
                 || !int.TryParse(Text(c, "score"), NumberStyles.None, CultureInfo.InvariantCulture, out var pts)) return null;
@@ -73,21 +78,21 @@ public static class EspnScoreboard
         string text;
         if (final) text = period > 4 ? "Final/OT" : "Final";
         else if (Text(type, "name") == "STATUS_HALFTIME") text = "Half-time";
-        else if (Number(status, "clock") is not { } clock) text = Clock.PeriodLabel(period);
+        else if ((Number(status, "clock") ?? EspnSummary.Seconds(Text(status, "displayClock"))) is not { } clock) text = Clock.PeriodLabel(period);
         else if (clock > 0) text = $"{Clock.PeriodLabel(period)} {Clock.Format((int)clock)}";
         else text = period == 2 ? "Half-time" : $"End of {Clock.PeriodLabel(period)}";
-        return new ScoreboardGame(a.Team, h.Team, a.Pts, h.Pts, final, text);
+        return new ScoreboardGame(a.Team, h.Team, a.Pts, h.Pts, final, text, eventId);
     }
 
-    private static JsonElement? Property(JsonElement e, string name) =>
+    internal static JsonElement? Property(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) ? v : null;
 
-    private static IEnumerable<JsonElement> Items(JsonElement e, string name) =>
+    internal static IEnumerable<JsonElement> Items(JsonElement e, string name) =>
         Property(e, name) is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
 
-    private static string? Text(JsonElement e, string name) =>
+    internal static string? Text(JsonElement e, string name) =>
         Property(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
 
-    private static double? Number(JsonElement e, string name) =>
+    internal static double? Number(JsonElement e, string name) =>
         Property(e, name) is { ValueKind: JsonValueKind.Number } v && v.TryGetDouble(out var n) ? n : null;
 }

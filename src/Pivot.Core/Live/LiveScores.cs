@@ -35,6 +35,9 @@ public sealed class LiveScores
     /// <summary>By game id. Replaced, never changed; empty when nothing is on.</summary>
     public IReadOnlyDictionary<string, LiveGame> Games { get; private set; } = new Dictionary<string, LiveGame>();
 
+    /// <summary>The user's Live scores switch.</summary>
+    public bool IsOn => _enabled();
+
     /// <summary>When the scoreboard last answered. Set through the dispatcher.</summary>
     public DateTimeOffset? CheckedAt { get; private set; }
 
@@ -120,8 +123,8 @@ public sealed class LiveScores
     {
         foreach (var b in board)
         {
-            if (b.AwayTeamId == g.AwayTeamId && b.HomeTeamId == g.HomeTeamId) return new LiveGame(g.GameId, b.IsFinal, b.AwayPts, b.HomePts, b.Text);
-            if (b.AwayTeamId == g.HomeTeamId && b.HomeTeamId == g.AwayTeamId) return new LiveGame(g.GameId, b.IsFinal, b.HomePts, b.AwayPts, b.Text);
+            if (b.AwayTeamId == g.AwayTeamId && b.HomeTeamId == g.HomeTeamId) return new LiveGame(g.GameId, b.IsFinal, b.AwayPts, b.HomePts, b.Text, b.EventId);
+            if (b.AwayTeamId == g.HomeTeamId && b.HomeTeamId == g.AwayTeamId) return new LiveGame(g.GameId, b.IsFinal, b.HomePts, b.AwayPts, b.Text, b.EventId);
         }
         return null;
     }

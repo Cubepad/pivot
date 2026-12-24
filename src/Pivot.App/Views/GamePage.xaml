@@ -69,7 +69,7 @@
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
                             <controls:StatRowPanel>
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
-                                <Button Tag="SCORE" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="SCORE" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind ScoreVisibility}" />
                                 <Button Tag="MIN" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="PTS" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="REB" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
@@ -82,7 +82,7 @@
                                 <Button Tag="STL" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="BLK" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="TOV" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                <Button Tag="PF" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                <Button Tag="PF" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind FoulsVisibility}" />
                             </controls:StatRowPanel>
                             </Border>
                             <ItemsRepeater ItemsSource="{x:Bind Lines}">
@@ -98,7 +98,7 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <controls:SaveToggle Grid.Column="2" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
-                                                                         Subject="{x:Bind SaveSubject}" Visibility="{x:Bind LinkVisibility}" VerticalAlignment="Center" />
+                                                                         Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
                                                     <Button Content="+" Tag="{x:Bind}" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
                                                             Padding="0" Width="26" Height="24" VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
                                                             AutomationProperties.Name="{x:Bind AddLabel}" />
@@ -117,9 +117,9 @@
                                                         </Grid>
                                                     </HyperlinkButton>
                                                     <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
-                                                               FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                               FontSize="{x:Bind PlainNameSize}" FontWeight="{x:Bind Weight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
-                                                <Grid>
+                                                <Grid Visibility="{x:Bind ScoreVisibility}">
                                                     <controls:ScoreBadge Score="{x:Bind Score}" HorizontalAlignment="Right" Visibility="{x:Bind LinkVisibility}" />
                                                 </Grid>
                                                 <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
@@ -134,7 +134,7 @@
                                                 <TextBlock Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                                 <TextBlock Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
                                                 <TextBlock Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind FoulsVisibility}" />
                                             </controls:StatRowPanel>
                                             </Border>
                                     </DataTemplate>
@@ -240,6 +240,9 @@
                             <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                         </SelectorBar>
 
+                        <TextBlock x:Name="LiveNoteText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular"
+                                   TextWrapping="Wrap" Visibility="Collapsed" />
+
                         <StackPanel x:Name="OverviewPanel" Spacing="16">
                             <Border x:Name="LineScoreCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
                                 <controls:LineScoreTable x:Name="LineScore" />
@@ -295,9 +298,9 @@
                                                                         <ColumnDefinition Width="40" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
-                                                                    <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Size="16" />
+                                                                    <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Size="16" Visibility="{x:Bind SaveVisibility}" />
                                                                     <controls:SaveToggle Grid.Column="6" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
-                                                                                         Subject="{x:Bind SaveSubject}" VerticalAlignment="Center" />
+                                                                                         Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
                                                                     <controls:Headshot PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" Size="44"
                                                                                        VerticalAlignment="Center" />
                                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click" Padding="0"

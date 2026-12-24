@@ -74,6 +74,7 @@ internal static class AppServices
             a => ui.TryEnqueue(() => a()),
             enabled: () => sp.GetRequiredService<AppSettings>().LiveScores,
             fetchResults: () => sp.GetRequiredService<AppSettings>().FetchResults));
+        services.AddTransient(sp => new LiveBoxFeed((id, ct) => EspnSummary.GetAsync(sp.GetRequiredService<HttpClient>(), id, ct)));
 
         services.AddTransient(sp => new StandingsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -172,7 +173,7 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<GameDetailsService>(),
             a => ui.TryEnqueue(() => a()),
-            live: sp.GetRequiredService<LiveScores>()));
+            live: sp.GetRequiredService<LiveScores>(), feed: sp.GetRequiredService<LiveBoxFeed>()));
 
         services.AddTransient(sp => new TeamViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

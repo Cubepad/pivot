@@ -89,6 +89,8 @@ public static class GameAnalysis
         var pts = flow.Points;
         for (var p = 1; p <= flow.Periods; p++)
         {
+            // A game that is on has no scores yet for periods to come.
+            if (p > 1 && flow.Until is { } until && until <= Clock.Elapsed(p, Clock.PeriodLength(p))) break;
             // Points are in time order: advance to the last point of period p.
             var h = prevH;
             var a = prevA;

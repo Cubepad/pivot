@@ -940,6 +940,18 @@ public sealed partial class PivotDb : IDisposable
         return ReadTeamGames(cmd);
     }
 
+    /// <summary>Everyone listed for this season or the one before, with the team of their last game (0 without one).</summary>
+    public IReadOnlyList<(int PlayerId, string Name, int TeamId)> GetCurrentPlayers(int startYear)
+    {
+        using var cmd = Cmd("SELECT pl.player_id, pl.name, COALESCE((SELECT l.team_id FROM player_game_lines l JOIN games g ON g.game_id = l.game_id " +
+            "WHERE l.player_id = pl.player_id ORDER BY g.date DESC LIMIT 1), 0) FROM players pl WHERE pl.to_year >= $year");
+        cmd.Set("$year", startYear - 1);
+        using var r = cmd.ExecuteReader();
+        var list = new List<(int, string, int)>();
+        while (r.Read()) list.Add((r.GetInt32(0), r.GetString(1), r.GetInt32(2)));
+        return list;
+    }
+
     public IReadOnlyList<RosterLine> GetRoster(int teamId, string season) => ReadRoster(season, "p.team_id", teamId);
 
     /// <summary>One player's regular season with every team they had; null without a game.</summary>

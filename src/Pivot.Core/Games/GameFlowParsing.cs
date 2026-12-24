@@ -132,6 +132,10 @@ public static partial class GameFlowParsing
         return list;
     }
 
+    /// <summary>The score after each play of any source; null without a basket.</summary>
+    internal static GameFlow? FromScores(IEnumerable<(int Period, int Remaining, int Home, int Away)> plays) =>
+        Build(plays.Select((p, i) => new Raw(p.Period, p.Remaining, p.Home, p.Away, i)).ToList());
+
     /// <summary>Plays in game-clock order (event numbers are not reliably in time order); ties keep the response order.</summary>
     private static GameFlow? Build(List<Raw> raws)
     {

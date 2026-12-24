@@ -1,0 +1,265 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Pivot.Core.Charts;
+using Pivot.Core.Data;
+using Pivot.Core.Games;
+using Pivot.Core.Live;
+using Pivot.Core.Tests.Fakes;
+using Pivot.Core.ViewModels;
+
+namespace Pivot.Core.Tests;
+
+public sealed class LiveBoxTests : IDisposable
+{
+    private const int Bos = 1610612738, Lal = 1610612747;
+    private static readonly DateTimeOffset Tip = new(2025, 2, 9, 0, 30, 0, TimeSpan.Zero);
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"pivot-livebox-{Guid.NewGuid():N}.db");
+    private readonly MovingTime _clock = new() { Now = Tip.AddHours(1) };
+    private string _json = Summary();
+    private Exception? _fails;
+    private int _asked;
+    private bool _on = true;
+
+    private sealed class MovingTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    public LiveBoxTests()
+    {
+        using var db = Open();
+        db.Migrate();
+        db.UpsertTeamSeasons([new TeamSeason(Bos, "2024-25", "Boston", "Celtics", "BOS"), new TeamSeason(Lal, "2024-25", "Los Angeles", "Lakers", "LAL")]);
+        db.UpsertPlayers([new Player(1, "Luka Dončić", 2018, 2024), new Player(2, "Jaylen Brown", 2016, 2024), new Player(3, "Old Timer", 1990, 1999)]);
+        db.UpsertSchedule([new ScheduledGame("G1", "2024-25", "Regular Season", new DateOnly(2025, 2, 8), Bos, Lal, Tip, GameStatus.Scheduled)]);
+    }
+
+    public void Dispose()
+    {
+        foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
+            if (File.Exists(f)) File.Delete(f);
+    }
+
+    private PivotDb Open() => new($"Data Source={_path};Pooling=False");
+
+    private const string InPlay = """{"displayClock":"4:21","period":3,"type":{"name":"STATUS_IN_PROGRESS","state":"in","completed":false}}""";
+    private const string Over = """{"type":{"name":"STATUS_FINAL","state":"post","completed":true}}""";
+
+    private static string Summary(string status = InPlay, int away = 5, int home = 2) => $$$$"""
+        {"header":{"id":"77","competitions":[{"status":{{{{status}}}},"competitors":[
+          {"id":"2","homeAway":"home","score":"{{{{home}}}}"},{"id":"13","homeAway":"away","score":"{{{{away}}}}"}]}]},
+         "boxscore":{"players":[
+          {"team":{"id":"13"},"statistics":[{"names":["MIN","PTS","FG","3PT","FT","REB","AST","TO","STL","BLK","OREB","DREB","PF","+/-"],"athletes":[
+            {"athlete":{"displayName":"Luka Doncic Jr.","position":{"abbreviation":"PG"}},"starter":true,"didNotPlay":false,"stats":["24","5","2-3","1-2","0-0","7","4","1","2","0","1","6","3","+3"]},
+            {"athlete":{"displayName":"Brand New"},"starter":false,"didNotPlay":false,"stats":["--","0","0-0","0-0","0-0","0","0","0","0","0","0","0","0","0"]},
+            {"athlete":{"displayName":"Old Timer"},"starter":false,"didNotPlay":true,"stats":[]}]}]},
+          {"team":{"id":"2"},"statistics":[{"names":["MIN","PTS","FG","PF","+/-"],"athletes":[
+            {"athlete":{"displayName":"Jaylen Brown","position":{"abbreviation":"F"}},"starter":true,"didNotPlay":false,"stats":["25","2","1-4","2","-3"]}]}]}]},
+         "plays":[
+          {"period":{"number":1},"clock":{"displayValue":"12:00"},"homeScore":0,"awayScore":0},
+          {"period":{"number":1},"clock":{"displayValue":"11:40"},"homeScore":0,"awayScore":3},
+          {"period":{"number":2},"clock":{"displayValue":"30.4"},"homeScore":2,"awayScore":3},
+          {"period":{"number":3},"clock":{"displayValue":"4:30"},"homeScore":2,"awayScore":5},
+          {"period":{"number":3},"clock":{"displayValue":"4:21"},"homeScore":2,"awayScore":5}]}
+        """;
+
+    private static LiveBox? Parse(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return EspnSummary.Parse(doc.RootElement);
+    }
+
+    private LiveBoxFeed Feed() => new((id, _) =>
+    {
+        Assert.Equal("77", id);
+        _asked++;
+        return _fails is null ? Task.FromResult(Parse(_json)) : Task.FromException<LiveBox?>(_fails);
+    }, _clock);
+
+    private async Task<(GameViewModel, LiveScores)> Follow()
+    {
+        var live = new LiveScores((_, _) => Task.FromResult<IReadOnlyList<ScoreboardGame>>([new ScoreboardGame(Lal, Bos, 3, 2, false, "Q3 4:40", "77")]),
+            Open, () => Task.CompletedTask, time: _clock, enabled: () => _on);
+        await live.TickAsync();
+        var vm = new GameViewModel(Open, new GameDetailsService(new FakeStatsClient(), Open), zone: TimeZoneInfo.Utc, culture: CultureInfo.InvariantCulture, live: live, feed: Feed());
+        vm.Load("G1");
+        return (vm, live);
+    }
+
+    [Fact]
+    public void Reads_the_score_the_players_and_the_plays()
+    {
+        var box = Parse(Summary())!;
+        Assert.Equal(new ScoreboardGame(Lal, Bos, 5, 2, false, "Q3 4:21", "77"), box.Score);
+        Assert.Equal(["Luka Doncic Jr.", "Brand New", "Jaylen Brown"], box.Players.Select(p => p.Name)); // not the one who didn't play
+        var luka = box.Players[0];
+        Assert.True(luka.Starter);
+        Assert.Equal("G", luka.Position);
+        Assert.Equal(new PlayerGameLine("", 0, Lal, 24, 5, 7, 1, 6, 4, 2, 0, 1, 3, 2, 3, 1, 2, 0, 0, 3), luka.Line);
+        Assert.Null(box.Players[1].Line.Min);
+        Assert.Null(box.Players[2].Line.Reb); // a column ESPN left out isn't a zero
+        Assert.Equal(-3, box.Players[2].Line.PlusMinus);
+
+        Assert.Equal([(0, 0), (3, 0), (3, 2), (5, 2)], box.Flow!.Points.Select(p => (p.Away, p.Home)));
+        Assert.Equal(Clock.Elapsed(3, 261), box.Flow.Until);
+    }
+
+    [Fact]
+    public void A_finished_game_takes_its_period_from_the_plays_and_an_unstarted_one_is_nothing()
+    {
+        var box = Parse(Summary(Over))!;
+        Assert.True(box.Score.IsFinal);
+        Assert.Equal("Final", box.Score.Text);
+        Assert.Null(box.Flow!.Until);
+        Assert.Null(Parse(Summary("""{"type":{"name":"STATUS_SCHEDULED","state":"pre","completed":false}}""")));
+        Assert.Null(Parse("{}"));
+        Assert.Null(Parse("[1]"));
+        Assert.Null(Parse("""{"header":{"competitions":3},"plays":[1,null],"boxscore":[]}"""));
+    }
+
+    [Fact]
+    public void A_basket_the_plays_dont_have_yet_is_added_at_the_current_clock()
+    {
+        var flow = Parse(Summary(away: 7).Replace("4:21\",\"period", "4:10\",\"period"))!.Flow!;
+        Assert.Equal(new ScorePoint(3, Clock.Elapsed(3, 250), "4:10", 2, 7), flow.Points[^1]);
+        Assert.Equal(Clock.Elapsed(3, 250), flow.Until);
+        Assert.Equal((5, 2), Parse(Summary(Over, away: 7))!.Flow!.Points.Select(p => (p.Away, p.Home)).Last());
+    }
+
+    [Theory]
+    [InlineData("Luka Dončić", "luka doncic")]
+    [InlineData("P.J. Washington Jr.", "pj washington")]
+    [InlineData("Shai Gilgeous-Alexander", "shai gilgeous alexander")]
+    [InlineData("Trey Murphy III", "trey murphy")]
+    [InlineData("De'Aaron Fox", "deaaron fox")]
+    public void Names_are_compared_without_what_the_sources_write_differently(string name, string key) => Assert.Equal(key, EspnSummary.NameKey(name));
+
+    [Theory]
+    [InlineData("11:18", 678)]
+    [InlineData("45.3", 45)]
+    [InlineData("0.0", 0)]
+    [InlineData("", null)]
+    [InlineData("x:10", null)]
+    public void Clocks_become_seconds(string text, int? seconds) => Assert.Equal(seconds, EspnSummary.Seconds(text));
+
+    [Fact]
+    public void The_chart_and_the_quarters_stop_where_the_game_has_got_to()
+    {
+        var flow = Parse(Summary())!.Flow!;
+        var g = FlowLayout.Build(flow, 2880, 100);
+        Assert.Equal(flow.Until!.Value, g.Steps[^1].X, 3);
+        var line = GameAnalysis.Summarize(flow).LineScore;
+        Assert.Equal(["Q1", "Q2", "Q3"], line.PeriodLabels);
+        Assert.Equal([3, 0, 2], line.Away);
+        // Between quarters the next one hasn't begun.
+        Assert.Equal(["Q1"], GameAnalysis.Summarize(flow with { Until = 720 }).LineScore.PeriodLabels);
+        Assert.Equal(4, GameAnalysis.Summarize(flow with { Until = null }).LineScore.PeriodLabels.Count);
+    }
+
+    [Fact]
+    public async Task The_page_shows_the_box_score_of_a_game_that_is_on()
+    {
+        var (vm, _) = await Follow();
+        Assert.Equal(GameViewModel.BeforeTipOff, vm.FlowMessage);
+        await vm.FollowAsync();
+
+        Assert.Equal("LAL 5 \u2013 BOS 2", vm.HeaderText); // newer than the scoreboard's 3
+        Assert.EndsWith("Q3 4:21", vm.SubText);
+        Assert.StartsWith("Live from ESPN, updated", vm.LiveNote);
+        var lakers = vm.Teams[0];
+        Assert.Equal((1, "Luka Dončić", "24", "2-3", (double?)null), (lakers.Starters[0].PlayerId, lakers.Starters[0].Name, lakers.Starters[0].Min, lakers.Starters[0].Fg, lakers.Starters[0].Score));
+        Assert.Equal("Brand New", lakers.Bench[0].Name);
+        Assert.True(lakers.Bench[0].PlayerId < 0); // can't be opened
+        Assert.Equal(5, lakers.Totals.Pts);
+        Assert.Equal([1, 2], vm.TopPlayers.Select(t => t[0].PlayerId));
+        Assert.NotNull(vm.Flow);
+        Assert.Null(vm.FlowMessage);
+        using var db = Open();
+        Assert.Empty(db.GetBoxScore("G1")); // shown, never stored
+    }
+
+    [Fact]
+    public async Task A_sync_that_brings_no_result_keeps_the_box_score_and_one_that_does_replaces_it()
+    {
+        var (vm, _) = await Follow();
+        await vm.FollowAsync();
+        vm.Refresh();
+        Assert.Equal(2, vm.Teams.Count);
+        Assert.NotNull(vm.Flow);
+
+        using (var db = Open())
+        {
+            db.UpsertGames([new Game("G1", "2024-25", "Regular Season", new DateOnly(2025, 2, 8), Bos, Lal, 100, 110)]);
+            db.UpsertPlayerGameLines([new PlayerGameLine("G1", 1, Lal, 36, 40, 5, 1, 4, 5, 1, 1, 2, 2, 10, 20, 2, 6, 2, 3, 10)]);
+        }
+        vm.Refresh();
+        await vm.LastLoad!;
+        Assert.Equal("LAL 110 \u2013 BOS 100", vm.HeaderText);
+        Assert.Equal("", vm.LiveNote);
+        Assert.Equal(40, vm.Teams[0].Starters.Concat(vm.Teams[0].Bench).Single().Pts);
+        await vm.FollowAsync();
+        Assert.Equal(1, _asked);
+    }
+
+    [Fact]
+    public async Task Asks_at_most_every_ten_seconds_and_backs_off_after_failures()
+    {
+        var feed = Feed();
+        Assert.True(await feed.TickAsync("77"));
+        Assert.False(await feed.TickAsync("77"));
+        Assert.Equal(1, _asked);
+        _fails = new HttpRequestException("no network");
+        _clock.Now += LiveBoxFeed.Interval;
+        await feed.TickAsync("77"); // fails: 30 s
+        _clock.Now += LiveBoxFeed.Interval;
+        await feed.TickAsync("77");
+        Assert.Equal(2, _asked);
+        _clock.Now += LiveBoxFeed.Interval;
+        _fails = new HttpRequestException("slow down", null, HttpStatusCode.TooManyRequests);
+        await feed.TickAsync("77"); // fails: 60 s
+        Assert.Equal(3, _asked);
+        Assert.NotNull(feed.Box);
+        Assert.False(feed.IsStale);
+        _clock.Now += TimeSpan.FromMinutes(3);
+        Assert.True(feed.IsStale);
+        _fails = null;
+        Assert.True(await feed.TickAsync("77"));
+        Assert.False(feed.IsStale);
+    }
+
+    [Fact]
+    public async Task After_the_final_whistle_it_stops_asking()
+    {
+        _json = Summary(Over);
+        var feed = Feed();
+        await feed.TickAsync("77");
+        _clock.Now += TimeSpan.FromHours(1);
+        await feed.TickAsync("77");
+        Assert.Equal(1, _asked);
+        Assert.False(feed.IsStale);
+    }
+
+    [Fact]
+    public async Task An_old_answer_says_so_and_switching_live_scores_off_removes_it()
+    {
+        var (vm, live) = await Follow();
+        await vm.FollowAsync();
+        _fails = new HttpRequestException("no network");
+        _clock.Now += TimeSpan.FromMinutes(4);
+        await vm.FollowAsync();
+        Assert.True(vm.LiveIsStale);
+        Assert.StartsWith("Out of date", vm.LiveNote);
+        Assert.Equal(2, vm.Teams.Count);
+
+        _on = false;
+        await live.TickAsync();
+        vm.ShowLive();
+        Assert.Empty(vm.Teams);
+        Assert.Null(vm.Live);
+        Assert.Equal("", vm.LiveNote);
+        Assert.Equal(GameViewModel.NoBoxScoreMessage, vm.FlowMessage);
+    }
+}

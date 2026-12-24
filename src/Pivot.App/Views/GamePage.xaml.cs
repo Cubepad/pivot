@@ -34,17 +34,28 @@ public sealed record BoxLineItem(
     string GameId = "", double Score = double.NaN)
 {
     public string SaveSubject => $"{Name}'s performance";
+
+    /// <summary>A performance is there to save once the game is over: a live one comes without the game's id.</summary>
+    public Visibility SaveVisibility => GameId.Length > 0 ? LinkVisibility : Visibility.Collapsed;
+
+    /// <summary>A game that is on has no performance scores yet; its fouls take their place.</summary>
+    public Visibility ScoreVisibility => GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FoulsVisibility => GameId.Length > 0 ? MoreVisibility : Visibility.Visible;
+
+    /// <summary>The totals stand out; a player who can't be opened looks like the others.</summary>
+    public double PlainNameSize => PlayerId == 0 ? 16 : 14;
 }
 
 /// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
 public sealed record BoxTeamItem(
     int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines,
-    Visibility MoreVisibility, double MinWidth);
+    Visibility MoreVisibility, double MinWidth, Visibility ScoreVisibility, Visibility FoulsVisibility);
 
 /// <summary>One of a team's top scorers.</summary>
 public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId, double Score)
 {
     public string SaveSubject => $"{Name}'s performance";
+    public Visibility SaveVisibility => GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 }
 
 /// <summary>A team's top scorers.</summary>
@@ -87,6 +98,9 @@ public sealed partial class GamePage : Page, IPageState
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
         SetBoxBreakpoint();
+        _follow = DispatcherQueue.CreateTimer();
+        _follow.Interval = LiveBoxFeed.Interval;
+        _follow.Tick += (_, _) => Follow();
         // The shell and the live scores outlive this page: listen to them only while loaded.
         Loaded += (_, _) =>
         {
@@ -95,6 +109,8 @@ public sealed partial class GamePage : Page, IPageState
             _live.Changed -= OnLiveChanged;
             _live.Changed += OnLiveChanged;
             ViewModel.ShowLive();
+            Follow();
+            _follow.Start();
             if (!_entered && !_restored)
             {
                 Motion.Fade(Surface, 200);
@@ -108,6 +124,7 @@ public sealed partial class GamePage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
+            _follow.Stop();
             _note.Stop();
         };
         MoreButton.IsChecked = services.GetRequiredService<AppSettings>().FullBoxScores;
@@ -151,7 +168,25 @@ public sealed partial class GamePage : Page, IPageState
         _scroll.Request(s.Scroll);
     }
 
-    private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _follow;
+
+    /// <summary>The box score of a game that is on, only while the window can be seen.</summary>
+    private void Follow()
+    {
+        if (XamlRoot is { IsHostVisible: true }) _ = FollowNow();
+
+        async Task FollowNow()
+        {
+            try { await ViewModel.FollowAsync(); }
+            catch (Exception ex) { App.Log(ex, "Showing the live box score failed"); }
+        }
+    }
+
+    private void OnLiveChanged(object? sender, EventArgs e)
+    {
+        ViewModel.ShowLive();
+        if (ViewModel.Teams.Count == 0) Follow(); // the game has just started
+    }
 
     /// <summary>A game that was live may have its result now.</summary>
     private void OnSyncCompleted(object? sender, EventArgs e)
@@ -173,6 +208,12 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.LabelText):
             case nameof(GameViewModel.Arena):
                 RenderHeader();
+                break;
+            case nameof(GameViewModel.LiveNote):
+            case nameof(GameViewModel.LiveIsStale):
+                RenderHeader();
+                LiveNoteText.Text = ViewModel.LiveNote;
+                LiveNoteText.Visibility = Visible(ViewModel.LiveNote.Length > 0);
                 break;
             case nameof(GameViewModel.Summary):
                 RenderLineScore();
@@ -228,7 +269,7 @@ public sealed partial class GamePage : Page, IPageState
         var live = ViewModel.Live; // only for a game without a result
         var (awayPts, homePts) = (game.AwayPts ?? live?.AwayPts, game.HomePts ?? live?.HomePts);
         var final = game.HomePts != null && game.AwayPts != null || live is { IsFinal: true };
-        LiveDot.Visibility = Visible(live is { IsFinal: false });
+        LiveDot.Visibility = Visible(live is { IsFinal: false } && !ViewModel.LiveIsStale);
         AwayLogo.TeamId = game.AwayTeamId;
         AwayLogo.Season = game.Season;
         AwayLogo.Abbreviation = game.AwayAbbr;
@@ -262,9 +303,9 @@ public sealed partial class GamePage : Page, IPageState
         var line = ViewModel.Summary?.LineScore;
         var show = game != null && line is { PeriodLabels.Count: > 0 };
         LineScoreCard.Visibility = Visible(show);
-        if (show)
-            LineScore.Show(new LineScoreTeam(game!.AwayTeamId, game.AwayAbbr, game.AwayName, game.AwayPts),
-                new LineScoreTeam(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.HomePts), game.Season, line!);
+        if (show) // the plays of a game that is on can be a basket behind its score: the total is the quarters'
+            LineScore.Show(new LineScoreTeam(game!.AwayTeamId, game.AwayAbbr, game.AwayName, game.AwayPts ?? line!.Away.Sum()),
+                new LineScoreTeam(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.HomePts ?? line!.Home.Sum()), game.Season, line!);
     }
 
     private void RenderLeaders()
@@ -273,12 +314,15 @@ public sealed partial class GamePage : Page, IPageState
         var teams = game == null || ViewModel.TopPlayers.Count < 2 ? []
             : new[]
             {
-                Leaders(game.GameId, game.AwayTeamId, game.AwayAbbr, game.AwayName, game.Season, ViewModel.TopPlayers[0]),
-                Leaders(game.GameId, game.HomeTeamId, game.HomeAbbr, game.HomeName, game.Season, ViewModel.TopPlayers[1]),
+                Leaders(SaveId(game), game.AwayTeamId, game.AwayAbbr, game.AwayName, game.Season, ViewModel.TopPlayers[0]),
+                Leaders(SaveId(game), game.HomeTeamId, game.HomeAbbr, game.HomeName, game.Season, ViewModel.TopPlayers[1]),
             }.Where(t => t.Players.Count > 0).ToArray();
         LeadersRepeater.ItemsSource = teams;
         LeadersCard.Visibility = Visible(teams.Length > 0);
     }
+
+    /// <summary>The game's id once a performance in it can be saved.</summary>
+    private static string SaveId(GameSummary? game) => game != null && GameStatusText.Played(game) ? game.GameId : "";
 
     private static LeadersItem Leaders(string gameId, int teamId, string abbr, string name, string season, IReadOnlyList<TopPlayer> players) =>
         new(teamId, season, abbr, string.IsNullOrEmpty(name) ? abbr : name, players.Select(p => new LeaderItem(p.PlayerId, p.Name,
@@ -291,7 +335,7 @@ public sealed partial class GamePage : Page, IPageState
         var played = ViewModel.Teams.Count > 0;
         Tabs.Visibility = Visible(played);
         var box = played && Tabs.SelectedItem == BoxTab;
-        ShotsTab.Visibility = Visible(ViewModel.Game is { } game && ShotChartService.Has(game.Season));
+        ShotsTab.Visibility = Visible(ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
         var shots = played && Tabs.SelectedItem == ShotsTab;
         OverviewPanel.Visibility = Visible(!box && !shots);
         BoxPanel.Visibility = Visible(box);
@@ -344,7 +388,7 @@ public sealed partial class GamePage : Page, IPageState
         var game = ViewModel.Game;
         var theme = ActualTheme;
         var more = Visible(MoreButton.IsChecked == true);
-        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, _sort)).ToList();
+        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, Sorted)).ToList();
         BoxHint.Text = ViewModel.Teams.Any(t => t.StartersKnown) ? "G, F and C mark the starters. Click a heading to sort." : "Click a heading to sort.";
         foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
         {
@@ -372,14 +416,14 @@ public sealed partial class GamePage : Page, IPageState
         var fill = TeamBand.Fill(accent, theme == ElementTheme.Dark);
         var bandBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, fill.R, fill.G, fill.B));
 
-        var gameId = game?.GameId ?? "";
+        var gameId = SaveId(game);
         var starters = team.StartersKnown ? team.Starters.Select(p => p.PlayerId).ToHashSet() : [];
         var lines = sort.Order(team.Starters.Concat(team.Bench))
             .Select(r => Line(r, totals: false, accentBrush, more, gameId, starters.Contains(r.PlayerId))).ToList();
         lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
         return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
-            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells));
+            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells), Visible(gameId.Length > 0), gameId.Length > 0 ? more : Visibility.Visible);
     }
 
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
@@ -390,8 +434,8 @@ public sealed partial class GamePage : Page, IPageState
             StatFormat.Spoken(r.Reb, "rebounds") + StatFormat.Spoken(r.Ast, "assists") + StatFormat.Spoken(r.Stl, "steals") + StatFormat.Spoken(r.Blk, "blocks") +
             StatFormat.Spoken(r.Tov, "turnovers") + StatFormat.Spoken(r.Pf, "fouls") +
             $", field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, {(r.Ts is null ? "" : $"true shooting {ts} percent, ")}plus-minus {r.PlusMinus}";
-        // The totals row (PlayerId 0) is plain text; every player links, even one shown by id (the Player page copes).
-        var link = !totals && r.PlayerId != 0;
+        // The totals row (PlayerId 0) and a player Pivot doesn't know (below 0) are plain text; every other player links.
+        var link = !totals && r.PlayerId > 0;
         return new BoxLineItem(r.PlayerId, r.Name, starter ? "\u2002" + (r.Position.Length > 0 ? r.Position : "Starter") : "", r.Min, N(r.Pts), N(r.Reb), N(r.Ast), N(r.Stl), N(r.Blk), N(r.Tov), N(r.Pf),
             r.Fg, r.Fg3, r.Ft, ts, r.PlusMinus,
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
@@ -415,15 +459,18 @@ public sealed partial class GamePage : Page, IPageState
         if (sender is Button button && _headings.Add(button)) FillHeading(button);
     }
 
+    /// <summary>A game that is on has no performance scores to sort by: points, until a heading is picked.</summary>
+    private PlayerSort Sorted => _sort == PlayerSort.Default && SaveId(ViewModel.Game).Length == 0 ? _sort.By("PTS") : _sort;
+
     private void FillHeading(Button heading)
     {
-        if (heading.Tag is string key) SortHeading.Fill(heading, _sort, key, key == "PM" ? "+/\u2212" : key);
+        if (heading.Tag is string key) SortHeading.Fill(heading, Sorted, key, key == "PM" ? "+/\u2212" : key);
     }
 
     private void SortHeader_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string key }) return;
-        _sort = _sort.By(key);
+        _sort = Sorted.By(key);
         RenderBox();
     }
 
@@ -535,7 +582,7 @@ public sealed partial class GamePage : Page, IPageState
 
     private void PlayerLink_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: int id } && id != 0) _navigator.Go("Player", id);
+        if (sender is FrameworkElement { Tag: int id } && id > 0) _navigator.Go("Player", id);
     }
 
     private void AwayNameLink_Click(object sender, RoutedEventArgs e)

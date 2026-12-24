@@ -5,7 +5,8 @@ namespace Pivot.Core.Games;
 public sealed record ScorePoint(int Period, int Elapsed, string Clock, int Home, int Away);
 
 /// <summary>Score changes over a game. <c>Points[0]</c> is 0–0 at Elapsed 0.</summary>
-public sealed record GameFlow(IReadOnlyList<ScorePoint> Points, int Periods);
+/// <param name="Until">How many seconds of a game that is on have been played; null once it is over.</param>
+public sealed record GameFlow(IReadOnlyList<ScorePoint> Points, int Periods, int? Until = null);
 
 /// <summary>Game clock rules: periods 1–4 last 720 s, each overtime 300 s.</summary>
 public static class Clock

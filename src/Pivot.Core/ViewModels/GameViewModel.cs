@@ -17,8 +17,8 @@ public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOn
 
 /// <summary>
 /// A game's page: box score from SQLite, then starters and game flow fetched (or cached) in the background. A game
-/// without both scores (scheduled, live, or final but not synced yet) shows its matchup and status only and fetches
-/// nothing, so the play-by-play cache is never marked unavailable before the game is played.
+/// without both scores (scheduled, live, or final but not synced yet) fetches nothing from NBA.com, so the play-by-play cache
+/// is never marked unavailable before the game is played. While it is on, <see cref="FollowAsync"/> shows ESPN's box score.
 /// </summary>
 public partial class GameViewModel : ObservableObject
 {
@@ -26,6 +26,7 @@ public partial class GameViewModel : ObservableObject
     public const string OfflineMessage = "Game flow needs a connection the first time you open a game";
     public const string UnavailableMessage = "Play-by-play isn't available for this game";
     public const string NoBoxScoreMessage = "The box score and game flow appear once the game is final and synced";
+    public const string BeforeTipOff = "The box score and game flow appear when the game starts";
 
     private const int TopCount = 3;
 
@@ -37,6 +38,8 @@ public partial class GameViewModel : ObservableObject
     private IReadOnlyList<BoxLine> _box = [];
     private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
     private readonly LiveScores? _live;
+    private readonly LiveBoxFeed? _feed;
+    private Dictionary<string, List<(int PlayerId, string Name, int TeamId)>>? _names;
     private int _loadVersion;
 
     [ObservableProperty]
@@ -45,6 +48,14 @@ public partial class GameViewModel : ObservableObject
     /// <summary>The live score of a game without a result; null otherwise. Set before <see cref="SubText"/>.</summary>
     [ObservableProperty]
     public partial LiveGame? Live { get; set; }
+
+    /// <summary>Where a live box score comes from and how old it is; empty without one.</summary>
+    [ObservableProperty]
+    public partial string LiveNote { get; set; } = "";
+
+    /// <summary>The live box score stopped being updated.</summary>
+    [ObservableProperty]
+    public partial bool LiveIsStale { get; set; }
 
     [ObservableProperty]
     public partial bool NotFound { get; set; }
@@ -90,8 +101,9 @@ public partial class GameViewModel : ObservableObject
     public Task? LastLoad { get; private set; }
 
     public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null,
-        TimeZoneInfo? zone = null, CultureInfo? culture = null, LiveScores? live = null)
+        TimeZoneInfo? zone = null, CultureInfo? culture = null, LiveScores? live = null, LiveBoxFeed? feed = null)
     {
+        _feed = feed;
         _live = live;
         _openDb = openDb;
         _details = details;
@@ -104,6 +116,8 @@ public partial class GameViewModel : ObservableObject
     public void Load(string gameId)
     {
         var version = ++_loadVersion;
+        if (gameId != Game?.GameId) _feed?.Clear();
+        _shown = null;
         Flow = null;
         Summary = null;
         FlowMessage = null;
@@ -151,19 +165,96 @@ public partial class GameViewModel : ObservableObject
         if (!IsFinal(game))
         {
             // Nothing to fetch yet: a box score or play-by-play request now would only find nothing.
-            Teams = [];
             FlowLoading = false;
-            FlowMessage = NoBoxScoreMessage;
+            ShowBox(game);
             LastLoad = Task.CompletedTask;
             return;
         }
+        (LiveNote, LiveIsStale) = ("", false);
         Teams = BuildTeams(game, []);
         FlowLoading = true;
         LastLoad = LoadDetailsAsync(game, version);
     }
 
-    private LiveGame? FindLive(GameSummary? game) =>
-        game == null || IsFinal(game) ? null : _live?.Games.GetValueOrDefault(game.GameId);
+    /// <summary>The scoreboard's score, or the box score's, which is asked for more often.</summary>
+    private LiveGame? FindLive(GameSummary? game)
+    {
+        if (game == null || IsFinal(game)) return null;
+        var live = _live?.Games.GetValueOrDefault(game.GameId);
+        if (_live is { IsOn: false } || _feed?.Box is not { Score: var s } || live is not null && _feed.IsStale) return live;
+        var swapped = s.HomeTeamId != game.HomeTeamId; // the two sources can disagree on who is at home on a neutral court
+        return new LiveGame(game.GameId, s.IsFinal, swapped ? s.HomePts : s.AwayPts, swapped ? s.AwayPts : s.HomePts, s.Text, s.EventId);
+    }
+
+    /// <summary>Asks for the box score of a game that is on, if it is time to. The page calls this every <see cref="LiveBoxFeed.Interval"/>
+    /// while it is on screen.</summary>
+    public async Task FollowAsync()
+    {
+        if (_feed == null || Game is not { } game || IsFinal(game) || _live is not { IsOn: true } || Live is not { } live) return;
+        await _feed.TickAsync(live.EventId);
+        if (Game?.GameId == game.GameId) ShowLive(); // also without an answer: the note says how old the last one is
+    }
+
+    /// <summary>The live box score, or that there is none yet.</summary>
+    private void ShowBox(GameSummary game)
+    {
+        if (_live is { IsOn: false }) _feed?.Clear();
+        if (_feed?.Box is not { } box)
+        {
+            _box = [];
+            Teams = [];
+            TopPlayers = [];
+            Summary = null;
+            Flow = null;
+            RunLabels = [];
+            (LiveNote, LiveIsStale) = ("", false);
+            FlowMessage = _feed != null && _live is { IsOn: true } ? BeforeTipOff : NoBoxScoreMessage;
+            return;
+        }
+        LiveIsStale = _feed.IsStale;
+        var at = TimeZoneInfo.ConvertTime(_feed.AnsweredAt, _zone).ToString("T", _culture);
+        LiveNote = LiveIsStale ? $"Out of date: ESPN hasn't answered since {at}"
+            : box.Score.IsFinal ? "Final box score from ESPN. NBA.com's, with performance scores, follows in a few minutes."
+            : $"Live from ESPN, updated {at}";
+        if (ReferenceEquals(box, _shown) && Teams.Count > 0) return;
+        _shown = box;
+
+        var stranger = 0;
+        var lines = new List<BoxLine>();
+        var starters = new List<StarterInfo>();
+        foreach (var p in box.Players)
+        {
+            // Someone Pivot doesn't know yet is listed under an id of their own, below zero.
+            var (id, name) = Who(game, p) ?? (--stranger, p.Name);
+            lines.Add(new BoxLine(p.Line with { GameId = game.GameId, PlayerId = id }, name));
+            starters.Add(new StarterInfo(id, p.Line.TeamId, p.Starter, p.Position));
+        }
+        _box = lines;
+        Teams = BuildTeams(game, starters);
+        TopPlayers = [GameLeaders.Top(lines, game.AwayTeamId, TopCount), GameLeaders.Top(lines, game.HomeTeamId, TopCount)];
+        var flow = box.Flow;
+        if (flow != null && box.Score.HomeTeamId != game.HomeTeamId)
+            flow = flow with { Points = flow.Points.Select(p => p with { Home = p.Away, Away = p.Home }).ToList() };
+        Flow = flow;
+        Summary = flow == null ? null : GameAnalysis.Summarize(flow);
+        FlowMessage = flow == null ? "The game flow starts with the first basket" : null;
+        RunLabels = flow == null ? [] : Summary!.Runs.Select(r => RunLabel(game, flow, r)).ToList();
+    }
+
+    private LiveBox? _shown;
+
+    /// <summary>Pivot's player for ESPN's, by name; the team decides between two of the same name.</summary>
+    private (int Id, string Name)? Who(GameSummary game, LivePlayer player)
+    {
+        if (_names == null)
+        {
+            using var db = _openDb();
+            _names = db.GetCurrentPlayers(Seasons.StartYear(game.Season)).GroupBy(p => EspnSummary.NameKey(p.Name)).ToDictionary(g => g.Key, g => g.ToList());
+        }
+        if (!_names.TryGetValue(EspnSummary.NameKey(player.Name), out var same)) return null;
+        var mine = same.Count == 1 ? same : same.Where(p => p.TeamId == player.Line.TeamId).ToList();
+        return mine.Count == 1 ? (mine[0].PlayerId, mine[0].Name) : null;
+    }
 
     /// <summary>Takes over the current live score; the page calls this when they change.</summary>
     public void ShowLive()
@@ -172,6 +263,7 @@ public partial class GameViewModel : ObservableObject
         Live = FindLive(game);
         HeaderText = Header(game);
         SubText = Sub(game, null);
+        ShowBox(game);
     }
 
     /// <summary>After a sync: loads the game again if it had no result, so a finished one gets its box score.</summary>
@@ -289,7 +381,9 @@ public partial class GameViewModel : ObservableObject
     private BoxRow Totals(int teamId, List<BoxLine> lines)
     {
         // Whole minutes: a team always plays full ones ("240").
-        var minutes = Sum(b => b.Min) is { } m ? Math.Round(m, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) : StatFormat.Missing;
+        // ESPN's are rounded for each player, so they don't add up.
+        var live = Game is { } game && !IsFinal(game);
+        var minutes = !live && Sum(b => b.Min) is { } m ? Math.Round(m, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) : StatFormat.Missing;
         if (_teamLines.TryGetValue(teamId, out var t))
             return new BoxRow(0, "Totals", "", minutes, t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
                 Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus),
@@ -300,14 +394,14 @@ public partial class GameViewModel : ObservableObject
         return new BoxRow(0, "Totals", "", minutes, lines.Sum(b => b.Line.Pts), Total(l => l.Reb), Total(l => l.Ast),
             Total(l => l.Stl), Total(l => l.Blk), Total(l => l.Tov), Total(l => l.Pf),
             Shots(Total(l => l.Fgm), Total(l => l.Fga)), Shots(Total(l => l.Fg3m), Total(l => l.Fg3a)),
-            Shots(Total(l => l.Ftm), Total(l => l.Fta)), PlusMinus(Total(l => l.PlusMinus)),
+            Shots(Total(l => l.Ftm), Total(l => l.Fta)), live ? StatFormat.Missing : PlusMinus(Total(l => l.PlusMinus)),
             Ts: StatTotals.Ts(lines.Sum(b => b.Line.Pts), Total(l => l.Fga), Total(l => l.Fta)));
     }
 
-    private static BoxRow ToRow(BoxLine b, string position)
+    private BoxRow ToRow(BoxLine b, string position)
     {
         var l = b.Line;
-        return new BoxRow(l.PlayerId, b.Name, position, Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
+        return new BoxRow(l.PlayerId, b.Name, position, Game is { } game && !IsFinal(game) ? StatFormat.Count((int?)l.Min) : Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
             Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l,
             StatTotals.Ts(l.Pts, l.Fga, l.Fta));
     }
