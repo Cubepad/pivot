@@ -4,16 +4,21 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Shots;
 
 namespace Pivot.Core.Live;
 
 /// <summary>A player's line in a game that is on. Minutes are whole ones; the ids of the game and player are left empty.</summary>
 /// <param name="Position">"G", "F" or "C"; empty when unknown.</param>
-public sealed record LivePlayer(string Name, bool Starter, string Position, PlayerGameLine Line);
+/// <param name="Id">ESPN's id, which <see cref="LiveShot"/> goes by.</param>
+public sealed record LivePlayer(string Name, bool Starter, string Position, PlayerGameLine Line, string Id = "");
+
+/// <summary>A shot in a game that is on, by ESPN's id of the player; the one in <see cref="Shot"/> is left empty.</summary>
+public sealed record LiveShot(string PlayerId, Shot Shot);
 
 /// <summary>A game as ESPN has it right now.</summary>
 /// <param name="Flow">The score so far, with how far the game has got; null before the first basket.</param>
-public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow);
+public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow, IReadOnlyList<LiveShot> Shots);
 
 /// <summary>ESPN's summary of one game: score, box score and plays, seconds behind play. Nothing but the game's id is sent.</summary>
 public static partial class EspnSummary
@@ -46,7 +51,29 @@ public static partial class EspnSummary
         if (EspnScoreboard.Property(root, "boxscore") is { } box)
             foreach (var team in EspnScoreboard.Items(box, "players"))
                 players.AddRange(Players(team));
-        return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default));
+        return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default), plays.Select(Shot).OfType<LiveShot>().ToList());
+    }
+
+    /// <summary>
+    /// A field goal try; null for any other play. ESPN has the place in whole feet, from the left sideline and from the hoop: within a foot
+    /// of NBA.com's. A long miss as one of the first three quarters ends is left out, since it counts for the team and not the player.
+    /// </summary>
+    private static LiveShot? Shot(JsonElement play)
+    {
+        if (EspnScoreboard.Property(play, "shootingPlay") is not { ValueKind: JsonValueKind.True }
+            || EspnScoreboard.Number(play, "pointsAttempted") is not { } worth || worth is not (2 or 3) // 1 is a free throw
+            || EspnScoreboard.Property(play, "coordinate") is not { } place
+            || EspnScoreboard.Number(place, "x") is not { } across || EspnScoreboard.Number(place, "y") is not { } up
+            || across is < 0 or > 50 || up is < -6 or > 90
+            || EspnScoreboard.Property(play, "clock") is not { } clock || Seconds(EspnScoreboard.Text(clock, "displayValue")) is not { } left
+            || Period(play) is not (>= 1 and <= 20 and var period)
+            || EspnScoreboard.Property(play, "team") is not { } team || EspnScoreboard.TeamId(EspnScoreboard.Text(team, "id")) is not { } teamId
+            || EspnScoreboard.Property(EspnScoreboard.Items(play, "participants").FirstOrDefault(), "athlete") is not { } athlete
+            || EspnScoreboard.Text(athlete, "id") is not { Length: > 0 } player) return null;
+        var (x, y, three) = ((int)Math.Round(10 * (across - 25)), (int)Math.Round(10 * up), worth == 3);
+        var made = EspnScoreboard.Property(play, "scoringPlay") is { ValueKind: JsonValueKind.True };
+        if (three && !made && period <= 3 && left <= 3 && x * x + y * y >= 360 * 360) return null;
+        return new LiveShot(player, new Shot(0, teamId, (short)x, (short)y, made, three, ShotZones.At(x, y, three), (byte)period, (short)left));
     }
 
     [GeneratedRegex("[^a-z ]")]
@@ -109,7 +136,7 @@ public static partial class EspnSummary
             yield return new LivePlayer(name, EspnScoreboard.Property(a, "starter") is { ValueKind: JsonValueKind.True },
                 position.Length > 0 ? position[^1..] : "", // "PG" is a G too
                 new PlayerGameLine("", 0, teamId, Count("MIN"), Count("PTS") ?? 0, Count("REB"), Count("OREB"), Count("DREB"), Count("AST"), Count("STL"),
-                    Count("BLK"), Count("TO"), Count("PF"), fg.Made ?? 0, fg.Tried, threes.Made, threes.Tried, ft.Made ?? 0, ft.Tried, Count("+/-")));
+                    Count("BLK"), Count("TO"), Count("PF"), fg.Made ?? 0, fg.Tried, threes.Made, threes.Tried, ft.Made ?? 0, ft.Tried, Count("+/-")), EspnScoreboard.Text(athlete, "id") ?? "");
         }
     }
 

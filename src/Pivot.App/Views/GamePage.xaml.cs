@@ -340,7 +340,7 @@ public sealed partial class GamePage : Page, IPageState
         var played = ViewModel.Teams.Count > 0;
         Tabs.Visibility = Visible(played);
         var box = played && Tabs.SelectedItem == BoxTab;
-        ShotsTab.Visibility = Visible(ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
+        ShotsTab.Visibility = Visible(ViewModel.LiveShots != null || ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
         var shots = played && Tabs.SelectedItem == ShotsTab;
         OverviewPanel.Visibility = Visible(!box && !shots);
         BoxPanel.Visibility = Visible(box);
@@ -491,23 +491,38 @@ public sealed partial class GamePage : Page, IPageState
     // ---- Shots ----
 
     private ShotChart? _chart;
-    private bool _chartLoading, _fillingShooters;
+    private bool _chartIsLive, _chartLoading, _fillingShooters;
 
     private async Task LoadShots()
     {
-        if (_chartLoading || _chart is { Missing: 0 } || ViewModel.Game is not { } game) return;
+        if (ViewModel.Game is not { } game) return;
+        if (ViewModel.LiveShots is { } live)
+        {
+            if (ReferenceEquals(live, _chart)) return;
+            (_chart, _chartIsLive) = (live, true);
+            ShotsNote.Text = live.Shots.Count == 0 ? "The shots appear once someone has taken one." : "Shots so far, from ESPN. NBA.com's more exact ones replace them after the game.";
+            ShowChart(game);
+            return;
+        }
+        if (_chartLoading || _chart is { Missing: 0 } && !_chartIsLive) return;
         _chartLoading = true;
         ShotsBusy.IsActive = _chart is null;
         ShotsBusy.Visibility = Visible(_chart is null);
-        ShotsNote.Text = "";
+        if (!_chartIsLive) ShotsNote.Text = "";
         var chart = await _shots.GetGameAsync(game.GameId, CancellationToken.None);
         _chartLoading = false;
         ShotsBusy.IsActive = false;
         ShotsBusy.Visibility = Visibility.Collapsed;
-        _chart = chart ?? _chart;
+        if (_chartIsLive && chart is not { Shots.Count: > 0 }) return; // ESPN's stay until NBA.com has them
+        (_chart, _chartIsLive) = (chart ?? _chart, false);
         ShotsNote.Text = _chart is null ? "Couldn't get the shots from NBA.com. Check your connection, then open this tab again."
             : _chart.Shots.Count == 0 ? "NBA.com hasn't listed this game's shots yet."
             : _chart.Missing > 0 ? $"NBA.com hasn't listed {(_chart.Missing == 1 ? "1 shot" : $"{_chart.Missing} shots")} yet." : "";
+        ShowChart(game);
+    }
+
+    private void ShowChart(GameSummary game)
+    {
         ShotsNote.Visibility = Visible(ShotsNote.Text.Length > 0);
         ShotsPeriod.Visibility = ShotsColumns.Visibility = Visible(_chart is { Shots.Count: > 0 });
         RenderShots(game);
@@ -531,6 +546,8 @@ public sealed partial class GamePage : Page, IPageState
             var picked = (box.SelectedItem as Shooter)?.Id ?? 0;
             var shooters = chart.Shots.Where(s => s.TeamId == team).GroupBy(s => s.PlayerId).OrderByDescending(g => g.Count())
                 .Select(g => new Shooter(g.Key, NameOf(g.Key))).Prepend(new Shooter(0, "All players")).ToList();
+            // In a game that is on this happens every few seconds: the list stays as it is while open, or while nobody new has shot.
+            if (box.ItemsSource is List<Shooter> before && (box.IsDropDownOpen || before.ToHashSet().SetEquals(shooters))) continue;
             box.ItemsSource = shooters;
             box.SelectedItem = shooters.FirstOrDefault(s => s.Id == picked) ?? shooters[0];
         }

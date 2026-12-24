@@ -34,6 +34,14 @@ public static class ShotZones
         ShotZone.RightCorner => "Right corner 3", ShotZone.AboveBreak => "Above the break 3", _ => "Backcourt",
     };
 
+    /// <summary>The zone of a place on the court, for shots that come without one.</summary>
+    public static ShotZone At(int x, int y, bool three)
+    {
+        if (y > 417) return ShotZone.Backcourt;
+        if (three) return y > 87 ? ShotZone.AboveBreak : x < 0 ? ShotZone.LeftCorner : ShotZone.RightCorner;
+        return x * x + y * y <= 40 * 40 ? ShotZone.AtRim : Math.Abs(x) <= 80 && y <= 137 ? ShotZone.Paint : ShotZone.MidRange;
+    }
+
     /// <summary>NBA.com's name; null for one it has added since.</summary>
     public static ShotZone? Parse(string name) => name switch
     {

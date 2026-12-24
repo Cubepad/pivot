@@ -5,6 +5,7 @@ using Pivot.Core.Charts;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
+using Pivot.Core.Shots;
 using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
 
@@ -53,7 +54,7 @@ public sealed class LiveBoxTests : IDisposable
           {"id":"2","homeAway":"home","score":"{{{{home}}}}"},{"id":"13","homeAway":"away","score":"{{{{away}}}}"}]}]},
          "boxscore":{"players":[
           {"team":{"id":"13"},"statistics":[{"names":["MIN","PTS","FG","3PT","FT","REB","AST","TO","STL","BLK","OREB","DREB","PF","+/-"],"athletes":[
-            {"athlete":{"displayName":"Luka Doncic Jr.","position":{"abbreviation":"PG"}},"starter":true,"didNotPlay":false,"stats":["24","5","2-3","1-2","0-0","7","4","1","2","0","1","6","3","+3"]},
+            {"athlete":{"id":"900","displayName":"Luka Doncic Jr.","position":{"abbreviation":"PG"}},"starter":true,"didNotPlay":false,"stats":["24","5","2-3","1-2","0-0","7","4","1","2","0","1","6","3","+3"]},
             {"athlete":{"displayName":"Brand New"},"starter":false,"didNotPlay":false,"stats":["--","0","0-0","0-0","0-0","0","0","0","0","0","0","0","0","0"]},
             {"athlete":{"displayName":"Old Timer"},"starter":false,"didNotPlay":true,"stats":[]}]}]},
           {"team":{"id":"2"},"statistics":[{"names":["MIN","PTS","FG","PF","+/-"],"athletes":[
@@ -61,10 +62,18 @@ public sealed class LiveBoxTests : IDisposable
          "plays":[
           {"period":{"number":1},"clock":{"displayValue":"12:00"},"homeScore":0,"awayScore":0},
           {"period":{"number":1},"clock":{"displayValue":"11:40"},"homeScore":0,"awayScore":3},
+          {{{{Shot("900", 3, 12.6, "11:30", made: true)}}}},
+          {{{{Shot("900", 2, 26, "11:00", made: false)}}}},
+          {{{{Shot("900", 1, 25, "10:50", made: true)}}}},
+          {{{{Shot("900", 3, 25, "1.2", made: false, up: 60)}}}},
+          {{{{Shot("nobody", 2, 25, "10:40", made: true)}}}},
           {"period":{"number":2},"clock":{"displayValue":"30.4"},"homeScore":2,"awayScore":3},
           {"period":{"number":3},"clock":{"displayValue":"4:30"},"homeScore":2,"awayScore":5},
           {"period":{"number":3},"clock":{"displayValue":"4:21"},"homeScore":2,"awayScore":5}]}
         """;
+
+    private static string Shot(string player, int worth, double across, string clock, bool made, int up = 10) => string.Create(CultureInfo.InvariantCulture,
+        $$$$"""{"period":{"number":1},"clock":{"displayValue":"{{{{clock}}}}"},"homeScore":0,"awayScore":3,"shootingPlay":true,"scoringPlay":{{{{(made ? "true" : "false")}}}},"pointsAttempted":{{{{worth}}}},"team":{"id":"13"},"participants":[{"athlete":{"id":"{{{{player}}}}"}}],"coordinate":{"x":{{{{across}}}},"y":{{{{up}}}}}}""");
 
     private static LiveBox? Parse(string json)
     {
@@ -160,6 +169,25 @@ public sealed class LiveBoxTests : IDisposable
     }
 
     [Fact]
+    public void Shots_are_read_without_free_throws_and_heaves()
+    {
+        var shots = Parse(Summary())!.Shots;
+        Assert.Equal(["900", "900", "nobody"], shots.Select(s => s.PlayerId));
+        Assert.Equal(new Shot(0, Lal, -124, 100, true, true, ShotZone.AboveBreak, 1, 690), shots[0].Shot);
+        Assert.Equal(new Shot(0, Lal, 10, 100, false, false, ShotZone.Paint, 1, 660), shots[1].Shot);
+    }
+
+    [Theory]
+    [InlineData(-225, 10, true, ShotZone.LeftCorner)]
+    [InlineData(225, 80, true, ShotZone.RightCorner)]
+    [InlineData(0, 250, true, ShotZone.AboveBreak)]
+    [InlineData(0, 500, true, ShotZone.Backcourt)]
+    [InlineData(10, 20, false, ShotZone.AtRim)]
+    [InlineData(-70, 100, false, ShotZone.Paint)]
+    [InlineData(120, 60, false, ShotZone.MidRange)]
+    public void A_place_has_a_zone(int x, int y, bool three, ShotZone zone) => Assert.Equal(zone, ShotZones.At(x, y, three));
+
+    [Fact]
     public async Task The_page_shows_the_box_score_of_a_game_that_is_on()
     {
         var (vm, _) = await Follow();
@@ -173,6 +201,10 @@ public sealed class LiveBoxTests : IDisposable
         Assert.Equal((1, "Luka Dončić", "24", "2-3"), (lakers.Starters[0].PlayerId, lakers.Starters[0].Name, lakers.Starters[0].Min, lakers.Starters[0].Fg));
         Assert.InRange(lakers.Starters[0].Score!.Value, 5, 9); // so far
         Assert.Equal(lakers.Starters[0].Score, vm.TopPlayers[0][0].Score);
+        Assert.Equal([1, 1], vm.LiveShots!.Shots.Select(s => s.PlayerId)); // Pivot's id; without the player the box score doesn't have
+        var before = vm.LiveShots;
+        vm.ShowLive();
+        Assert.Same(before, vm.LiveShots); // nothing new, nothing to draw
         Assert.Equal("Brand New", lakers.Bench[0].Name);
         Assert.True(lakers.Bench[0].PlayerId < 0); // can't be opened
         Assert.Equal(5, lakers.Totals.Pts);
@@ -199,6 +231,7 @@ public sealed class LiveBoxTests : IDisposable
         }
         vm.Refresh();
         await vm.LastLoad!;
+        Assert.Null(vm.LiveShots);
         Assert.Equal("LAL 110 \u2013 BOS 100", vm.HeaderText);
         Assert.Equal("", vm.LiveNote);
         var luka = vm.Teams[0].Starters.Concat(vm.Teams[0].Bench).Single();

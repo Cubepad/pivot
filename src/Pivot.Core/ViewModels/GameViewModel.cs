@@ -4,6 +4,7 @@ using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
 using Pivot.Core.Scores;
+using Pivot.Core.Shots;
 using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
@@ -53,6 +54,9 @@ public partial class GameViewModel : ObservableObject
     /// <summary>Where a live box score comes from and how old it is; empty without one.</summary>
     [ObservableProperty]
     public partial string LiveNote { get; set; } = "";
+
+    /// <summary>The shots so far of a game that is on, or of one whose result isn't in yet; null otherwise. Set before <see cref="Teams"/>.</summary>
+    public ShotChart? LiveShots { get; private set; }
 
     /// <summary>The live box score stopped being updated.</summary>
     [ObservableProperty]
@@ -119,6 +123,7 @@ public partial class GameViewModel : ObservableObject
         var version = ++_loadVersion;
         if (gameId != Game?.GameId) _feed?.Clear();
         _shown = null;
+        LiveShots = null;
         Flow = null;
         Summary = null;
         FlowMessage = null;
@@ -203,6 +208,7 @@ public partial class GameViewModel : ObservableObject
         if (_feed?.Box is not { } box)
         {
             _box = [];
+            LiveShots = null;
             Teams = [];
             TopPlayers = [];
             Summary = null;
@@ -223,11 +229,13 @@ public partial class GameViewModel : ObservableObject
         var stranger = 0;
         var lines = new List<BoxLine>();
         var starters = new List<StarterInfo>();
+        var ids = new Dictionary<string, int>();
         foreach (var p in box.Players)
         {
             // Someone Pivot doesn't know yet is listed under an id of their own, below zero.
             var (id, name) = Who(game, p) ?? (--stranger, p.Name);
             lines.Add(new BoxLine(p.Line with { GameId = game.GameId, PlayerId = id }, name));
+            ids[p.Id] = id;
             starters.Add(new StarterInfo(id, p.Line.TeamId, p.Starter, p.Position));
         }
         // Their performance scores so far; the stored ones, worked out from NBA.com's box score, replace them after the game.
@@ -236,6 +244,9 @@ public partial class GameViewModel : ObservableObject
         var scores = PerformanceScore.SoFar(lines.Select(l => l.Line).ToList(), Weights(game), minutes, ahead);
         lines = lines.Select(l => scores.TryGetValue(l.Line.PlayerId, out var score) ? l with { Score = score } : l).ToList();
         _box = lines;
+        // Someone who has only just come on is in the plays before the box score: their shot waits for it.
+        var shots = box.Shots.Where(s => ids.ContainsKey(s.PlayerId)).Select(s => s.Shot with { PlayerId = ids[s.PlayerId] }).ToList();
+        if (LiveShots is null || !LiveShots.Shots.SequenceEqual(shots)) LiveShots = new ShotChart(shots, new Dictionary<ShotZone, ZoneCount>());
         Teams = BuildTeams(game, starters);
         TopPlayers = [GameLeaders.Top(lines, game.AwayTeamId, TopCount), GameLeaders.Top(lines, game.HomeTeamId, TopCount)];
         var flow = box.Flow;

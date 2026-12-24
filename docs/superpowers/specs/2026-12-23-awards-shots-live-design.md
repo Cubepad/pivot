@@ -41,6 +41,7 @@ NBA.com's own live files refuse the request, so they are not used. `shotchartdet
 - The game page follows a game that is on: box score, team stats and the lead chart, refreshed while the page is on screen.
 - ESPN's players are matched to Pivot's by name within the two teams. A player who can't be matched is still listed, without a link.
 - If ESPN can't be reached the last answer stays with its time; after three minutes it says it is out of date.
+- Shot charts show while a game is on, from the places in ESPN's plays (whole feet; all 187 shots of one game were within a foot of NBA.com's, with the same result and zone). They are not stored: NBA.com's replace them after the game. Long misses as a quarter ends are left out, as they count for the team; with that, 639 of 647 players' shots in 31 games agree with their box score.
 - Performance scores show while a game is on, for the game so far (`PerformanceScore.SoFar`), and are worked out again from NBA.com's box score afterwards. Only those are stored. Measured on every 2025-26 game without overtime: at half-time they are 0.41 from the final score on average, after three quarters 0.27.
 
 ## Not included
