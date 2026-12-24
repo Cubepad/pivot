@@ -35,6 +35,8 @@ public sealed record BoxLineItem(
 {
     public string SaveSubject => $"{Name}'s performance";
 
+    public string PopOutLabel => $"Open {Name} in a mini window";
+
     /// <summary>A performance is there to save once the game is over: a live one comes without the game's id.</summary>
     public Visibility SaveVisibility => GameId.Length > 0 ? LinkVisibility : Visibility.Collapsed;
 
@@ -54,6 +56,8 @@ public sealed record BoxTeamItem(
 public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId, double Score)
 {
     public string SaveSubject => $"{Name}'s performance";
+
+    public string PopOutLabel => $"Open {Name} in a mini window";
     public Visibility SaveVisibility => GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Early in a game that is on nobody has a score yet.</summary>
     public Visibility ScoreVisibility => double.IsNaN(Score) ? SaveVisibility : Visibility.Visible;
@@ -68,6 +72,8 @@ public sealed partial class GamePage : Page, IPageState
     private const int AllCells = 14;
     // A box score card's own padding and border around its columns.
     private const double BoxPadding = 34;
+    // The name shares its column with three buttons. The template has the same number.
+    private const double BoxName = 182;
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
     private const double OverviewWithoutChart = 535;
     private const double LabelHeight = 40;
@@ -77,8 +83,8 @@ public sealed partial class GamePage : Page, IPageState
     private readonly Navigator _navigator;
     private readonly ShellViewModel _shell;
     private readonly LiveScores _live;
-    private readonly ShotChartService _shots;
     private readonly CompareNote _note;
+    private readonly MiniPlayers _minis;
     private readonly ScrollRestore _scroll;
     private PlayerSort _sort = PlayerSort.Default; // both teams' tables
 
@@ -93,7 +99,8 @@ public sealed partial class GamePage : Page, IPageState
         _navigator = services.GetRequiredService<Navigator>();
         _shell = services.GetRequiredService<ShellViewModel>();
         _live = services.GetRequiredService<LiveScores>();
-        _shots = services.GetRequiredService<ShotChartService>();
+        _gameShots = new GameShots(services.GetRequiredService<ShotChartService>());
+        _minis = services.GetRequiredService<MiniPlayers>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
@@ -429,7 +436,7 @@ public sealed partial class GamePage : Page, IPageState
         lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
         return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
-            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : gameId.Length > 0 ? MainCells : MainCells + 1), gameId.Length > 0 ? more : Visibility.Visible);
+            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : gameId.Length > 0 ? MainCells : MainCells + 1, BoxName), gameId.Length > 0 ? more : Visibility.Visible);
     }
 
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
@@ -490,41 +497,29 @@ public sealed partial class GamePage : Page, IPageState
 
     // ---- Shots ----
 
-    private ShotChart? _chart;
-    private bool _chartIsLive, _chartLoading, _fillingShooters;
+    private readonly GameShots _gameShots;
+    private bool _fillingShooters;
 
     private async Task LoadShots()
     {
         if (ViewModel.Game is not { } game) return;
-        if (ViewModel.LiveShots is { } live)
+        if (ViewModel.LiveShots is null && _gameShots.Chart is null)
         {
-            if (ReferenceEquals(live, _chart)) return;
-            (_chart, _chartIsLive) = (live, true);
-            ShotsNote.Text = live.Shots.Count == 0 ? "The shots appear once someone has taken one." : "Shots so far, from ESPN. NBA.com's more exact ones replace them after the game.";
-            ShowChart(game);
-            return;
+            ShotsBusy.IsActive = true;
+            ShotsBusy.Visibility = Visibility.Visible;
+            ShotsNote.Text = "";
         }
-        if (_chartLoading || _chart is { Missing: 0 } && !_chartIsLive) return;
-        _chartLoading = true;
-        ShotsBusy.IsActive = _chart is null;
-        ShotsBusy.Visibility = Visible(_chart is null);
-        if (!_chartIsLive) ShotsNote.Text = "";
-        var chart = await _shots.GetGameAsync(game.GameId, CancellationToken.None);
-        _chartLoading = false;
+        if (!await _gameShots.UpdateAsync(game.GameId, ViewModel.LiveShots)) return;
         ShotsBusy.IsActive = false;
         ShotsBusy.Visibility = Visibility.Collapsed;
-        if (_chartIsLive && chart is not { Shots.Count: > 0 }) return; // ESPN's stay until NBA.com has them
-        (_chart, _chartIsLive) = (chart ?? _chart, false);
-        ShotsNote.Text = _chart is null ? "Couldn't get the shots from NBA.com. Check your connection, then open this tab again."
-            : _chart.Shots.Count == 0 ? "NBA.com hasn't listed this game's shots yet."
-            : _chart.Missing > 0 ? $"NBA.com hasn't listed {(_chart.Missing == 1 ? "1 shot" : $"{_chart.Missing} shots")} yet." : "";
+        ShotsNote.Text = _gameShots.Note;
         ShowChart(game);
     }
 
     private void ShowChart(GameSummary game)
     {
         ShotsNote.Visibility = Visible(ShotsNote.Text.Length > 0);
-        ShotsPeriod.Visibility = ShotsColumns.Visibility = Visible(_chart is { Shots.Count: > 0 });
+        ShotsPeriod.Visibility = ShotsColumns.Visibility = Visible(_gameShots.Chart is { Shots.Count: > 0 });
         RenderShots(game);
     }
 
@@ -535,7 +530,7 @@ public sealed partial class GamePage : Page, IPageState
 
     private void RenderShots(GameSummary game)
     {
-        if (_chart is not { } chart) return;
+        if (_gameShots.Chart is not { } chart) return;
         _fillingShooters = true;
         foreach (var (team, abbr, name, logo, title, box) in new[]
         {
@@ -567,7 +562,7 @@ public sealed partial class GamePage : Page, IPageState
 
     private void ShowShots()
     {
-        if (_chart is not { } chart || ViewModel.Game is not { } game) return;
+        if (_gameShots.Chart is not { } chart || ViewModel.Game is not { } game) return;
         var period = ShotsPeriod.SelectedItem?.Tag as int? ?? 0;
         var when = period == 0 ? "" : $", {Clock.PeriodLabel(period)}";
         foreach (var (team, name, box, court) in new[] { (game.AwayTeamId, game.AwayName, AwayShooter, AwayShots), (game.HomeTeamId, game.HomeName, HomeShooter, HomeShots) })
@@ -598,7 +593,7 @@ public sealed partial class GamePage : Page, IPageState
 
     /// <summary>The two box scores go side by side from the width at which both show every column.</summary>
     private void SetBoxBreakpoint() =>
-        BoxColumns.Breakpoint = 2 * (StatRowMath.MinWidth(CellCount) + BoxPadding) + BoxColumns.ColumnSpacing;
+        BoxColumns.Breakpoint = 2 * (StatRowMath.MinWidth(CellCount, BoxName) + BoxPadding) + BoxColumns.ColumnSpacing;
 
     /// <summary>The columns fill the card, and scroll sideways only below their minimum width.</summary>
     private void BoxScroll_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -642,6 +637,14 @@ public sealed partial class GamePage : Page, IPageState
     private void GoToTeam(int teamId, string season)
     {
         if (teamId != 0) _navigator.Go("Team", new TeamRef(teamId, season.Length > 0 ? season : null));
+    }
+
+    private void PopOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: BoxLineItem { PlayerId: > 0 } item } || ViewModel.Game is not { } game) return;
+        if (XamlRoot is not { ContentIslandEnvironment.AppWindowId: var id }) return;
+        try { _minis.Open(game.GameId, item.PlayerId, item.Name, Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id)); }
+        catch (Exception ex) { ShowError("Couldn't open the mini window", ex); }
     }
 
     private void AddToCompare_Click(object sender, RoutedEventArgs e)

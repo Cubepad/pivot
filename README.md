@@ -61,7 +61,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
 </table>
 
-While a game is on, its page keeps up with it: the score, every player's stats, fouls and performance score so far, the lead chart and the shot charts. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+While a game is on, its page keeps up with it: the score, every player's stats, fouls and performance score so far, the lead chart and the shot charts. Any player in a box score opens in a mini window that stays on top of other windows, with their shot chart by quarter, stats and performance score. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
 
 ## The performance score
 

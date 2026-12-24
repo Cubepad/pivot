@@ -1,0 +1,27 @@
+# Mini player
+
+Follow one player's game in a small window while doing something else.
+
+## Approaches
+
+- **A window of its own (chosen).** Stays above other apps, goes to another monitor, and goes on while Pivot is minimised.
+- **A panel inside Pivot.** Less work, but it covers Pivot's pages and is gone when Pivot is minimised or covered.
+
+## Behaviour
+
+- A button beside each player in a box score opens it, for games that are on and finished ones. The same player again brings the open window back. Players Pivot doesn't know have no button.
+- From the top: name, score and clock; the quarter picker; the shot chart; the performance score and stats. The picker filters the chart. The stats are for the full game, as ESPN's box score has no quarters.
+- It stays on top unless unpinned, and can be resized. Too low for the chart, it shows only the stats; so do games from before 1996-97, which have no shot charts.
+- Any number can be open. Closing Pivot closes them; minimising it doesn't, and live scores go on while one is on screen.
+- After the game NBA.com's box score, performance score and shots replace ESPN's, as on the game's page.
+
+## Parts
+
+- `MiniPlayers` (app): opens, follows and closes the windows. Players of one game share a `GameViewModel` and a `GameShots`.
+- `MiniPlayerWindow` (app): shows them.
+- `GameShots` (core): ESPN's shots until NBA.com has them; also used by the game page.
+- `SharedSummaries` (core): the page and the mini players of a game share ESPN's answers, kept for 10 seconds.
+
+## Not included
+
+Where the windows were is not remembered between starts. Some full-screen games cover them.

@@ -67,7 +67,7 @@
                         <!-- The margin leaves room for the last heading's hover shape. -->
                         <StackPanel HorizontalAlignment="Left" MinWidth="{x:Bind MinWidth}" Margin="8,0">
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
-                            <controls:StatRowPanel>
+                            <controls:StatRowPanel MinName="182">
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
                                 <Button Tag="SCORE" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="MIN" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
@@ -90,14 +90,20 @@
                                     <DataTemplate x:DataType="views:BoxLineItem">
                                             <Border BorderBrush="{x:Bind RowBorderBrush}" BorderThickness="{x:Bind Border}"
                                                     AutomationProperties.Name="{x:Bind AutomationName}">
-                                            <controls:StatRowPanel MinHeight="38">
+                                            <controls:StatRowPanel MinName="182" MinHeight="38">
                                                 <Grid ColumnSpacing="6">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <controls:SaveToggle Grid.Column="2" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
+                                                    <Button Grid.Column="2" Tag="{x:Bind}" Click="PopOut_Click" Visibility="{x:Bind LinkVisibility}"
+                                                            Style="{StaticResource SubtleButtonStyle}" Padding="0" Width="26" Height="24" VerticalAlignment="Center"
+                                                            ToolTipService.ToolTip="Open in a mini window" AutomationProperties.Name="{x:Bind PopOutLabel}">
+                                                        <FontIcon Glyph="&#xE8A7;" FontSize="12" />
+                                                    </Button>
+                                                    <controls:SaveToggle Grid.Column="3" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
                                                                          Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
                                                     <Button Content="+" Tag="{x:Bind}" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
                                                             Padding="0" Width="26" Height="24" VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
@@ -116,7 +122,7 @@
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                         </Grid>
                                                     </HyperlinkButton>
-                                                    <TextBlock Grid.ColumnSpan="3" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
+                                                    <TextBlock Grid.ColumnSpan="4" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="{x:Bind PlainNameSize}" FontWeight="{x:Bind Weight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
                                                 <Grid>

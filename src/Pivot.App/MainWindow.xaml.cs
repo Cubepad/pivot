@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
 
     public ShellViewModel ViewModel { get; }
 
-    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb, AppSettings settings, LiveScores live)
+    public MainWindow(ShellViewModel viewModel, Navigator navigator, Func<PivotDb> openDb, AppSettings settings, LiveScores live, MiniPlayers minis)
     {
         ViewModel = viewModel;
         _navigator = navigator;
@@ -103,10 +103,10 @@ public sealed partial class MainWindow : Window
         };
         _lastUpdatedTimer.Start();
 
-        // Live scores only while the window is on screen: minimised, nothing is asked for; back again, at once.
+        // Live scores only while the window or a mini player is on screen: minimised, nothing is asked for; back again, at once.
         _liveTimer = DispatcherQueue.CreateTimer();
         _liveTimer.Interval = LiveScores.Interval;
-        _liveTimer.Tick += (_, _) => { if (Visible) _ = live.TickAsync(); };
+        _liveTimer.Tick += (_, _) => { if (Visible || minis.AnyVisible) _ = live.TickAsync(); };
         _liveTimer.Start();
         VisibilityChanged += (_, e) => { if (e.Visible) _ = live.TickAsync(); };
         _ = live.TickAsync();
@@ -115,17 +115,20 @@ public sealed partial class MainWindow : Window
         {
             _lastUpdatedTimer.Stop();
             _liveTimer.Stop();
+            minis.CloseAll(); // the app ends with its last window
         };
     }
 
+    internal static ElementTheme ThemeOf(AppSettings settings) => settings.Theme switch
+    {
+        "Light" => ElementTheme.Light,
+        "Dark" => ElementTheme.Dark,
+        _ => ElementTheme.Default,
+    };
+
     private void Apply(AppSettings settings)
     {
-        RootGrid.RequestedTheme = settings.Theme switch
-        {
-            "Light" => ElementTheme.Light,
-            "Dark" => ElementTheme.Dark,
-            _ => ElementTheme.Default,
-        };
+        RootGrid.RequestedTheme = ThemeOf(settings);
         Motion.Allowed = settings.Animations;
         CardPreview.Allowed = settings.GamePreviews;
         TeamSurfaceLayer.Allowed = settings.TeamColours; // read as each page is built
@@ -250,10 +253,10 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>The caption buttons sit on our own bar, so their colours follow the app's theme by hand.</summary>
-    private void UpdateCaptionColors()
+    private void UpdateCaptionColors() => ColorCaption(AppWindow.TitleBar, AppTitleBar.ActualTheme == ElementTheme.Dark);
+
+    internal static void ColorCaption(AppWindowTitleBar bar, bool dark)
     {
-        var bar = AppWindow.TitleBar;
-        var dark = AppTitleBar.ActualTheme == ElementTheme.Dark;
         var fore = dark ? Colors.White : Colors.Black;
         bar.ButtonBackgroundColor = Colors.Transparent;
         bar.ButtonInactiveBackgroundColor = Colors.Transparent;

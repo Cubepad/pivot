@@ -8,7 +8,7 @@ public static class StatRowMath
     public const double MaxCell = 110;
 
     /// <summary>The narrowest row that shows every cell without squeezing.</summary>
-    public static double MinWidth(int cells) => MinName + cells * MinCell;
+    public static double MinWidth(int cells, double minName = MinName) => minName + cells * MinCell;
 
     /// <summary>
     /// The cells take about two thirds of the row, each between <see cref="MinCell"/> and <see cref="MaxCell"/>; the name

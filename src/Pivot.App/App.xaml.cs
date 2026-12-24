@@ -90,7 +90,7 @@ public partial class App : Application
         }
 
         _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
-            Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>());
+            Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>(), Services.GetRequiredService<MiniPlayers>());
         _window.Activate();
         waiting?.Close(); // after the main window is there: the app ends with its last window
 

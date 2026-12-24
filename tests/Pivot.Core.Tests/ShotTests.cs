@@ -107,6 +107,24 @@ public sealed class ShotTests : IDisposable
     }
 
     [Fact]
+    public async Task A_games_shots_are_espns_until_nba_com_has_them()
+    {
+        var shots = new GameShots(Service());
+        var live = new ShotChart([new Shot(1, 10, 0, 10, true, false, ShotZone.AtRim, 1, 90)], new Dictionary<ShotZone, ZoneCount>());
+        Assert.True(await shots.UpdateAsync("N", live));
+        Assert.False(await shots.UpdateAsync("N", live)); // nothing new
+        Assert.Empty(_client.Calls);
+        _answer = 0;
+        Assert.False(await shots.UpdateAsync("N", null)); // over, but NBA.com has nothing yet
+        Assert.Equal((live, true, false), (shots.Chart, shots.IsLive, shots.IsSettled));
+        _answer = 3;
+        Assert.True(await shots.UpdateAsync("N", null));
+        Assert.Equal((3, false, true, ""), (shots.Chart!.Shots.Count, shots.IsLive, shots.IsSettled, shots.Note));
+        Assert.False(await shots.UpdateAsync("N", null));
+        Assert.Equal(2, _client.Calls.Count);
+    }
+
+    [Fact]
     public void Blob_RoundTrips_AndAnythingElseIsNotStored()
     {
         Shot[] shots = [new(2544, 1610612747, -249, -52, true, false, ShotZone.Backcourt, 7, 720), new(1, 2, 250, 880, false, true, ShotZone.AboveBreak, 1, 0)];
