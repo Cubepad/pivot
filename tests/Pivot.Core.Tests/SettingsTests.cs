@@ -90,6 +90,25 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void The_colour_is_windows_own_until_another_is_picked()
+    {
+        var s = new AppSettings(Open);
+        Assert.Equal("Windows", s.Colour);
+        foreach (var colour in AppSettings.Colours.Reverse())
+        {
+            s.Colour = colour;
+            Assert.Equal(colour, new AppSettings(Open).Colour);
+        }
+
+        s.Colour = "Pivot";
+        s.Reset();
+        Assert.Equal(("Windows", "Windows"), (s.Colour, new AppSettings(Open).Colour));
+
+        using (var db = Open()) db.SetSetting("app.colour", "Beige");
+        Assert.Equal("Windows", new AppSettings(Open).Colour);
+    }
+
+    [Fact]
     public async Task The_switch_hides_the_model()
     {
         var on = false;

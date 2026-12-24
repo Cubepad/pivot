@@ -9,7 +9,10 @@ namespace Pivot.App.Views;
 public static class ZoneBrushes
 {
     private static readonly Brush Transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-    private static readonly Brush PlayoffRow = Accent(0.09), PlayInRow = Accent(0.04);
+    private static readonly SolidColorBrush PlayoffRow = new(Tint) { Opacity = 0.09 }, PlayInRow = new(Tint) { Opacity = 0.04 };
+
+    /// <summary>These are copies of the accent colour, so they are given the new one when another is picked.</summary>
+    static ZoneBrushes() => Accent.Repainted += () => PlayoffRow.Color = PlayInRow.Color = Tint;
 
     /// <summary>How strongly the accent-coloured strip shows.</summary>
     public static double Strip(StandingsZone zone) => zone switch
@@ -26,11 +29,7 @@ public static class ZoneBrushes
         _ => Transparent,
     };
 
-    private static Brush Accent(double opacity)
-    {
-        var color = Application.Current.Resources.TryGetValue("SystemAccentColor", out var c) && c is Color accent
-            ? accent
-            : Color.FromArgb(255, 0, 120, 212);
-        return new SolidColorBrush(color) { Opacity = opacity };
-    }
+    private static Color Tint => Application.Current.Resources.TryGetValue("SystemAccentColor", out var c) && c is Color accent
+        ? accent
+        : Color.FromArgb(255, 0, 120, 212);
 }

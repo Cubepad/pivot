@@ -11,6 +11,8 @@ namespace Pivot.Core;
 public sealed partial class AppSettings : ObservableObject
 {
     public static readonly IReadOnlyList<string> Themes = ["System", "Light", "Dark"];
+    /// <summary>The app's colour: Windows' own, or one of the app's (their shades are in the app's Accent). "Pivot" is the logo's.</summary>
+    public static readonly IReadOnlyList<string> Colours = ["Windows", "Pivot", "Blue", "Pink", "Teal", "Green", "Graphite"];
     public static readonly IReadOnlyList<string> StartPages = ["Home", "Games", "Standings", "Playoffs", "Teams", "Players", "Compare", "Saved"];
 
     /// <summary>The standings' views, in <see cref="ViewModels.StandingsViewModel.View"/>'s words.</summary>
@@ -38,6 +40,7 @@ public sealed partial class AppSettings : ObservableObject
             {
                 using var db = openDb();
                 Theme = OneOf(Themes, db.GetSetting("app.theme"));
+                Colour = OneOf(Colours, db.GetSetting("app.colour"));
                 StartPage = OneOf(StartPages, db.GetSetting("app.start_page"));
                 TeamColours = db.GetSetting("app.team_colours") != "false";
                 Animations = db.GetSetting("app.animations") != "false";
@@ -64,6 +67,9 @@ public sealed partial class AppSettings : ObservableObject
 
     /// <summary>"System" follows Windows; otherwise "Light" or "Dark".</summary>
     [ObservableProperty] public partial string Theme { get; set; } = "System";
+
+    /// <summary>The colour of buttons, links and windows, one of <see cref="Colours"/>. Team colours are apart from it.</summary>
+    [ObservableProperty] public partial string Colour { get; set; } = "Windows";
 
     /// <summary>The page the app opens on, by its sidebar name.</summary>
     [ObservableProperty] public partial string StartPage { get; set; } = "Home";
@@ -118,13 +124,14 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Everything here back to its default. Favourites, saves and stats are not settings and stay.</summary>
     public void Reset()
     {
-        (Theme, StartPage, StandingsView, RosterView, SyncEveryMinutes) = (Themes[0], StartPages[0], StandingsViews[0], RosterViews[0], 0);
+        (Theme, Colour, StartPage, StandingsView, RosterView, SyncEveryMinutes) = (Themes[0], Colours[0], StartPages[0], StandingsViews[0], RosterViews[0], 0);
         TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = true;
         PlayersRegularsOnly = FullBoxScores = false;
         Era = SeasonEra.All;
     }
 
     partial void OnThemeChanged(string value) => Save("app.theme", value);
+    partial void OnColourChanged(string value) => Save("app.colour", value);
     partial void OnStartPageChanged(string value) => Save("app.start_page", value);
     partial void OnTeamColoursChanged(bool value) => Save("app.team_colours", value ? "true" : "false");
     partial void OnAnimationsChanged(bool value) => Save("app.animations", value ? "true" : "false");

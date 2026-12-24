@@ -28,6 +28,7 @@ public sealed partial class MiniPlayerWindow : Window
 
     private readonly TextBlock[] _values = new TextBlock[Labels.Length];
     private readonly AppSettings _settings;
+    private readonly WindowMica? _mica;
     private IReadOnlyList<Shot>? _drawn;
     private int _drawnPeriod;
     private GameShots? _shots;
@@ -56,11 +57,18 @@ public sealed partial class MiniPlayerWindow : Window
         }
         ToolTipService.SetToolTip(Pin, "Stays on top of other windows");
 
+        _mica = WindowMica.For(this);
         ApplyTheme();
         settings.PropertyChanged += OnSettingChanged;
-        Closed += (_, _) => settings.PropertyChanged -= OnSettingChanged;
-        Root.ActualThemeChanged += (_, _) => UpdateCaption();
-        Root.Loaded += (_, _) => UpdateCaption();
+        Accent.Repainted += ShowMica; // the main window gives the brushes their colour, and this one only its Mica
+        Closed += (_, _) =>
+        {
+            settings.PropertyChanged -= OnSettingChanged;
+            Accent.Repainted -= ShowMica;
+            _mica?.Dispose();
+        };
+        Root.ActualThemeChanged += (_, _) => { UpdateCaption(); ShowMica(); };
+        Root.Loaded += (_, _) => { UpdateCaption(); ShowMica(); };
     }
 
     // ---- Window ----
@@ -101,6 +109,8 @@ public sealed partial class MiniPlayerWindow : Window
     }
 
     private void ApplyTheme() => Root.RequestedTheme = MainWindow.ThemeOf(_settings);
+
+    private void ShowMica() => _mica?.Show(Root.ActualTheme == ElementTheme.Dark);
 
     private void UpdateCaption()
     {

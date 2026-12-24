@@ -57,6 +57,9 @@
                         <controls:SettingCard Glyph="&#xE790;" Title="Theme" Description="Light, dark, or whatever Windows is using">
                             <ComboBox x:Name="ThemeBox" Style="{StaticResource Choice}" SelectionChanged="ThemeBox_SelectionChanged" />
                         </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xEB42;" Title="Colour" Description="Buttons, links and the window">
+                            <GridView x:Name="ColourBox" SelectionMode="Single" VerticalAlignment="Center" Padding="0" Margin="0,0,-4,0" AutomationProperties.Name="Colour" SelectionChanged="ColourBox_SelectionChanged" />
+                        </controls:SettingCard>
                         <controls:SettingCard Glyph="&#xE771;" Title="Team colours" Description="Tint game cards, games and team pages with the teams' colours">
                             <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.TeamColours, Mode=TwoWay}" />
                         </controls:SettingCard>

@@ -28,6 +28,7 @@ public sealed partial class SettingsPage : Page
         ViewModel = ((App)Application.Current).Services.GetRequiredService<SettingsViewModel>();
         InitializeComponent();
         Fill(ThemeBox, AppSettings.Themes, t => t == "System" ? "Same as Windows" : t);
+        foreach (var name in AppSettings.Colours) ColourBox.Items.Add(Swatch(name));
         Fill(StartBox, AppSettings.StartPages, p => p);
         Fill(StandingsBox, AppSettings.StandingsViews, v => v == "League" ? "Whole league" : v);
         Fill(RosterBox, AppSettings.RosterViews, v => v);
@@ -108,6 +109,7 @@ public sealed partial class SettingsPage : Page
     {
         _showing = true;
         Select(ThemeBox, Settings.Theme);
+        ColourBox.SelectedItem = ColourBox.Items.OfType<GridViewItem>().FirstOrDefault(i => Settings.Colour.Equals(i.Tag));
         Select(StartBox, Settings.StartPage);
         Select(StandingsBox, Settings.StandingsView);
         Select(RosterBox, Settings.RosterView);
@@ -124,6 +126,29 @@ public sealed partial class SettingsPage : Page
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_showing && ThemeBox.SelectedItem is ComboBoxItem { Tag: string theme }) Settings.Theme = theme;
+    }
+
+    private void ColourBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && ColourBox.SelectedItem is GridViewItem { Tag: string colour }) Settings.Colour = colour;
+    }
+
+    /// <summary>One colour to pick. Windows' own has a screen on it, and Pivot's is the logo itself.</summary>
+    private static GridViewItem Swatch(string name)
+    {
+        var square = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(4), Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Accent.Of(name)) };
+        var windows = name == AppSettings.Colours[0];
+        if (windows) square.Child = new FontIcon { Glyph = "\uE770", FontSize = 14, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) };
+        if (name == "Pivot")
+        {
+            square.Background = null; // the logo's own corners show
+            square.Child = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/TitleBarIcon.png")) { DecodePixelWidth = 28, DecodePixelType = Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Logical } };
+        }
+        var item = new GridViewItem { Content = square, Tag = name, Margin = new Thickness(0, 0, 4, 0), MinWidth = 0, MinHeight = 0 };
+        var title = windows ? "Same as Windows" : name;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, title);
+        ToolTipService.SetToolTip(item, title);
+        return item;
     }
 
     private void StartBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

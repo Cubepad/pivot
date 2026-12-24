@@ -7,9 +7,6 @@
     xmlns:controls="using:Pivot.App.Controls"
     xmlns:local="using:Pivot.App"
     Title="Pivot">
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
 
     <Grid x:Name="RootGrid" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>

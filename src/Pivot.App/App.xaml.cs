@@ -89,6 +89,7 @@ public partial class App : Application
             shell.SyncStatusText = ""; // nothing to report until Refresh runs a sync this session
         }
 
+        Accent.Use(Services.GetRequiredService<AppSettings>().Colour); // before the first window makes its brushes
         _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
             Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>(), Services.GetRequiredService<MiniPlayers>());
         _window.Activate();

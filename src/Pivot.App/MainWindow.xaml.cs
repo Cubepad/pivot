@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     private readonly Func<PivotDb> _openDb;
     private readonly AppSettings _settings;
     private readonly DispatcherQueueTimer _lastUpdatedTimer, _liveTimer;
+    private readonly WindowMica? _mica;
 
     public ShellViewModel ViewModel { get; }
 
@@ -35,11 +36,14 @@ public sealed partial class MainWindow : Window
         _settings = settings;
         InitializeComponent();
 
+        _mica = WindowMica.For(this);
+
         // Settings that reach the whole window, now and whenever they change.
         Apply(settings);
         settings.PropertyChanged += (_, e) =>
         {
             Apply(settings);
+            if (e.PropertyName == nameof(AppSettings.Colour)) { Accent.Use(settings.Colour); ShowColour(); }
             if (e.PropertyName == nameof(AppSettings.LiveScores)) _ = live.TickAsync(); // show or clear them at once
         };
         viewModel.Follow(live);
@@ -57,8 +61,10 @@ public sealed partial class MainWindow : Window
 
         SearchBox.Loaded += (_, _) => SetUpPopout();
         // The window's first focus lands in the search box, marked as if by keyboard when Pivot was started with one.
+        RootGrid.ActualThemeChanged += (_, _) => ShowColour();
         RootGrid.Loaded += async (_, _) =>
         {
+            ShowColour(); // only now is the theme known
             await Task.Delay(500);
             _started = true;
         };
@@ -115,6 +121,7 @@ public sealed partial class MainWindow : Window
         {
             _lastUpdatedTimer.Stop();
             _liveTimer.Stop();
+            _mica?.Dispose();
             minis.CloseAll(); // the app ends with its last window
         };
     }
@@ -132,6 +139,14 @@ public sealed partial class MainWindow : Window
         Motion.Allowed = settings.Animations;
         CardPreview.Allowed = settings.GamePreviews;
         TeamSurfaceLayer.Allowed = settings.TeamColours; // read as each page is built
+    }
+
+    /// <summary>Puts the picked colour on every brush, which all windows share, and on this window's Mica.</summary>
+    private void ShowColour()
+    {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        Accent.Repaint(_settings.Colour, dark, SearchBox.Resources);
+        _mica?.Show(dark);
     }
 
     public bool HasText(string? s) => !string.IsNullOrEmpty(s);
