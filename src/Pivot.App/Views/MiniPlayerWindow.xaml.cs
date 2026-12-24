@@ -91,7 +91,7 @@ public sealed partial class MiniPlayerWindow : Window
     {
         var on = Pin.IsChecked == true;
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = on;
-        PinIcon.Glyph = on ? "\uE841" : "\uE718"; // filled, outlined
+        PinFill.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(Pin, on ? "Stays on top of other windows" : "Keep on top of other windows");
     }
 
@@ -145,6 +145,7 @@ public sealed partial class MiniPlayerWindow : Window
                 row.Min, row.Fg, row.Fg3, row.Ft, row.PlusMinus, StatFormat.Count(row.Pf)];
             for (var i = 0; i < values.Length; i++) _values[i].Text = values[i];
             Badge.Score = row.Score ?? double.NaN;
+            TrueShooting.Text = StatFormat.Format("TS%", row.Ts, StatView.PerGame);
         }
         Note.Text = game.LiveNote;
         Note.Visibility = game.LiveNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

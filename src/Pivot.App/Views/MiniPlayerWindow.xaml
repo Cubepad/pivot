@@ -69,7 +69,11 @@
                         </ResourceDictionary.ThemeDictionaries>
                     </ResourceDictionary>
                 </ToggleButton.Resources>
-                <FontIcon x:Name="PinIcon" Glyph="&#xE841;" FontSize="14" />
+                <!-- The filled symbol is only the pin's head: it belongs on top of the outlined one, which has the needle. -->
+                <Grid>
+                    <FontIcon Glyph="&#xE718;" FontSize="14" />
+                    <FontIcon x:Name="PinFill" Glyph="&#xE841;" FontSize="14" />
+                </Grid>
             </ToggleButton>
         </Grid>
 
@@ -86,9 +90,17 @@
         </Grid>
 
         <StackPanel x:Name="StatsPanel" Grid.Row="3" Spacing="12" Padding="16,8,16,12" SizeChanged="Root_SizeChanged">
-            <Grid>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ScoreLabel" Text="Performance score" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                <controls:ScoreBadge x:Name="Badge" Size="18" HorizontalAlignment="Right" />
+                <controls:ScoreBadge x:Name="Badge" Grid.Column="1" Size="18" />
+                <TextBlock Grid.Column="2" Text="True shooting" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                <TextBlock x:Name="TrueShooting" Grid.Column="3" Style="{StaticResource StatNumberTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </Grid>
             <Grid x:Name="Stats" RowSpacing="8" />
             <TextBlock x:Name="Note" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
