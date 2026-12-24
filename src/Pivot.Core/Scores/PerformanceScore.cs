@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pivot.Core.Data;
 
 namespace Pivot.Core.Scores;
 
@@ -83,6 +84,60 @@ public static class PerformanceScore
             THEN 1 ELSE {StandOutInLoss} END ELSE 0 END AS lead))) END)
             """);
     }
+
+    /// <summary>A player in a game that is on needs this many minutes, and later as large a part of <see cref="MinMinutes"/> as the game is old.</summary>
+    public const int MinMinutesSoFar = 4;
+
+    /// <summary>
+    /// The scores of a game that is on, by player: the formula of <see cref="Sql"/> on what they did so far, the same once 48
+    /// minutes are played. Until then what is expected of a player, and the lead over the teammates that counts, are only the part of
+    /// a game that was played; and the value is raised by the root of that part. That way the scores of any moment are spread like
+    /// final ones: over 2025-26 the average was 6.98 after a quarter and 6.93 at half-time, and half-time scores were 0.41 from the
+    /// final ones. Raised to a full game's worth, 382 players would have had a 10 after the first quarter; 20 ended with one.
+    /// </summary>
+    /// <param name="lines">Both teams' players.</param>
+    /// <param name="minutes">How long the game has gone on.</param>
+    /// <param name="ahead">The team in the lead, or the winner; null when tied.</param>
+    public static IReadOnlyDictionary<int, double> SoFar(IReadOnlyCollection<PlayerGameLine> lines, ScoreWeights w, double minutes, int? ahead)
+    {
+        var scores = new Dictionary<int, double>();
+        if (minutes <= 0) return scores;
+        var part = Math.Min(1, minutes / 48);
+        var raise = 1 / Math.Sqrt(part);
+        var least = part < 1 ? Math.Max(MinMinutesSoFar, MinMinutes * part) : MinMinutes;
+        double Production(PlayerGameLine l) => w.Pts * l.Pts + w.Oreb * (l.Oreb ?? 0) + w.Dreb * (l.Dreb ?? 0) + w.Ast * (l.Ast ?? 0)
+            + w.Stl * (l.Stl ?? 0) + w.Blk * (l.Blk ?? 0) + w.Tov * (l.Tov ?? 0);
+        foreach (var team in lines.GroupBy(l => l.TeamId))
+        {
+            var others = lines.Where(l => l.TeamId != team.Key).ToList();
+            var margin = team.Sum(l => l.Pts) - others.Sum(l => l.Pts);
+            var defense = w.OppPoss * others.Sum(l => (l.Fga ?? 0) + 0.44 * (l.Fta ?? 0) - (l.Oreb ?? 0) + (l.Tov ?? 0)) + w.OppPts * others.Sum(l => l.Pts);
+            foreach (var l in team)
+            {
+                if (l.Min is not { } min || min < least) continue;
+                var produced = Production(l);
+                var v = w.Min * (min + ExpectedMinutes * part) + produced + w.Pf * (l.Pf ?? 0) + w.Fgm * l.Fgm + w.Fga * (l.Fga ?? 0) + w.Fta * (l.Fta ?? 0)
+                    + w.Pm * Math.Clamp(l.PlusMinus ?? margin * min / 48, -MostPlusMinus, MostPlusMinus) + min * defense;
+                var lead = 0.0;
+                if (produced > LeastProduction * part && team.Any(m => m.PlayerId != l.PlayerId))
+                    lead = Math.Clamp(produced - StandOutFrom * part - team.Where(m => m.PlayerId != l.PlayerId).Max(Production), 0, StandOutMost * part)
+                        * (ahead == l.TeamId ? 1 : StandOutInLoss);
+                v *= raise;
+                v += StandOut * Math.Clamp(v / StandOutFully, 0, 1) * lead * raise;
+                scores[l.PlayerId] = OnCurve(v);
+            }
+        }
+        return scores;
+    }
+
+    private static double OnCurve(double v) => v switch
+    {
+        <= 0 => Math.Max(1, Typical + v * BelowTypical),
+        <= ForGood => Typical + v * (Good - Typical) / ForGood,
+        <= ForGreat => Good + (v - ForGood) * (Great - Good) / (ForGreat - ForGood),
+        <= ForTen => Great + (v - ForGreat) * (Ten - Great) / (ForTen - ForGreat),
+        _ => Ten + (v - ForTen) * PastTen,
+    };
 
     /// <summary>The SQL for the average of the lines' stored scores. A game counts for 10 at most, the most it shows.</summary>
     public static string AverageSql(string line) => $"AVG(MIN({Ten.ToString("0.0", CultureInfo.InvariantCulture)}, {line}.score))";

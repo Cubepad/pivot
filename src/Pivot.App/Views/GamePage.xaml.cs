@@ -38,8 +38,7 @@ public sealed record BoxLineItem(
     /// <summary>A performance is there to save once the game is over: a live one comes without the game's id.</summary>
     public Visibility SaveVisibility => GameId.Length > 0 ? LinkVisibility : Visibility.Collapsed;
 
-    /// <summary>A game that is on has no performance scores yet; its fouls take their place.</summary>
-    public Visibility ScoreVisibility => GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>In a game that is on the fouls always show.</summary>
     public Visibility FoulsVisibility => GameId.Length > 0 ? MoreVisibility : Visibility.Visible;
 
     /// <summary>The totals stand out; a player who can't be opened looks like the others.</summary>
@@ -49,13 +48,15 @@ public sealed record BoxLineItem(
 /// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
 public sealed record BoxTeamItem(
     int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines,
-    Visibility MoreVisibility, double MinWidth, Visibility ScoreVisibility, Visibility FoulsVisibility);
+    Visibility MoreVisibility, double MinWidth, Visibility FoulsVisibility);
 
 /// <summary>One of a team's top scorers.</summary>
 public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId, double Score)
 {
     public string SaveSubject => $"{Name}'s performance";
     public Visibility SaveVisibility => GameId.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Early in a game that is on nobody has a score yet.</summary>
+    public Visibility ScoreVisibility => double.IsNaN(Score) ? SaveVisibility : Visibility.Visible;
 }
 
 /// <summary>A team's top scorers.</summary>
@@ -394,6 +395,7 @@ public sealed partial class GamePage : Page, IPageState
         var more = Visible(MoreButton.IsChecked == true);
         var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, Sorted)).ToList();
         BoxHint.Text = ViewModel.Teams.Any(t => t.StartersKnown) ? "G, F and C mark the starters. Click a heading to sort." : "Click a heading to sort.";
+        if (teams.Count > 0 && SaveId(game).Length == 0) BoxHint.Text += " Performance scores are for the game so far and settle once it is over.";
         foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
         {
             place.Content = i < teams.Count ? teams[i] : null;
@@ -427,7 +429,7 @@ public sealed partial class GamePage : Page, IPageState
         lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
         return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
-            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : MainCells), Visible(gameId.Length > 0), gameId.Length > 0 ? more : Visibility.Visible);
+            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : gameId.Length > 0 ? MainCells : MainCells + 1), gameId.Length > 0 ? more : Visibility.Visible);
     }
 
     private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
@@ -463,7 +465,7 @@ public sealed partial class GamePage : Page, IPageState
         if (sender is Button button && _headings.Add(button)) FillHeading(button);
     }
 
-    /// <summary>A game that is on has no performance scores to sort by: points, until a heading is picked.</summary>
+    /// <summary>A game that is on is sorted by points until a heading is picked.</summary>
     private PlayerSort Sorted => _sort == PlayerSort.Default && SaveId(ViewModel.Game).Length == 0 ? _sort.By("PTS") : _sort;
 
     private void FillHeading(Button heading)

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
+using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
@@ -214,7 +215,7 @@ public partial class GameViewModel : ObservableObject
         LiveIsStale = _feed.IsStale;
         var at = TimeZoneInfo.ConvertTime(_feed.AnsweredAt, _zone).ToString("T", _culture);
         LiveNote = LiveIsStale ? $"Out of date: ESPN hasn't answered since {at}"
-            : box.Score.IsFinal ? "Final box score from ESPN. NBA.com's, with performance scores, follows in a few minutes."
+            : box.Score.IsFinal ? "Final box score from ESPN. NBA.com's follows in a few minutes and settles the performance scores."
             : $"Live from ESPN, updated {at}";
         if (ReferenceEquals(box, _shown) && Teams.Count > 0) return;
         _shown = box;
@@ -229,6 +230,11 @@ public partial class GameViewModel : ObservableObject
             lines.Add(new BoxLine(p.Line with { GameId = game.GameId, PlayerId = id }, name));
             starters.Add(new StarterInfo(id, p.Line.TeamId, p.Starter, p.Position));
         }
+        // Their performance scores so far; the stored ones, worked out from NBA.com's box score, replace them after the game.
+        var minutes = box.Score.IsFinal ? 48 : (box.Flow?.Until ?? 0) / 60.0;
+        int? ahead = box.Score.HomePts == box.Score.AwayPts ? null : box.Score.HomePts > box.Score.AwayPts ? box.Score.HomeTeamId : box.Score.AwayTeamId;
+        var scores = PerformanceScore.SoFar(lines.Select(l => l.Line).ToList(), Weights(game), minutes, ahead);
+        lines = lines.Select(l => scores.TryGetValue(l.Line.PlayerId, out var score) ? l with { Score = score } : l).ToList();
         _box = lines;
         Teams = BuildTeams(game, starters);
         TopPlayers = [GameLeaders.Top(lines, game.AwayTeamId, TopCount), GameLeaders.Top(lines, game.HomeTeamId, TopCount)];
@@ -242,6 +248,17 @@ public partial class GameViewModel : ObservableObject
     }
 
     private LiveBox? _shown;
+    private (string Season, ScoreWeights Weights)? _weights;
+
+    private ScoreWeights Weights(GameSummary game)
+    {
+        if (_weights?.Season != game.Season)
+        {
+            using var db = _openDb();
+            _weights = (game.Season, db.GetScoreWeights(game.Season));
+        }
+        return _weights!.Value.Weights;
+    }
 
     /// <summary>Pivot's player for ESPN's, by name; the team decides between two of the same name.</summary>
     private (int Id, string Name)? Who(GameSummary game, LivePlayer player)

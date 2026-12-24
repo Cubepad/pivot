@@ -61,13 +61,15 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
 </table>
 
-While a game is on, its page keeps up with it: the score, every player's stats and fouls, and the lead chart. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+While a game is on, its page keeps up with it: the score, every player's stats, fouls and performance score so far, and the lead chart. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
 
 ## The performance score
 
 Pivot gives each player's game a mark out of 10, using the box score, plus-minus and how far the player stood out from their teammates. An ordinary game is about 6.8, the best player of a season averages around 8.6, and a 10 is rare: roughly 22 in a regular season.
 
 Scores start in 1983-84. Before that, too much of the box score went unrecorded to be fair. Anything that wasn't recorded shows as a dash, never as a zero.
+
+While a game is on, players get a score for the game so far. It's worked out again from NBA.com's final box score once the game is over.
 
 ## Installing
 

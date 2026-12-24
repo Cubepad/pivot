@@ -267,10 +267,7 @@ public sealed partial class PivotDb : IDisposable
             var allowed = Query("SELECT SUM(t.pts) / SUM(t.fga + 0.44 * t.fta - t.oreb + t.tov) FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
                 "WHERE g.season = $s AND g.season_type = 'Regular Season'", [("$s", season)], r => r.IsDBNull(0) ? (double?)null : r.GetDouble(0))[0];
             var w = ScoreWeights.From(totals, allowed)
-                ?? Query($"SELECT {string.Join(", ", ScoreColumns)} FROM score_seasons WHERE season < $s ORDER BY season DESC LIMIT 1", [("$s", season)],
-                    r => new ScoreWeights(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6),
-                        r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12), r.GetDouble(13), r.GetDouble(14))).FirstOrDefault()
-                ?? ScoreWeights.Default;
+                ?? LatestWeights("season < $s", season);
             using var cmd = Cmd($"INSERT OR REPLACE INTO score_seasons (season, {string.Join(", ", ScoreColumns)}) VALUES ($season, {string.Join(", ", ScoreColumns.Select(c => "$" + c))})");
             cmd.Set("$season", season);
             var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta, w.Pm, w.OppPoss, w.OppPts };
@@ -284,6 +281,15 @@ public sealed partial class PivotDb : IDisposable
             set.ExecuteNonQuery();
         }
     }
+
+    /// <summary>What the box score numbers are worth in a season; the season before's until it has games.</summary>
+    public ScoreWeights GetScoreWeights(string season) => LatestWeights("season <= $s", season);
+
+    private ScoreWeights LatestWeights(string where, string season) =>
+        Query($"SELECT {string.Join(", ", ScoreColumns)} FROM score_seasons WHERE {where} ORDER BY season DESC LIMIT 1", [("$s", season)],
+            r => new ScoreWeights(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6),
+                r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12), r.GetDouble(13), r.GetDouble(14))).FirstOrDefault()
+        ?? ScoreWeights.Default;
 
     private static readonly string[] ScoreColumns = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta", "pm", "opp_poss", "opp_pts"];
 

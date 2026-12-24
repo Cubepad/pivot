@@ -41,7 +41,7 @@ NBA.com's own live files refuse the request, so they are not used. `shotchartdet
 - The game page follows a game that is on: box score, team stats and the lead chart, refreshed while the page is on screen.
 - ESPN's players are matched to Pivot's by name within the two teams. A player who can't be matched is still listed, without a link.
 - If ESPN can't be reached the last answer stays with its time; after three minutes it says it is out of date.
-- Performance scores are for finished games only.
+- Performance scores show while a game is on, for the game so far (`PerformanceScore.SoFar`), and are worked out again from NBA.com's box score afterwards. Only those are stored. Measured on every 2025-26 game without overtime: at half-time they are 0.41 from the final score on average, after three quarters 0.27.
 
 ## Not included
 

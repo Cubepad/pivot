@@ -47,6 +47,63 @@ public class PerformanceScoreTests
         Assert.Equal((10, "Big Night"), (db.GetTopScore("1")!.PlayerId, db.GetTopScore("1")!.Name));
     }
 
+    // Two whole teams: the live scores add the opponent up from its players.
+    private static PlayerGameLine[] Game(double part)
+    {
+        int N(int full) => (int)Math.Round(full * part);
+        PlayerGameLine Part(PlayerGameLine l, int id, int team) => new("", id, team, l.Min * part, N(l.Pts), N(l.Reb!.Value), N(l.Oreb!.Value), N(l.Dreb!.Value), N(l.Ast!.Value),
+            N(l.Stl!.Value), N(l.Blk!.Value), N(l.Tov!.Value), N(l.Pf!.Value), N(l.Fgm), N(l.Fga!.Value), N(l.Fg3m!.Value), N(l.Fg3a!.Value), N(l.Ftm), N(l.Fta!.Value), N(l.PlusMinus!.Value));
+        return [Part(Huge, 10, 1), Part(Plain, 11, 1), Part(Plain, 12, 2), Part(Bad, 13, 2)];
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_score_of_a_live_game_ends_as_the_stored_one(bool won)
+    {
+        using var db = NewDb();
+        var lines = Game(1);
+        db.UpsertPlayers([new Player(12, "Other", 2020, 2026), new Player(13, "Another", 2020, 2026)]);
+        db.UpsertGames([new Game("1", Season, "Regular Season", new DateOnly(2025, 11, 1), 1, 2, 66, 18)]);
+        TeamGameLine Team(int id, bool home, bool w)
+        {
+            var own = lines.Where(l => l.TeamId == id).ToList();
+            int Sum(Func<PlayerGameLine, int?> of) => own.Sum(l => of(l) ?? 0);
+            return new TeamGameLine("1", id, home, w, Sum(l => l.Pts), Sum(l => l.Reb), Sum(l => l.Oreb), Sum(l => l.Dreb), Sum(l => l.Ast), Sum(l => l.Stl), Sum(l => l.Blk),
+                Sum(l => l.Tov), Sum(l => l.Pf), Sum(l => l.Fgm), Sum(l => l.Fga), Sum(l => l.Fg3m), Sum(l => l.Fg3a), Sum(l => l.Ftm), Sum(l => l.Fta), 0);
+        }
+        db.UpsertTeamGameLines([Team(1, true, won), Team(2, false, !won)]);
+        db.UpsertPlayerGameLines(lines.Select(l => l with { GameId = "1" }));
+
+        foreach (var minutes in new[] { 48, 53.0 }) // overtime changes nothing
+        {
+            var live = PerformanceScore.SoFar(lines, db.GetScoreWeights(Season), minutes, won ? 1 : 2);
+            Assert.Equal(4, live.Count);
+            foreach (var l in lines) Assert.Equal(db.GetScore("1", l.PlayerId)!.Value, live[l.PlayerId], 6);
+        }
+    }
+
+    [Fact]
+    public void Halfway_an_ordinary_player_is_ordinary_and_a_huge_half_stands_out()
+    {
+        var half = PerformanceScore.SoFar(Game(0.5), ScoreWeights.Default, 24, 1);
+        Assert.InRange(half[11], 6.4, 7.4);
+        Assert.InRange(half[10], 9, 12);
+        Assert.True(half[13] < half[12]);
+    }
+
+    [Theory]
+    [InlineData(3, 12, false)] // under 4 minutes says too little
+    [InlineData(4, 12, true)]
+    [InlineData(6, 36, false)] // 7.5 of the 10 needed at the end
+    [InlineData(8, 36, true)]
+    [InlineData(9, 48, false)]
+    public void A_score_so_far_needs_minutes(double played, double minutes, bool has) =>
+        Assert.Equal(has, PerformanceScore.SoFar([Plain with { Min = played }], ScoreWeights.Default, minutes, null).ContainsKey(11));
+
+    [Fact]
+    public void Before_tip_off_there_are_no_scores() => Assert.Empty(PerformanceScore.SoFar([Plain], ScoreWeights.Default, 0, null));
+
     [Fact]
     public void Under_ten_minutes_there_is_no_score_and_it_stays_out_of_averages()
     {

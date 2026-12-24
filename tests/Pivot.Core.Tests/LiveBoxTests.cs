@@ -170,7 +170,9 @@ public sealed class LiveBoxTests : IDisposable
         Assert.EndsWith("Q3 4:21", vm.SubText);
         Assert.StartsWith("Live from ESPN, updated", vm.LiveNote);
         var lakers = vm.Teams[0];
-        Assert.Equal((1, "Luka Dončić", "24", "2-3", (double?)null), (lakers.Starters[0].PlayerId, lakers.Starters[0].Name, lakers.Starters[0].Min, lakers.Starters[0].Fg, lakers.Starters[0].Score));
+        Assert.Equal((1, "Luka Dončić", "24", "2-3"), (lakers.Starters[0].PlayerId, lakers.Starters[0].Name, lakers.Starters[0].Min, lakers.Starters[0].Fg));
+        Assert.InRange(lakers.Starters[0].Score!.Value, 5, 9); // so far
+        Assert.Equal(lakers.Starters[0].Score, vm.TopPlayers[0][0].Score);
         Assert.Equal("Brand New", lakers.Bench[0].Name);
         Assert.True(lakers.Bench[0].PlayerId < 0); // can't be opened
         Assert.Equal(5, lakers.Totals.Pts);
@@ -199,7 +201,9 @@ public sealed class LiveBoxTests : IDisposable
         await vm.LastLoad!;
         Assert.Equal("LAL 110 \u2013 BOS 100", vm.HeaderText);
         Assert.Equal("", vm.LiveNote);
-        Assert.Equal(40, vm.Teams[0].Starters.Concat(vm.Teams[0].Bench).Single().Pts);
+        var luka = vm.Teams[0].Starters.Concat(vm.Teams[0].Bench).Single();
+        Assert.Equal(40, luka.Pts);
+        using (var db = Open()) Assert.Equal(db.GetScore("G1", 1), luka.Score); // NBA.com's box score settles it
         await vm.FollowAsync();
         Assert.Equal(1, _asked);
     }
