@@ -100,7 +100,6 @@ public sealed partial class GamePage : Page, IPageState
         SetBoxBreakpoint();
         _follow = DispatcherQueue.CreateTimer();
         _follow.Interval = LiveBoxFeed.Interval;
-        _follow.Tick += (_, _) => Follow();
         // The shell and the live scores outlive this page: listen to them only while loaded.
         Loaded += (_, _) =>
         {
@@ -110,6 +109,8 @@ public sealed partial class GamePage : Page, IPageState
             _live.Changed += OnLiveChanged;
             ViewModel.ShowLive();
             Follow();
+            _follow.Tick -= OnFollowTick;
+            _follow.Tick += OnFollowTick;
             _follow.Start();
             if (!_entered && !_restored)
             {
@@ -125,6 +126,7 @@ public sealed partial class GamePage : Page, IPageState
             _shell.SyncCompleted -= OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
             _follow.Stop();
+            _follow.Tick -= OnFollowTick; // the timer would keep the page in memory
             _note.Stop();
         };
         MoreButton.IsChecked = services.GetRequiredService<AppSettings>().FullBoxScores;
@@ -169,6 +171,8 @@ public sealed partial class GamePage : Page, IPageState
     }
 
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _follow;
+
+    private void OnFollowTick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => Follow();
 
     /// <summary>The box score of a game that is on, only while the window can be seen.</summary>
     private void Follow()

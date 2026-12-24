@@ -31,7 +31,7 @@ public sealed partial class PlayerShots : UserControl
 
     public Picks Picked
     {
-        get => new(SeasonBox.SelectedItem as string ?? "", Playoffs, Every);
+        get => new(ShotSeasonBox.SelectedItem as string ?? "", Playoffs, Every);
         set
         {
             TypeBar.SelectedItem = value.Playoffs ? PlayoffsItem : RegularItem;
@@ -65,9 +65,9 @@ public sealed partial class PlayerShots : UserControl
         var type = Playoffs ? SeasonTypes.Playoffs : SeasonTypes.Regular;
         var seasons = _played.Where(p => p.Type == type).Select(p => p.Season).ToList();
         _filling = true;
-        SeasonBox.ItemsSource = seasons;
-        SeasonBox.SelectedItem = seasons.Contains(wanted) ? wanted : seasons.FirstOrDefault();
-        SeasonBox.IsEnabled = seasons.Count > 0;
+        ShotSeasonBox.ItemsSource = seasons;
+        ShotSeasonBox.SelectedItem = seasons.Contains(wanted) ? wanted : seasons.FirstOrDefault();
+        ShotSeasonBox.IsEnabled = seasons.Count > 0;
         _filling = false;
     }
 
@@ -77,7 +77,7 @@ public sealed partial class PlayerShots : UserControl
         _chart = null;
         Found.Visibility = Visibility.Collapsed;
         Say("");
-        if (SeasonBox.SelectedItem is not string season)
+        if (ShotSeasonBox.SelectedItem is not string season)
         {
             Busy.IsActive = false;
             Say(Playoffs && _played.Count > 0 ? "No playoff games since 1996-97, when shot locations start."
@@ -109,7 +109,7 @@ public sealed partial class PlayerShots : UserControl
         if (_chart is not { } chart) return;
         SpotsNote.Visibility = Every ? Visibility.Collapsed : Visibility.Visible;
         Found.Visibility = Visibility.Visible;
-        Chart.Show(chart, Every, $"{_name}'s shots, {SeasonBox.SelectedItem}");
+        Chart.Show(chart, Every, $"{_name}'s shots, {ShotSeasonBox.SelectedItem}");
         ZonesTitle.Text = $"{chart.Shots.Count.ToString("N0", CultureInfo.CurrentCulture)} shots by zone";
         Zones.Children.Clear();
         Zones.RowDefinitions.Clear();
@@ -136,15 +136,15 @@ public sealed partial class PlayerShots : UserControl
                 z.Edge is { } edge ? (100 * edge).ToString("+0.0;\u22120.0;0.0", CultureInfo.CurrentCulture) : "\u2014"], false);
     }
 
-    private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ShotSeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_filling && _started) _ = Load();
     }
 
     private void TypeBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (!_started) { FillSeasons(SeasonBox.SelectedItem as string ?? ""); return; }
-        FillSeasons(SeasonBox.SelectedItem as string ?? "");
+        if (!_started) { FillSeasons(ShotSeasonBox.SelectedItem as string ?? ""); return; }
+        FillSeasons(ShotSeasonBox.SelectedItem as string ?? "");
         _ = Load();
     }
 

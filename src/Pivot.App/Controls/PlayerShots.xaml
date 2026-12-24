@@ -7,7 +7,7 @@
     IsTabStop="False">
     <StackPanel Spacing="12">
         <controls:WrapRow Spacing="16">
-            <ComboBox x:Name="SeasonBox" MinWidth="140" AutomationProperties.Name="Shots season" SelectionChanged="SeasonBox_SelectionChanged" />
+            <ComboBox x:Name="ShotSeasonBox" MinWidth="140" AutomationProperties.Name="Shots season" SelectionChanged="ShotSeasonBox_SelectionChanged" />
             <SelectorBar x:Name="TypeBar" AutomationProperties.Name="Shots from" SelectionChanged="TypeBar_SelectionChanged">
                 <SelectorBarItem x:Name="RegularItem" Text="Regular season" />
                 <SelectorBarItem x:Name="PlayoffsItem" Text="Playoffs" />

@@ -24,19 +24,19 @@ Star your favourites and Home opens on their next games and latest performances,
 
 ### Compare players
 
-Put up to four players side by side: this season, any past season, head-to-head games only, or whole careers.
+Put up to four players side by side: this season, any past season, head-to-head games only, or whole careers. Comparing seasons also shows where each of them shoots from.
 
 ![Shai Gilgeous-Alexander and Victor Wembanyama compared stat by stat, with a chart of their last ten games](docs/images/compare.png)
 
 ### Ask in your own words
 
-Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it.
+Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it. It knows awards and the draft too: *"which years was LeBron an All-Star"*, *"most MVPs"*, *"2003 draft picks"*.
 
 ![Advanced search listing every 40-point, 10-rebound game this season](docs/images/search.png)
 
 ### See how a game went
 
-Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked.
+Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot.
 
 ![A Nuggets win over the Clippers, with a chart of the lead and each team's best players](docs/images/game.png)
 
@@ -48,7 +48,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
     <td width="50%"><img src="docs/images/standings.png" alt="Eastern Conference standings with each team's last ten results"></td>
   </tr>
   <tr>
-    <td><b>Players</b>: averages, league ranks, splits, career highs and every game</td>
+    <td><b>Players</b>: averages, league ranks, splits, career highs, awards, shot charts and every game</td>
     <td><b>Standings</b>: by conference or the whole league, for any season</td>
   </tr>
   <tr>
@@ -61,7 +61,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
 </table>
 
-There are live scores while games are on, team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+While a game is on, its page keeps up with it: the score, every player's stats and fouls, and the lead chart. There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
 
 ## The performance score
 
