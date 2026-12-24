@@ -22,7 +22,7 @@ public static class StatFormat
 
     /// <summary>
     /// Shooting percentages are fractions shown ×100 ("54.3%"); USG% is already ×100; AST/TO and per-game or
-    /// per-36 values have one decimal; totals are integers except minutes. rTS% is a signed fraction shown ×100 ("+4.2",
+    /// per-36 values have one decimal; totals are integers. rTS% is a signed fraction shown ×100 ("+4.2",
     /// "−1.3" with U+2212). Null is "—".
     /// </summary>
     public static string Format(string key, double? value, StatView view)
@@ -34,7 +34,7 @@ public static class StatFormat
             "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
             "rTS%" => Signed(v * 100),
             "USG%" => v.ToString("0.0", Invariant) + "%",
-            "AST/TO" or "MIN" => v.ToString("0.0", Invariant),
+            "AST/TO" => v.ToString("0.0", Invariant),
             _ when view == StatView.Totals => v.ToString("0", Invariant),
             _ => v.ToString("0.0", Invariant),
         };
@@ -50,6 +50,9 @@ public static class StatFormat
 
     /// <summary>A count from one game, "—" when nobody recorded it.</summary>
     public static string Count(int? value) => value?.ToString(Invariant) ?? Missing;
+
+    /// <summary>A player's minutes in one game, whole: nobody publishes the seconds with them. "—" when they weren't recorded.</summary>
+    public static string Minutes(double? value) => value is { } v ? Math.Round(Math.Max(0, v), MidpointRounding.AwayFromZero).ToString("0", Invariant) : Missing;
 
     /// <summary>", 7 rebounds" for a screen reader; nothing when nobody recorded it.</summary>
     public static string Spoken(int? value, string unit) => value is null ? "" : $", {Count(value)} {unit}";

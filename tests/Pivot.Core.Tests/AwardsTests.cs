@@ -63,6 +63,27 @@ public sealed class AwardsTests : IDisposable
         Assert.Equal([("ALLNBA", 2, 1), ("POTW", (int?)null, 2), ("MVP", null, 1), ("GOLD", null, 1), ("CHAMPION", null, 1)], Mappers.FromPlayerAwards(t, 1).Select(a => (a.Award, a.TeamNo, a.Times)));
     }
 
+    [Fact]
+    public void MonthlyAndWeeklyAwards_SayWhen()
+    {
+        string[] headers = [.. AwardHeaders, "MONTH", "WEEK"];
+        object?[] Won(string what, string season, string? month, string? week) => [1, "A", "B", "Lakers", what, null, season, month, week];
+        var t = Table("PlayerAwards", headers,
+            Won("NBA Player of the Month", "2013-14", "2/1/2014", null), Won("NBA Player of the Month", "2013-14", "12/01/2013", null),
+            Won("NBA Defensive Player of the Month", "2013-14", "11/01/2013", null), Won("NBA Rookie of the Month", "2013-14", null, null),
+            Won("NBA Player of the Week", "2013-14", null, "2013-11-28T00:00:00"), Won("NBA Player of the Week", "2013-14", null, "2013-11-14T00:00:00"));
+        var awards = Mappers.FromPlayerAwards(t, 2544);
+        Assert.Equal([("POTM", 2, "Dec, Feb"), ("DPOTM", 1, "November"), ("ROTM", 1, ""), ("POTW", 2, "Nov 14, Nov 28")], awards.Select(a => (a.Award, a.Times, a.When)));
+
+        using (var db = Open())
+        {
+            db.ReplaceAwards(2544, awards, _clock.Now);
+            Assert.Equal(awards.OrderBy(a => a.Award), db.GetAwards(2544).OrderBy(a => a.Award));
+        }
+        Assert.Equal("Defensive Player of the Month \u00b7 November", Assert.Single(Run("lebron defensive player of the month").Rows).What);
+        Assert.Equal("Player of the Month \u00d72 \u00b7 Dec, Feb", Assert.Single(Run("lebron player of the month").Rows).What);
+    }
+
     [Theory]
     [InlineData("NBA Finals Most Valuable Player", "FMVP")]
     [InlineData("NBA All-Star Most Valuable Player", "ASMVP")]

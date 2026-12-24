@@ -28,6 +28,7 @@ internal static class Migrations
         (ScoreFormula, "014_unrecorded_stats.sql"),
         (15, "015_awards_draft.sql"),
         (16, "016_shots.sql"),
+        (17, "017_award_dates.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

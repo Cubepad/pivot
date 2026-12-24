@@ -6,7 +6,7 @@ namespace Pivot.Core.StatSearch;
 
 /// <summary>One row of the answer. The averages are the season's, or the career's for a draft pick; null without games.</summary>
 /// <param name="Lead">What the row starts with: "2003-04", "4×" or a draft year.</param>
-/// <param name="What">"All-NBA First Team", the years, or "Pick 1".</param>
+/// <param name="What">"All-NBA First Team", the years, "Player of the Month ×2 · Nov, Jan" or "Pick 1".</param>
 public sealed record HonourRow(int PlayerId, string Player, string Lead, string What, string Team, double? Pts, double? Reb, double? Ast);
 
 public sealed record HonourResult(HonourQuery Query, IReadOnlyList<HonourRow> Rows, int Total, int Checked, int Players)
@@ -63,22 +63,22 @@ public static class HonourRunner
 
     private static (IReadOnlyList<HonourRow>, int) Awarded(PivotDb db, string filter, List<(string, object)> args)
     {
-        var all = db.Query("SELECT x.player_id, x.award, x.season, x.team_no, x.team, x.times, p.name FROM player_awards x JOIN players p ON p.player_id = x.player_id" + filter,
-            args, r => (Award: PivotDb.ReadAward(r), Name: r.GetString(6)));
+        var all = db.Query("SELECT x.player_id, x.award, x.season, x.team_no, x.team, x.times, x.dates, p.name FROM player_awards x JOIN players p ON p.player_id = x.player_id" + filter,
+            args, r => (Award: PivotDb.ReadAward(r), Name: r.GetString(7)));
         var shown = all.OrderByDescending(x => x.Award.EndYear).ThenBy(x => AwardKinds.Rank(x.Award.Award)).ThenBy(x => x.Award.TeamNo ?? 0).ThenBy(x => x.Name, StringComparer.CurrentCulture).Take(Limit);
         return (shown.Select(x =>
         {
             var a = x.Award;
             var averages = a.Season.Length > 4 ? db.GetPlayerAverages(a.PlayerId, a.Season) : null;
-            return Row(a.PlayerId, x.Name, a.Season, AwardKinds.Title(a.Award, a.TeamNo) + (a.Times > 1 ? $" ×{a.Times}" : ""),
+            return Row(a.PlayerId, x.Name, a.Season, AwardKinds.Title(a.Award, a.TeamNo) + (a.Times > 1 ? $" ×{a.Times}" : "") + (a.When is { Length: > 0 } when ? $" \u00b7 {when}" : ""),
                 a.Team.Length > 0 || averages is null ? a.Team : db.GetTeamSeason(averages.TeamId, a.Season) is { } t ? Teams.TeamNames.Display(t) : "", averages);
         }).ToList(), all.Count);
     }
 
     private static (IReadOnlyList<HonourRow>, int) Counted(PivotDb db, HonourQuery q, string filter, List<(string, object)> args)
     {
-        var all = db.Query("SELECT x.player_id, x.award, x.season, x.team_no, x.team, x.times, p.name FROM player_awards x JOIN players p ON p.player_id = x.player_id" + filter,
-                args, r => (Award: PivotDb.ReadAward(r), Name: r.GetString(6)))
+        var all = db.Query("SELECT x.player_id, x.award, x.season, x.team_no, x.team, x.times, x.dates, p.name FROM player_awards x JOIN players p ON p.player_id = x.player_id" + filter,
+                args, r => (Award: PivotDb.ReadAward(r), Name: r.GetString(7)))
             .GroupBy(x => (x.Award.PlayerId, x.Name)).Select(g => (g.Key.PlayerId, g.Key.Name, Times: g.Sum(x => x.Award.Times), Years: g.Select(x => x.Award.EndYear).Distinct().Order().ToList()))
             .Where(x => x.Times >= q.MinTimes).OrderByDescending(x => x.Times).ThenByDescending(x => x.Years[^1]).ThenBy(x => x.Name, StringComparer.CurrentCulture).ToList();
         return (all.Take(Limit).Select(x => Row(x.PlayerId, x.Name, $"{x.Times}\u00d7", Spans(x.Years), "", db.GetPlayerAverages(x.PlayerId, null))).ToList(), all.Count);

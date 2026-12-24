@@ -324,10 +324,23 @@ public static class Mappers
             var season = S(t, r, "SEASON");
             if (AwardKinds.CodeOf(S(t, r, "DESCRIPTION")) is not { } code || AwardKinds.EndYear(season) == 0) continue;
             var no = int.TryParse(S(t, r, "ALL_NBA_TEAM_NUMBER"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 3 ? n : (int?)null;
-            rows.Add(new PlayerAward(playerId, code, season, no, S(t, r, "TEAM"), 1));
+            rows.Add(new PlayerAward(playerId, code, season, no, S(t, r, "TEAM"), 1, AwardKinds.Get(code).Often ? AwardDate(t, r) : ""));
         }
         // Listed twice in a season only means twice for the awards that are given out often.
-        return rows.GroupBy(a => (a.Award, a.Season)).Select(g => g.First() with { Times = AwardKinds.Get(g.Key.Award).Often ? g.Count() : 1 }).ToList();
+        return rows.GroupBy(a => (a.Award, a.Season)).Select(g => g.First() with
+        {
+            Times = AwardKinds.Get(g.Key.Award).Often ? g.Count() : 1,
+            Dates = string.Join(',', g.Select(a => a.Dates).Where(d => d.Length > 0).Distinct().Order(StringComparer.Ordinal)),
+        }).ToList();
+    }
+
+    // "01/01/2005", "2/1/2014" or "2004-11-14T00:00:00".
+    private static string AwardDate(StatsTable t, JsonElement[] row)
+    {
+        foreach (var column in new[] { "MONTH", "WEEK" })
+            if (t.Headers.Contains(column) && DateTime.TryParse(S(t, row, column), CultureInfo.InvariantCulture, DateTimeStyles.None, out var at))
+                return at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return "";
     }
 
     /// <summary>Shots, in NBA.com's order. A shot from a zone Pivot doesn't know goes by its value and distance.</summary>

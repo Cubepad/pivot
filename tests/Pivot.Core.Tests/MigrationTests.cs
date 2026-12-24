@@ -15,7 +15,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(16, db.SchemaVersion);
+        Assert.Equal(17, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM player_bios"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM settings"));
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM saved_comparisons"));
@@ -71,7 +71,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(16, db.SchemaVersion);
+        Assert.Equal(17, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'start_time_utc'"));
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name = 'status'"));
         var g = db.GetGame("G1")!;
@@ -89,7 +89,7 @@ public class MigrationTests
 
         db.Migrate();
 
-        Assert.Equal(16, db.SchemaVersion);
+        Assert.Equal(17, db.SchemaVersion);
         var g = db.GetGame("G1")!;
         Assert.Equal((100, 90), (g.HomePts, g.AwayPts));
         Assert.Equal((null, null), (g.Label, g.SubLabel));
@@ -132,12 +132,26 @@ public class MigrationTests
     }
 
     [Fact]
+    public void Migrate_to_v17_asks_again_about_players_with_monthly_or_weekly_awards_only()
+    {
+        using var db = new PivotDb("Data Source=:memory:");
+        db.Migrate(Migrations.Load().Where(m => m.Version <= 16).ToList());
+        db.Scalar("INSERT INTO player_awards (player_id, award, season, end_year, team_no, team, times) VALUES (1, 'DPOTM', '2023-24', 2024, NULL, '', 1), (2, 'MVP', '2023-24', 2024, NULL, '', 1)");
+        db.Scalar("INSERT INTO award_checks (player_id, fetched_at) VALUES (1, '2026-12-23T00:00:00.0000000Z'), (2, '2026-12-23T00:00:00.0000000Z')");
+
+        db.Migrate();
+
+        Assert.Equal((2000, 2026), (db.AwardsCheckedAt(1)!.Value.Year, db.AwardsCheckedAt(2)!.Value.Year));
+        Assert.Equal("", Assert.Single(db.GetAwards(1)).Dates);
+    }
+
+    [Fact]
     public void Migrate_is_idempotent_at_the_latest_version()
     {
         using var db = new PivotDb("Data Source=:memory:");
         db.Migrate();
         db.Migrate();
-        Assert.Equal(16, db.SchemaVersion);
+        Assert.Equal(17, db.SchemaVersion);
         Assert.Equal(1L, db.Scalar("SELECT COUNT(*) FROM schema_version"));
     }
 
@@ -152,7 +166,7 @@ public class MigrationTests
 
         Assert.ThrowsAny<Exception>(() => db.Migrate(steps));
 
-        Assert.Equal(16, db.SchemaVersion);
+        Assert.Equal(17, db.SchemaVersion);
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = 'should_vanish'"));
     }
 }

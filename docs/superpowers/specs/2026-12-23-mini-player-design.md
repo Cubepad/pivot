@@ -25,3 +25,9 @@ Follow one player's game in a small window while doing something else.
 ## Not included
 
 Where the windows were is not remembered between starts. Some full-screen games cover them.
+
+## After trying it (23 Dec, evening)
+
+- The player's photo stands in the title bar, and the game page's blend of the two teams' colours is the background (a trial; the Team colours setting turns it off too). The window starts at 420 × 660 and is at least 400 wide, to fit the photo.
+- Minutes in a game are whole everywhere ("37"), as nobody publishes the seconds. A team's totals have none: both teams play the same.
+- Monthly and weekly awards say when: `player_awards.dates` (schema 17). Players who have one are asked about again after the update.

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Pivot.Core.Awards;
 
 /// <summary>An award Pivot knows. <see cref="Often"/>: given out many times a season, so it is counted rather than listed.</summary>
@@ -6,16 +8,28 @@ public sealed record AwardKind(string Code, string Name, string Plural, bool Oft
 /// <summary>A player's award in one season. <see cref="Season"/> is a plain year for the Olympics and the Hall of Fame.</summary>
 /// <param name="TeamNo">1 for All-NBA First Team and so on; null when the award has no teams.</param>
 /// <param name="Times">How many times that season: above 1 only for weekly and monthly awards.</param>
-public sealed record PlayerAward(int PlayerId, string Award, string Season, int? TeamNo, string Team, int Times)
+/// <param name="Dates">When, for those: "2004-11-01,2005-01-01", oldest first. A month is its first day. Empty when NBA.com doesn't say.</param>
+public sealed record PlayerAward(int PlayerId, string Award, string Season, int? TeamNo, string Team, int Times, string Dates = "")
 {
     public int EndYear => AwardKinds.EndYear(Season);
+
+    /// <summary>"November" for one month, "Nov, Jan" for more, "Nov 14, Nov 28" for weeks; empty when it isn't known.</summary>
+    public string When
+    {
+        get
+        {
+            var days = Dates.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(d => DateOnly.ParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture)).ToList();
+            var format = Award == AwardKinds.PlayerOfTheWeek ? "MMM d" : days.Count == 1 ? "MMMM" : "MMM";
+            return string.Join(", ", days.Select(d => d.ToString(format, CultureInfo.InvariantCulture)));
+        }
+    }
 }
 
 /// <summary>Every kind of award, most prestigious first, and how NBA.com words them.</summary>
 public static class AwardKinds
 {
     public const string Mvp = "MVP", FinalsMvp = "FMVP", Champion = "CHAMPION", AllStar = "ALLSTAR", AllNba = "ALLNBA", AllDefensive = "ALLDEF",
-        AllRookie = "ALLROOKIE", Rookie = "ROY", Defender = "DPOY", HallOfFame = "HOF", CupTeam = "CUPTEAM";
+        AllRookie = "ALLROOKIE", Rookie = "ROY", Defender = "DPOY", HallOfFame = "HOF", CupTeam = "CUPTEAM", PlayerOfTheWeek = "POTW";
 
     public static readonly IReadOnlyList<AwardKind> All =
     [
@@ -45,7 +59,7 @@ public static class AwardKinds
         new("POTM", "Player of the Month", "Player of the Month awards", true),
         new("DPOTM", "Defensive Player of the Month", "Defensive Player of the Month awards", true),
         new("ROTM", "Rookie of the Month", "Rookie of the Month awards", true),
-        new("POTW", "Player of the Week", "Player of the Week awards", true),
+        new(PlayerOfTheWeek, "Player of the Week", "Player of the Week awards", true),
     ];
 
     private static readonly Dictionary<string, (AwardKind Kind, int Rank)> ByCode = All.Select((k, i) => (k, i)).ToDictionary(x => x.k.Code, x => (x.k, x.i));
@@ -68,7 +82,7 @@ public static class AwardKinds
         if (Has("All-Star")) return AllStar;
         if (Has("Champion")) return Champion;
         if (Has("of the Month")) return Has("Defensive") ? "DPOTM" : Has("Rookie") ? "ROTM" : "POTM";
-        if (Has("of the Week")) return "POTW";
+        if (Has("of the Week")) return PlayerOfTheWeek;
         if (Has("Defensive Player of the Year")) return Defender;
         if (Has("Rookie of the Year")) return Rookie;
         if (Has("Sixth Man")) return "6MOY";

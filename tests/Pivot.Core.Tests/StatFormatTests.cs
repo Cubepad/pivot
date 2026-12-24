@@ -39,11 +39,13 @@ public class StatFormatTests
     }
 
     [Fact]
-    public void Totals_of_counting_stats_are_integers_but_minutes_keep_one_decimal()
+    public void Totals_of_counting_stats_are_integers()
     {
         Assert.Equal("1823", StatFormat.Format("PTS", 1823, StatView.Totals));
         Assert.Equal("-41", StatFormat.Format("PLUS_MINUS", -41, StatView.Totals));
-        Assert.Equal("2412.5", StatFormat.Format("MIN", 2412.5, StatView.Totals));
+        Assert.Equal("2412", StatFormat.Format("MIN", 2412, StatView.Totals));
+        Assert.Equal("35.4", StatFormat.Format("MIN", 35.4, StatView.PerGame));
+        Assert.Equal(("37", "0", "—"), (StatFormat.Minutes(37), StatFormat.Minutes(0), StatFormat.Minutes(null)));
     }
 
     [Fact]

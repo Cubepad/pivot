@@ -9,7 +9,7 @@ using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
 
-/// <summary>One player (or the totals) in a box score. Min reads like "34:12", Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
+/// <summary>One player (or the totals) in a box score. Min reads like "34" and is empty for the totals, Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
 public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int? Reb, int? Ast, int? Stl, int? Blk,
     int? Tov, int? Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null);
 
@@ -408,10 +408,9 @@ public partial class GameViewModel : ObservableObject
 
     private BoxRow Totals(int teamId, List<BoxLine> lines)
     {
-        // Whole minutes: a team always plays full ones ("240").
-        // ESPN's are rounded for each player, so they don't add up.
+        // No minutes: both teams play the same, and rounded ones don't add up to them.
+        const string minutes = "";
         var live = Game is { } game && !IsFinal(game);
-        var minutes = !live && Sum(b => b.Min) is { } m ? Math.Round(m, MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture) : StatFormat.Missing;
         if (_teamLines.TryGetValue(teamId, out var t))
             return new BoxRow(0, "Totals", "", minutes, t.Pts, t.Reb, t.Ast, t.Stl, t.Blk, t.Tov, t.Pf,
                 Shots(t.Fgm, t.Fga), Shots(t.Fg3m, t.Fg3a), Shots(t.Ftm, t.Fta), PlusMinus(t.PlusMinus),
@@ -429,16 +428,9 @@ public partial class GameViewModel : ObservableObject
     private BoxRow ToRow(BoxLine b, string position)
     {
         var l = b.Line;
-        return new BoxRow(l.PlayerId, b.Name, position, Game is { } game && !IsFinal(game) ? StatFormat.Count((int?)l.Min) : Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
+        return new BoxRow(l.PlayerId, b.Name, position, StatFormat.Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
             Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l,
             StatTotals.Ts(l.Pts, l.Fga, l.Fta));
-    }
-
-    private static string Minutes(double? minutes)
-    {
-        if (minutes is not { } min) return StatFormat.Missing;
-        var seconds = (int)Math.Round(Math.Max(0, min) * 60, MidpointRounding.AwayFromZero);
-        return $"{seconds / 60}:{seconds % 60:00}";
     }
 
     /// <summary>"8-15", or only "8" when the tries weren't recorded.</summary>

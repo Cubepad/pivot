@@ -370,7 +370,7 @@ public sealed partial class PlayerPage : Page, IPageState
         rows.Select(g =>
         {
             var date = g.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
-            var min = StatFormat.Format("MIN", g.Min, StatView.Totals);
+            var min = StatFormat.Minutes(g.Min);
             var pm = PlusMinus(g.PlusMinus);
             var result = g.Result == "W" ? "win" : "loss";
             return new GameLogItem(date, g.Matchup, g.Result, min,

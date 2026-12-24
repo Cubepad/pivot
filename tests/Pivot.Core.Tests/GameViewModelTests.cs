@@ -131,18 +131,18 @@ public sealed class GameViewModelTests : IDisposable
         vm.Load("G1");
         await vm.LastLoad!;
         var rows = vm.Teams[0].Starters.ToDictionary(r => r.PlayerId);
-        Assert.Equal("34:12", rows[1].Min);
+        Assert.Equal("34", rows[1].Min);
         Assert.Equal("9-17", rows[1].Fg);
         Assert.Equal("2-6", rows[1].Fg3);
         Assert.Equal("2-3", rows[1].Ft);
         Assert.Equal("+7", rows[1].PlusMinus);
         Assert.Equal("\u22123", rows[2].PlusMinus);
         Assert.Equal("0", rows[3].PlusMinus);
-        Assert.Equal("0:00", rows[5].Min);
+        Assert.Equal("0", rows[5].Min);
         var totals = vm.Teams[0].Totals;
         Assert.Equal(0, totals.PlayerId);
         Assert.Equal("Totals", totals.Name);
-        Assert.DoesNotContain(":", totals.Min); // whole minutes
+        Assert.Equal("", totals.Min); // both teams play the same
         Assert.Equal(112, totals.Pts);
         Assert.Equal("LAL 112 \u2013 BOS 108", vm.HeaderText);
         Assert.Equal("Tue 4 Feb 2025 \u00b7 Regular Season \u00b7 Final", vm.SubText);

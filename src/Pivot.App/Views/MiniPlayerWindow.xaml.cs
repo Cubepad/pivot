@@ -18,7 +18,7 @@ namespace Pivot.App.Views;
 /// </summary>
 public sealed partial class MiniPlayerWindow : Window
 {
-    private const double StartWidth = 380, StartHeight = 632, LeastWidth = 340, LeastHeight = 250;
+    private const double StartWidth = 420, StartHeight = 660, LeastWidth = 400, LeastHeight = 250;
     private const double BarHeight = 48, PeriodsHeight = 44;
     // The chart's key, totals, line of text and the gaps around them; the court's height for its width; the lowest court worth showing.
     private const double AroundCourt = 128, CourtShape = 0.745, LeastCourt = 110;
@@ -40,7 +40,8 @@ public sealed partial class MiniPlayerWindow : Window
         _settings = settings;
         InitializeComponent();
         Title = $"{name} \u2013 Pivot";
-        NameText.Text = name;
+        NameText.Text = Photo.DisplayName = name;
+        Photo.PlayerId = playerId;
         BuildStats();
 
         ExtendsContentIntoTitleBar = true;
@@ -135,6 +136,7 @@ public sealed partial class MiniPlayerWindow : Window
     /// <param name="hasCharts">False for a season from before NBA.com's shot charts.</param>
     public void Show(GameViewModel game, GameShots shots, bool hasCharts)
     {
+        if (game.Game is { } g) Surface.SetGame(g.HomeTeamId, g.AwayTeamId, g.Season);
         // The last part of the page's line is the clock, or "Final/OT".
         ScoreText.Text = $"{game.HeaderText} \u00b7 {game.SubText.Split(" \u00b7 ")[^1]}";
         // Between two answers a player can be missing: the last stats stay.

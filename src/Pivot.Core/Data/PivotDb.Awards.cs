@@ -11,20 +11,20 @@ public sealed partial class PivotDb
     public void ReplaceAwards(int playerId, IReadOnlyList<PlayerAward> awards, DateTimeOffset at) => Atomic(() =>
     {
         Batch("DELETE FROM player_awards WHERE player_id = $id", [playerId], (c, id) => c.Set("$id", id));
-        Batch("INSERT INTO player_awards (player_id, award, season, end_year, team_no, team, times) VALUES ($id, $award, $season, $year, $no, $team, $times)", awards, (c, a) =>
+        Batch("INSERT INTO player_awards (player_id, award, season, end_year, team_no, team, times, dates) VALUES ($id, $award, $season, $year, $no, $team, $times, $dates)", awards, (c, a) =>
         {
             c.Set("$id", playerId); c.Set("$award", a.Award); c.Set("$season", a.Season); c.Set("$year", a.EndYear);
-            c.Set("$no", a.TeamNo); c.Set("$team", a.Team); c.Set("$times", a.Times);
+            c.Set("$no", a.TeamNo); c.Set("$team", a.Team); c.Set("$times", a.Times); c.Set("$dates", a.Dates);
         });
         Batch("INSERT INTO award_checks (player_id, fetched_at) VALUES ($id, $at) ON CONFLICT(player_id) DO UPDATE SET fetched_at = excluded.fetched_at",
             [playerId], (c, id) => { c.Set("$id", id); c.Set("$at", at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)); });
     });
 
     public IReadOnlyList<PlayerAward> GetAwards(int playerId) =>
-        Query("SELECT player_id, award, season, team_no, team, times FROM player_awards WHERE player_id = $id ORDER BY end_year", [("$id", playerId)], ReadAward);
+        Query("SELECT player_id, award, season, team_no, team, times, dates FROM player_awards WHERE player_id = $id ORDER BY end_year", [("$id", playerId)], ReadAward);
 
     internal static PlayerAward ReadAward(SqliteDataReader r) =>
-        new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetInt32(3), r.GetString(4), r.GetInt32(5));
+        new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetInt32(3), r.GetString(4), r.GetInt32(5), r.GetString(6));
 
     /// <summary>When NBA.com was last asked about the player's awards; null when it never was.</summary>
     public DateTimeOffset? AwardsCheckedAt(int playerId) =>
