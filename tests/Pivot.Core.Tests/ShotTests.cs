@@ -48,6 +48,15 @@ public sealed class ShotTests : IDisposable
         new(name, headers, rows.Select(r => r.Select(v => JsonSerializer.SerializeToElement(v)).ToArray()).ToList());
 
     [Fact]
+    public void Totals_CountEveryShot_AndTheThreesAmongThem()
+    {
+        Shot One(bool made, bool three) => new(1, 10, 0, 10, made, three, three ? ShotZone.AboveBreak : ShotZone.AtRim, 1, 90);
+        var (goals, threes) = ShotZones.Totals([One(true, false), One(true, true), One(false, true), One(false, true)]);
+        Assert.Equal(("2/4 (50.0%)", "1/3 (33.3%)"), (goals.Text, threes.Text));
+        Assert.Equal("0/0", ShotZones.Totals([]).Threes.Text);
+    }
+
+    [Fact]
     public async Task Chart_IsFetchedOnce_ThenKept()
     {
         var chart = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;

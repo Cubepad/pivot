@@ -27,6 +27,7 @@ public sealed partial class CourtChart : UserControl
     private readonly Canvas _court = new() { Width = Wide, Height = High, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly StackPanel _legend = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock _about = new() { Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MinHeight = 40 };
+    private readonly StackPanel _totals = new() { Orientation = Orientation.Horizontal, Spacing = 24, HorizontalAlignment = HorizontalAlignment.Center };
     private IReadOnlyList<Shot> _shots = [];
     private IReadOnlyDictionary<ShotZone, ZoneCount> _league = new Dictionary<ShotZone, ZoneCount>();
     private IReadOnlyList<HotSpot> _spots = [];
@@ -37,7 +38,7 @@ public sealed partial class CourtChart : UserControl
     public CourtChart()
     {
         IsTabStop = false;
-        Content = new StackPanel { Spacing = 8, Children = { _legend, new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 580, Child = _court }, _about } };
+        Content = new StackPanel { Spacing = 8, Children = { new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = _legend }, new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 580, Child = _court }, _totals, _about } };
         _court.PointerMoved += (_, e) => Point(e.GetCurrentPoint(_court).Position);
         _court.Tapped += (_, e) => Point(e.GetPosition(_court));
         _court.PointerExited += (_, _) => Unpoint();
@@ -49,8 +50,16 @@ public sealed partial class CourtChart : UserControl
     public void Show(ShotChart chart, bool every, string label, Func<int, string>? name = null)
     {
         (_shots, _league, _every, _name) = (chart.Shots, chart.League, every, name);
-        var made = _shots.Count(s => s.Made);
-        AutomationProperties.SetName(this, $"{label}: {made} of {_shots.Count} shots made. " + string.Join(". ", ShotZones.Lines(_shots, _league).Select(z =>
+        var (goals, threes) = ShotZones.Totals(_shots);
+        _totals.Children.Clear();
+        _totals.Visibility = _shots.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var (what, count) in new[] { ("FG", goals), ("3PT", threes) })
+            _totals.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children =
+            {
+                new TextBlock { Text = what, Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush") },
+                new TextBlock { Text = count.Text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+            } });
+        AutomationProperties.SetName(this, $"{label}: {goals.Made} of {goals.Tried} shots made, {threes.Made} of {threes.Tried} threes. " + string.Join(". ", ShotZones.Lines(_shots, _league).Select(z =>
             $"{ShotZones.Name(z.Zone)}, {z.Shots.Made} of {z.Shots.Tried}")));
         Draw();
     }

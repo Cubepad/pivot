@@ -13,6 +13,10 @@ public readonly record struct Shot(int PlayerId, int TeamId, short X, short Y, b
 public readonly record struct ZoneCount(int Made, int Tried)
 {
     public double? Pct => Tried == 0 ? null : (double)Made / Tried;
+
+    /// <summary>"9/17 (52.9%)", or "0/0" without a try.</summary>
+    public string Text => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Made}/{Tried}") +
+        (Pct is { } pct ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $" ({100 * pct:0.0}%)") : "");
 }
 
 /// <summary>A zone of a chart beside the league's.</summary>
@@ -36,6 +40,10 @@ public static class ShotZones
         "Restricted Area" => ShotZone.AtRim, "In The Paint (Non-RA)" => ShotZone.Paint, "Mid-Range" => ShotZone.MidRange, "Left Corner 3" => ShotZone.LeftCorner,
         "Right Corner 3" => ShotZone.RightCorner, "Above the Break 3" => ShotZone.AboveBreak, "Backcourt" => ShotZone.Backcourt, _ => null,
     };
+
+    /// <summary>All field goals, and the threes among them.</summary>
+    public static (ZoneCount FieldGoals, ZoneCount Threes) Totals(IReadOnlyCollection<Shot> shots) =>
+        (new(shots.Count(s => s.Made), shots.Count), new(shots.Count(s => s is { Three: true, Made: true }), shots.Count(s => s.Three)));
 
     /// <summary>Every zone with a shot in it.</summary>
     public static IReadOnlyList<ZoneLine> Lines(IReadOnlyCollection<Shot> shots, IReadOnlyDictionary<ShotZone, ZoneCount> league) => shots.GroupBy(s => s.Zone).OrderBy(g => g.Key)
