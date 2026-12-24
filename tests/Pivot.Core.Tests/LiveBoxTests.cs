@@ -191,8 +191,11 @@ public sealed class LiveBoxTests : IDisposable
     public async Task The_page_shows_the_box_score_of_a_game_that_is_on()
     {
         var (vm, _) = await Follow();
-        Assert.Equal(GameViewModel.BeforeTipOff, vm.FlowMessage);
+        Assert.Equal((true, null), (vm.FlowLoading, vm.FlowMessage)); // on the way: not a word about games that haven't started
+        vm.ShowLive();
+        Assert.True(vm.FlowLoading);
         await vm.FollowAsync();
+        Assert.False(vm.FlowLoading);
 
         Assert.Equal("LAL 5 \u2013 BOS 2", vm.HeaderText); // newer than the scoreboard's 3
         Assert.EndsWith("Q3 4:21", vm.SubText);
@@ -213,6 +216,28 @@ public sealed class LiveBoxTests : IDisposable
         Assert.Null(vm.FlowMessage);
         using var db = Open();
         Assert.Empty(db.GetBoxScore("G1")); // shown, never stored
+    }
+
+    [Fact]
+    public async Task A_first_request_that_fails_says_so_until_one_succeeds()
+    {
+        _fails = new HttpRequestException("no network");
+        var (vm, _) = await Follow();
+        await vm.FollowAsync();
+        Assert.Equal((false, GameViewModel.NoAnswer), (vm.FlowLoading, vm.FlowMessage));
+        _fails = null;
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await vm.FollowAsync();
+        Assert.Equal((false, null, 2), (vm.FlowLoading, vm.FlowMessage, vm.Teams.Count));
+    }
+
+    [Fact]
+    public void A_game_that_hasnt_started_has_nothing_to_wait_for()
+    {
+        var live = new LiveScores((_, _) => Task.FromResult<IReadOnlyList<ScoreboardGame>>([]), Open, () => Task.CompletedTask, time: _clock);
+        var vm = new GameViewModel(Open, new GameDetailsService(new FakeStatsClient(), Open), live: live, feed: Feed());
+        vm.Load("G1");
+        Assert.Equal((false, GameViewModel.BeforeTipOff), (vm.FlowLoading, vm.FlowMessage));
     }
 
     [Fact]

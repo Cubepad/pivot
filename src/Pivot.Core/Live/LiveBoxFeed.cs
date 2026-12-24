@@ -29,9 +29,16 @@ public sealed class LiveBoxFeed(Func<string, CancellationToken, Task<LiveBox?>> 
     /// <summary>ESPN hasn't answered for minutes while the game went on.</summary>
     public bool IsStale => Box is { Score.IsFinal: false } && _time.GetUtcNow() - AnsweredAt > StaleAfter;
 
+    /// <summary>The game's first request has come back, with a box score or without.</summary>
+    public bool HasAsked { get; private set; }
+
+    /// <summary>The last request failed.</summary>
+    public bool HasFailed => _backoff > TimeSpan.Zero;
+
     public void Clear()
     {
         _event = "";
+        HasAsked = false;
         Box = null;
         (_notBefore, _backoff) = (default, TimeSpan.Zero);
     }
@@ -52,6 +59,7 @@ public sealed class LiveBoxFeed(Func<string, CancellationToken, Task<LiveBox?>> 
         {
             var box = await Task.Run(() => summary(eventId, ct), ct);
             if (eventId != _event) return false; // another game meanwhile, or cleared
+            HasAsked = true;
             (_backoff, _notBefore) = (TimeSpan.Zero, _time.GetUtcNow() + MinGap);
             if (box is null) return false;
             (Box, AnsweredAt) = (box, _time.GetUtcNow());
@@ -60,6 +68,7 @@ public sealed class LiveBoxFeed(Func<string, CancellationToken, Task<LiveBox?>> 
         catch (Exception ex)
         {
             if (ct.IsCancellationRequested || eventId != _event) return false;
+            HasAsked = true;
             var next = _backoff == TimeSpan.Zero ? EspnScoreboard.IsRefusal(ex) ? RefusedBackoff : FirstBackoff : 2 * _backoff;
             _backoff = next < LongestBackoff ? next : LongestBackoff;
             _notBefore = _time.GetUtcNow() + _backoff;

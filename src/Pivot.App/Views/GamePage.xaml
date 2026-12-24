@@ -266,7 +266,7 @@
                                             <StackPanel x:Name="FlowLoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                         Spacing="8" Visibility="Collapsed">
                                                 <ProgressRing IsActive="True" HorizontalAlignment="Center" />
-                                                <TextBlock Text="Loading game flow…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock x:Name="FlowLoadingText" Text="Loading game flow…" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             </StackPanel>
                                         </Grid>
                                         <!-- Below the graph (spec §6): the summary line, then the run labels. -->

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Pivot.App.Controls;
 using Pivot.Core;
 using Pivot.Core.Games;
+using Pivot.Core.Layout;
 using Pivot.Core.Shots;
 using Pivot.Core.Stats;
 using Pivot.Core.ViewModels;
@@ -69,16 +70,14 @@ public sealed partial class MiniPlayerWindow : Window
 
     private int Pixels(double size) => (int)Math.Round(size * GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
 
-    /// <summary>Beside the top right corner inside <paramref name="near"/>, each further one a step down and left, and always on the screen.</summary>
-    public void ShowNear(AppWindow near, int others)
+    /// <summary>In the bottom right corner of the screen <paramref name="near"/> is on, or beside the ones already there.</summary>
+    public void ShowNear(AppWindow near, IEnumerable<MiniPlayerWindow> others)
     {
         var area = DisplayArea.GetFromWindowId(near.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Move(new(area.X, area.Y)); // onto that screen first, so its scaling counts
-        var (width, height) = (Math.Min(Pixels(StartWidth), area.Width), Math.Min(Pixels(_hasCharts ? StartHeight : LeastHeight), area.Height));
-        var step = Pixels(32) * (others % 8);
-        var x = near.Position.X + near.Size.Width - width - Pixels(24) - step;
-        var y = near.Position.Y + Pixels(64) + step;
-        AppWindow.MoveAndResize(new(Math.Clamp(x, area.X, area.X + area.Width - width), Math.Clamp(y, area.Y, area.Y + area.Height - height), width, height));
+        var taken = others.Where(w => w.Visible).Select(w => new Place(w.AppWindow.Position.X, w.AppWindow.Position.Y, w.AppWindow.Size.Width, w.AppWindow.Size.Height)).ToList();
+        var place = MiniPlaces.Next(new(area.X, area.Y, area.Width, area.Height), Pixels(StartWidth), Pixels(_hasCharts ? StartHeight : LeastHeight), Pixels(8), Pixels(32), taken);
+        AppWindow.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
         Activate();
     }
 

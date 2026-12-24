@@ -45,7 +45,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             open.BringBack();
             return;
         }
-        var others = _games.Values.Sum(f => f.Windows.Count);
+        var others = _games.Values.SelectMany(f => f.Windows).ToList();
         var window = new MiniPlayerWindow(playerId, name, settings);
         followed.Windows.Add(window);
         window.Closed += (_, _) => Leave(gameId, followed, window);

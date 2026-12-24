@@ -231,8 +231,11 @@ public sealed partial class GamePage : Page, IPageState
                 RenderLineScore();
                 RenderFlow();
                 break;
-            case nameof(GameViewModel.Flow):
             case nameof(GameViewModel.FlowLoading):
+                RenderTabs();
+                RenderFlow();
+                break;
+            case nameof(GameViewModel.Flow):
             case nameof(GameViewModel.FlowMessage):
             case nameof(GameViewModel.RunLabels):
                 RenderFlow();
@@ -345,9 +348,11 @@ public sealed partial class GamePage : Page, IPageState
     private void RenderTabs()
     {
         var played = ViewModel.Teams.Count > 0;
-        Tabs.Visibility = Visible(played);
+        // The tabs of a game that is on stand there while its first box score is on the way instead of jumping in with it.
+        var coming = !played && ViewModel.FlowLoading;
+        Tabs.Visibility = Visible(played || coming);
         var box = played && Tabs.SelectedItem == BoxTab;
-        ShotsTab.Visibility = Visible(ViewModel.LiveShots != null || ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
+        ShotsTab.Visibility = Visible(coming || ViewModel.LiveShots != null || ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
         var shots = played && Tabs.SelectedItem == ShotsTab;
         OverviewPanel.Visibility = Visible(!box && !shots);
         BoxPanel.Visibility = Visible(box);
@@ -370,6 +375,7 @@ public sealed partial class GamePage : Page, IPageState
         FlowChart.Summary = ViewModel.Summary;
         FlowChart.Flow = ViewModel.Flow;
         FlowChart.Visibility = Visible(ViewModel.Flow != null);
+        FlowLoadingText.Text = ViewModel.Live != null ? "Loading the game so far…" : "Loading game flow…";
         FlowLoadingPanel.Visibility = Visible(ViewModel.FlowLoading);
         FlowArea.Visibility = Visible(ViewModel.Flow != null || ViewModel.FlowLoading); // no empty gap under the message
 

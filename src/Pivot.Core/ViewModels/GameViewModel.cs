@@ -28,6 +28,7 @@ public partial class GameViewModel : ObservableObject
     public const string OfflineMessage = "Game flow needs a connection the first time you open a game";
     public const string UnavailableMessage = "Play-by-play isn't available for this game";
     public const string NoBoxScoreMessage = "The box score and game flow appear once the game is final and synced";
+    public const string NoAnswer = "Couldn't get the box score from ESPN. Pivot keeps trying while this page is open.";
     public const string BeforeTipOff = "The box score and game flow appear when the game starts";
 
     private const int TopCount = 3;
@@ -171,7 +172,6 @@ public partial class GameViewModel : ObservableObject
         if (!IsFinal(game))
         {
             // Nothing to fetch yet: a box score or play-by-play request now would only find nothing.
-            FlowLoading = false;
             ShowBox(game);
             LastLoad = Task.CompletedTask;
             return;
@@ -215,9 +215,14 @@ public partial class GameViewModel : ObservableObject
             Flow = null;
             RunLabels = [];
             (LiveNote, LiveIsStale) = ("", false);
-            FlowMessage = _feed != null && _live is { IsOn: true } ? BeforeTipOff : NoBoxScoreMessage;
+            var follows = _feed != null && _live is { IsOn: true };
+            // A game that is on: its first box score is on the way.
+            var waiting = follows && Live != null && !_feed!.HasAsked;
+            FlowMessage = waiting ? null : !follows ? NoBoxScoreMessage : Live != null && _feed!.HasFailed ? NoAnswer : BeforeTipOff;
+            FlowLoading = waiting;
             return;
         }
+        FlowLoading = false;
         LiveIsStale = _feed.IsStale;
         var at = TimeZoneInfo.ConvertTime(_feed.AnsweredAt, _zone).ToString("T", _culture);
         LiveNote = LiveIsStale ? $"Out of date: ESPN hasn't answered since {at}"
