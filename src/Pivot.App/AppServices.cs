@@ -100,6 +100,12 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));
 
+        // One instance: seasons keep coming in after the page that asked for them is left.
+        services.AddSingleton(sp => new Pivot.Core.Quarters.QuarterStatsService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => DateOnly.FromDateTime(DateTime.Now)));
+
         services.AddSingleton(sp => new Pivot.Core.Shots.ShotChartService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -162,7 +168,8 @@ internal static class AppServices
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<ILocalModel>(),
             sp.GetRequiredService<AppSettings>(),
-            sp.GetRequiredService<Pivot.Core.Awards.AwardsService>()));
+            sp.GetRequiredService<Pivot.Core.Awards.AwardsService>(),
+            sp.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>()));
 
         services.AddTransient(sp => new PlayerViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -201,12 +208,14 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a())));
 
+        services.AddSingleton<MilestoneCache>();
         services.AddTransient(sp => new HomeViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<GameDetailsService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            live: sp.GetRequiredService<LiveScores>()));
+            live: sp.GetRequiredService<LiveScores>(),
+            milestones: sp.GetRequiredService<MilestoneCache>()));
 
         services.AddTransient(sp => new GamesViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

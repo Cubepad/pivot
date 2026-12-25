@@ -111,6 +111,7 @@ public partial class App : Application
             try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
             catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
             if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Awards.AwardsService>().RunAsync(CancellationToken.None));
+            if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>().RefreshAsync());
         };
 
         if (migrateError == null) _ = WarmLatestLogosAsync();

@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
+    xmlns:players="using:Pivot.Core.Players"
     xmlns:vm="using:Pivot.Core.ViewModels"
     xmlns:views="using:Pivot.App.Views">
 
@@ -121,6 +122,21 @@
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:SavedPerformance">
                                 <controls:PerformanceCard Performance="{x:Bind}" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <!-- Milestone watch: who is about to reach a round number in their career. Hidden when nobody is. -->
+                <StackPanel x:Name="MilestonesSection" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Milestone watch" Style="{StaticResource SectionTitleStyle}" />
+                    <ItemsRepeater x:Name="MilestonesList" AutomationProperties.Name="Milestone watch">
+                        <ItemsRepeater.Layout>
+                            <controls:CardGridLayout />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="players:Milestone">
+                                <controls:MilestoneCard Milestone="{x:Bind}" />
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>

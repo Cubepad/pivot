@@ -18,7 +18,7 @@ The numbers have always been out there, but often in pages that feel like spread
 
 ### Start with your teams and players
 
-Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings.
+Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings. Milestone watch lists who is about to reach a round number, such as *"12 points from 25,000"*.
 
 ![Home, with live scores for two favourite teams and the latest lines from four favourite players](docs/images/home.png)
 
@@ -38,7 +38,7 @@ Put up to four players side by side: this season, any past season, head-to-head 
 
 ### Ask in your own words
 
-Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it. It knows awards and the draft too: *"which years was LeBron an All-Star"*, *"most MVPs"*, *"2003 draft picks"*.
+Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it. It knows awards and the draft too: *"which years was LeBron an All-Star"*, *"most MVPs"*, *"2003 draft picks"*. From 1996-97 on you can also ask about part of a game: *"most points in a 4th quarter"*, *"30 point halves"*. The first time, Pivot fetches the seasons your question is about, about half a minute each.
 
 ![Advanced search listing every 40-point, 10-rebound game this season](docs/images/search.png)
 
@@ -57,7 +57,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
   <tr>
     <td><b>Players</b>: averages, league ranks, splits, career highs, awards and every game</td>
-    <td><b>Shot charts</b>: where a player shoots from, and how that compares with the league</td>
+    <td><b>Shot charts</b>: where a player or team shoots from, in a season or a whole career, and how that compares with the league</td>
   </tr>
   <tr>
     <td><img src="docs/images/standings.png" alt="Eastern Conference standings with each team's last ten results"></td>
@@ -77,7 +77,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
 </table>
 
-There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes.
+There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes. A stat line, shot chart or comparison can be copied or saved as a picture to share.
 
 ## The performance score
 
@@ -107,7 +107,7 @@ Your stats, favourites and searches stay on your PC. Pivot goes online only to f
 |---|---|
 | App | C#, .NET 10, WinUI 3 (Windows App SDK) |
 | Storage | SQLite, on your PC |
-| Tests | xUnit, more than 1,500 of them |
+| Tests | xUnit, more than 1,600 of them |
 
 ```
 src/Pivot.App      the windows, pages and controls

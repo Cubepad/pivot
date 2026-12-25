@@ -111,6 +111,11 @@
                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
                                                                      Visibility="{x:Bind LinkVisibility}" Padding="0" VerticalAlignment="Center"
                                                                      ToolTipService.ToolTip="{x:Bind NameTip}" AutomationProperties.Name="{x:Bind OpenLabel}">
+                                                        <HyperlinkButton.ContextFlyout>
+                                                            <MenuFlyout>
+                                                                <MenuFlyoutItem Text="Share as image" Tag="{x:Bind}" Click="ShareLine_Click" />
+                                                            </MenuFlyout>
+                                                        </HyperlinkButton.ContextFlyout>
                                                         <!-- The starter's letter has its own column, so a long name is shortened without losing it. -->
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
@@ -304,6 +309,11 @@
                                                                         <ColumnDefinition Width="40" />
                                                                         <ColumnDefinition Width="Auto" />
                                                                     </Grid.ColumnDefinitions>
+                                                                    <Grid.ContextFlyout>
+                                                                        <MenuFlyout>
+                                                                            <MenuFlyoutItem Text="Share as image" Tag="{x:Bind}" Click="ShareLine_Click" />
+                                                                        </MenuFlyout>
+                                                                    </Grid.ContextFlyout>
                                                                     <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Size="16" Visibility="{x:Bind ScoreVisibility}" />
                                                                     <controls:SaveToggle Grid.Column="6" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
                                                                                          Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
@@ -367,10 +377,12 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <controls:TeamLogo x:Name="AwayShotsLogo" Size="28" VerticalAlignment="Center" />
                                             <TextBlock x:Name="AwayShotsTitle" Grid.Column="1" Style="{StaticResource SectionTitleStyle}" TextTrimming="CharacterEllipsis" />
                                             <ComboBox x:Name="AwayShooter" Grid.Column="2" MinWidth="180" AutomationProperties.Name="Whose shots" SelectionChanged="Shooter_SelectionChanged" />
+                                            <controls:ShareButton x:Name="AwayShare" Grid.Column="3" VerticalAlignment="Center" />
                                         </Grid>
                                         <controls:CourtChart x:Name="AwayShots" />
                                     </StackPanel>
@@ -382,10 +394,12 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <controls:TeamLogo x:Name="HomeShotsLogo" Size="28" VerticalAlignment="Center" />
                                             <TextBlock x:Name="HomeShotsTitle" Grid.Column="1" Style="{StaticResource SectionTitleStyle}" TextTrimming="CharacterEllipsis" />
                                             <ComboBox x:Name="HomeShooter" Grid.Column="2" MinWidth="180" AutomationProperties.Name="Whose shots" SelectionChanged="Shooter_SelectionChanged" />
+                                            <controls:ShareButton x:Name="HomeShare" Grid.Column="3" VerticalAlignment="Center" />
                                         </Grid>
                                         <controls:CourtChart x:Name="HomeShots" />
                                     </StackPanel>

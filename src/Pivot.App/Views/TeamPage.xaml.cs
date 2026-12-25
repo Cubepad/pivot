@@ -111,8 +111,8 @@ public sealed partial class TeamPage : Page, IPageState
     [Flags]
     private enum Parts
     {
-        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128, Calendar = 256,
-        All = 511,
+        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128, Calendar = 256, Shots = 512,
+        All = 1023,
     }
 
     private readonly ShellViewModel _shell;
@@ -214,9 +214,9 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView, ShotsView.Picks Shots);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView, Shots.Picked);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -225,6 +225,7 @@ public sealed partial class TeamPage : Page, IPageState
         if (state is not State s) return;
         _restoredMonth = s.Month;
         (_rosterSort, _rosterView) = (s.RosterSort, s.RosterView); // the roster renders when its data arrives
+        Shots.Picked = s.Shots; // before its tab shows and loads it
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -273,12 +274,12 @@ public sealed partial class TeamPage : Page, IPageState
             nameof(TeamViewModel.NotFound) or nameof(TeamViewModel.Message) => Parts.State,
             nameof(TeamViewModel.Title) or nameof(TeamViewModel.RecordText) or nameof(TeamViewModel.TeamId)
                 or nameof(TeamViewModel.IsFavourite) => Parts.Header,
-            nameof(TeamViewModel.Season) => Parts.Header | Parts.Seasons | Parts.Schedule,
+            nameof(TeamViewModel.Season) => Parts.Header | Parts.Seasons | Parts.Schedule | Parts.Shots,
             nameof(TeamViewModel.SeasonOptions) => Parts.Seasons,
             nameof(TeamViewModel.OtherTeams) => Parts.Compare,
             nameof(TeamViewModel.Record) or nameof(TeamViewModel.Trend) or nameof(TeamViewModel.Stats)
                 or nameof(TeamViewModel.History) or nameof(TeamViewModel.Abbr) => Parts.Overview,
-            nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule,
+            nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule | Parts.Shots,
             nameof(TeamViewModel.Calendar) => Parts.Calendar,
             nameof(TeamViewModel.Splits) => Parts.Splits,
             nameof(TeamViewModel.Roster) => Parts.Roster,
@@ -318,6 +319,8 @@ public sealed partial class TeamPage : Page, IPageState
         if (parts.HasFlag(Parts.Calendar)) RenderCalendar();
         if (parts.HasFlag(Parts.Splits)) RenderSplits();
         if (parts.HasFlag(Parts.Roster)) RenderRoster();
+        if (parts.HasFlag(Parts.Shots) && ViewModel is { Loading: false, TeamId: not 0 })
+            Shots.SetTeam(ViewModel.TeamId, ViewModel.Title, ViewModel.Season, ViewModel.Schedule.Select(g => g.SeasonType));
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -634,7 +637,9 @@ public sealed partial class TeamPage : Page, IPageState
         SchedulePanel.Visibility = Visible(selected == ScheduleTab);
         SplitsPanel.Visibility = Visible(selected == SplitsTab);
         RosterPanel.Visibility = Visible(selected == RosterTab);
-        if (IsLoaded) Motion.Enter(new FrameworkElement[] { OverviewPanel, SchedulePanel, SplitsPanel, RosterPanel }.First(p => p.Visibility == Visibility.Visible));
+        ShotsPanel.Visibility = Visible(selected == ShotsTab);
+        if (selected == ShotsTab) Shots.Start();
+        if (IsLoaded) Motion.Enter(new FrameworkElement[] { OverviewPanel, SchedulePanel, SplitsPanel, RosterPanel, ShotsPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

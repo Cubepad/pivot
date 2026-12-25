@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
 using Pivot.Core.Teams;
 using Pivot.Core.Live;
+using Pivot.Core.Players;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -114,6 +115,9 @@ public sealed partial class HomePage : Page
             case nameof(HomeViewModel.YourPlayers):
                 RenderYourPlayers();
                 break;
+            case nameof(HomeViewModel.Milestones):
+                RenderMilestones();
+                break;
             case nameof(HomeViewModel.Favourites):
                 RefreshStandingHighlights();
                 break;
@@ -134,6 +138,7 @@ public sealed partial class HomePage : Page
         RenderToday();
         RenderStandings();
         RenderYourPlayers();
+        RenderMilestones();
         RenderError();
     }
 
@@ -224,6 +229,13 @@ public sealed partial class HomePage : Page
         PlayersPrompt.Visibility = !ViewModel.HasFavouritePlayers ? Visibility.Visible : Visibility.Collapsed;
         YourPlayersList.Visibility = players.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         YourPlayersSection.Visibility = ViewModel.IsLoaded && (players.Count > 0 || !ViewModel.HasFavouritePlayers) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RenderMilestones()
+    {
+        var milestones = ViewModel.Milestones;
+        if (MilestonesList.ItemsSource is not IReadOnlyList<Milestone> shown || !shown.SequenceEqual(milestones)) MilestonesList.ItemsSource = milestones;
+        MilestonesSection.Visibility = milestones.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void StandingRows_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

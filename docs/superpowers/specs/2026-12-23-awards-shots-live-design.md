@@ -46,4 +46,4 @@ NBA.com's own live files refuse the request, so they are not used. `shotchartdet
 
 ## Not included
 
-Injuries, notifications, shot charts for teams, career shot charts, and awards combined with game stats in one question.
+Injuries, notifications, and awards combined with game stats in one question.

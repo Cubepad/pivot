@@ -22,7 +22,7 @@ public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<
                 return $"{(Query.Teams ? "" : r.TeamAbbr + " ")}{(r.Home ? "vs" : "at")} {r.OpponentAbbr} · {(r.Won ? "W" : "L")} {r.TeamPts}–{r.OpponentPts} · {date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}";
             if (r is { From: { } from, To: { } to })
                 return $"{(Query.Teams || r.TeamAbbr.Length == 0 ? "" : r.TeamAbbr + " \u00b7 ")}{from.ToString("d MMM yyyy", CultureInfo.CurrentCulture)} \u2013 {to.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}{(r.Active ? " \u00b7 still going" : "")}";
-            var games = r.Games == 1 ? "1 game" : $"{r.Games} games";
+            var games = Query.Units(r.Games);
             if (Query.BySeries) // "DEN vs LAL · 2022-23 · 4 games"
                 return string.Join(" · ", new[] { $"{(Query.Teams ? "" : r.TeamAbbr + " ")}vs {r.OpponentAbbr}", r.Season, games }.Where(s => s.Length > 0));
             var career = !Query.BySeason && Query.Period == StatPeriod.AllTime; // the latest team wouldn't stand for all of it
@@ -30,8 +30,11 @@ public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<
         }
     }
 
+    /// <summary>"East Finals, Game 6 · 4th quarter", or as much of it as there is to say.</summary>
+    public string Place => string.Join(" \u00b7 ", new[] { Row.Stage, Row.Part }.Where(s => s.Length > 0));
+
     /// <summary>What a screen reader says for the row.</summary>
-    public override string ToString() => $"{Row.Rank}. {Row.Name}, {(Row.Stage.Length > 0 ? Row.Stage + ", " : "")}{Context}, " +
+    public override string ToString() => $"{Row.Rank}. {Row.Name}, {(Place.Length > 0 ? Place + ", " : "")}{Context}, " +
         string.Join(", ", Columns.Select(c => $"{StatNames.Cell(c, Row.Values.GetValueOrDefault(c), Query.Show)} {StatNames.Plural(c)}"));
 }
 
@@ -88,8 +91,8 @@ public sealed partial class StatResultRow : UserControl
         _rank.Text = row.Rank.ToString(CultureInfo.CurrentCulture);
         _name.Text = row.Name;
         _context.Text = item.Context;
-        _stage.Text = row.Stage;
-        _stage.Visibility = row.Stage.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _stage.Text = item.Place;
+        _stage.Visibility = item.Place.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var player = row.PlayerId != 0;
         _headshot.Visibility = player ? Visibility.Visible : Visibility.Collapsed;
         _logo.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
@@ -154,7 +157,7 @@ public sealed partial class StatResultRow : UserControl
                 Style = (Style)resources["StatSortHeaderStyle"],
                 Content = new TextBlock
                 {
-                    Text = StatNames.Short(stat) + (sorted ? query.Descending ? " ↓" : " ↑" : ""), FontSize = 12, TextWrapping = TextWrapping.NoWrap,
+                    Text = (stat == StatNames.Games ? query.Units(2)[2..].ToUpperInvariant() : StatNames.Short(stat)) + (sorted ? query.Descending ? " ↓" : " ↑" : ""), FontSize = 12, TextWrapping = TextWrapping.NoWrap,
                     FontWeight = sorted ? FontWeights.SemiBold : FontWeights.Normal,
                 },
             };

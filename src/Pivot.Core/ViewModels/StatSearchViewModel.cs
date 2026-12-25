@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Awards;
 using Pivot.Core.Data;
+using Pivot.Core.Quarters;
 using Pivot.Core.StatSearch;
 
 namespace Pivot.Core.ViewModels;
@@ -20,6 +21,7 @@ public partial class StatSearchViewModel : ObservableObject
     private readonly ILocalModel _model;
     private readonly AppSettings? _settings;
     private readonly AwardsService? _awards;
+    private readonly QuarterStatsService? _quarters;
     private CancellationTokenSource? _cts;
     private int _version;
 
@@ -55,8 +57,11 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private HonourResult? _honours;
     /// <summary>Awards that couldn't be fetched, or that aren't all in yet; empty when the answer is whole.</summary>
     [ObservableProperty] private string _honoursNote = "";
+    /// <summary>Quarters that are on their way or couldn't be fetched, or don't go back far enough; empty when the answer is whole.</summary>
+    [ObservableProperty] private string _quartersNote = "";
 
-    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null, AwardsService? awards = null)
+    public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null, AwardsService? awards = null,
+        QuarterStatsService? quarters = null)
     {
         _openDb = openDb;
         _today = today;
@@ -64,6 +69,7 @@ public partial class StatSearchViewModel : ObservableObject
         _model = model;
         _settings = settings;
         _awards = awards;
+        _quarters = quarters;
     }
 
     /// <summary>Reads and runs a question. Never faults: failures land in <see cref="Error"/>.</summary>
@@ -134,6 +140,7 @@ public partial class StatSearchViewModel : ObservableObject
                 OfferModel = state == LocalModelState.NeedsSetup;
                 Show(query, result);
             });
+            if (query is not null) await FillQuarters(query, result!, version, ct).ConfigureAwait(false);
         });
     }
 
@@ -164,12 +171,53 @@ public partial class StatSearchViewModel : ObservableObject
     }
 
     /// <summary>Runs a changed query: a chip taken out, another column to sort by, or a page coming back.</summary>
-    public Task Change(StatQuery query) => Start((version, _) =>
+    public Task Change(StatQuery query) => Start(async (version, ct) =>
     {
         var result = Run(query);
         Post(version, () => { NotUnderstood = false; Show(query, result); });
-        return Task.CompletedTask;
+        await FillQuarters(query, result, version, ct).ConfigureAwait(false);
     });
+
+    /// <summary>
+    /// Fetches the quarters a question needs, and shows the list again after each season. The rest still comes in when
+    /// the page is left, so the question can be asked again later.
+    /// </summary>
+    private async Task FillQuarters(StatQuery query, StatResult result, int version, CancellationToken ct)
+    {
+        if (query.Part is null || _quarters is null) return;
+        IReadOnlyList<string> seasons, lacking;
+        var note = "";
+        using (var db = _openDb())
+        {
+            seasons = QuarterStatsService.SeasonsOf(db, query);
+            lacking = _quarters.Lacking(db, seasons);
+            var first = Seasons.First(query.Era) ?? query.Period.FirstSeason ?? (query.Period.From is { } from ? Seasons.Current(from) : Seasons.Format(Seasons.FirstStartYear));
+            if (!Seasons.HasPlayByPlay(first) && query.Players.Any(p => db.GetPlayer(p.Id)?.FromYear < Seasons.PlayByPlayStartYear)) note = StatChips.QuartersStart + ".";
+        }
+        var coming = _quarters.Fetch(lacking);
+        var failed = new List<string>();
+        for (var i = 0; i < coming.Count; i++)
+        {
+            var (have, shown) = (seasons.Count - lacking.Count + i - failed.Count, result);
+            Post(version, () =>
+            {
+                QuartersNote = seasons.Count == 1 ? $"Getting the quarters of {seasons[0]} from NBA.com\u2026"
+                    : $"Getting quarters from NBA.com: {have} of {seasons.Count} seasons so far, the newest first.";
+                Loading = shown.Rows.Count == 0; // what is there can be used meanwhile
+            });
+            if (!await coming[i].WaitAsync(ct).ConfigureAwait(false))
+            {
+                failed.Add(lacking[i]);
+                continue;
+            }
+            var next = Run(query);
+            if (next.SameAs(result)) continue;
+            result = next;
+            Post(version, () => Show(query, next));
+        }
+        if (failed.Count > 0) note = $"Couldn't get the quarters of {(failed.Count == 1 ? failed[0] : $"{failed.Count} seasons")} from NBA.com. Search again to retry.";
+        Post(version, () => QuartersNote = note);
+    }
 
     /// <summary>Runs the question on the page again within the era chosen in the settings.</summary>
     public Task ApplyEra() => Query is { SpansEras: true } q ? Change(q.Within(_settings?.Era ?? SeasonEra.All)) : Task.CompletedTask;
@@ -210,7 +258,7 @@ public partial class StatSearchViewModel : ObservableObject
     private static bool Same(StatQuery a, StatQuery b) =>
         a.Conditions.SequenceEqual(b.Conditions) && a.Players.SequenceEqual(b.Players) && a.Period == b.Period
         && a.SeasonType == b.SeasonType && a.Team == b.Team && a.Opponent == b.Opponent && a.Home == b.Home && a.Won == b.Won
-        && (a.Sort, a.Descending, a.Show, a.Position, a.Round, a.Side, a.SeriesGame, a.Stakes, a.BySeason, a.BySeries) == (b.Sort, b.Descending, b.Show, b.Position, b.Round, b.Side, b.SeriesGame, b.Stakes, b.BySeason, b.BySeries);
+        && (a.Sort, a.Descending, a.Show, a.Position, a.Round, a.Side, a.SeriesGame, a.Stakes, a.BySeason, a.BySeries, a.Part) == (b.Sort, b.Descending, b.Show, b.Position, b.Round, b.Side, b.SeriesGame, b.Stakes, b.BySeason, b.BySeries, b.Part);
 
     private LocalModelState SafeState()
     {
@@ -240,6 +288,7 @@ public partial class StatSearchViewModel : ObservableObject
         var version = Interlocked.Increment(ref _version);
         Loading = true;
         Error = null;
+        QuartersNote = "";
         return Task.Run(async () =>
         {
             try { await work(version, cts.Token).ConfigureAwait(false); }

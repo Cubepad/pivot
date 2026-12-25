@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.MilestoneCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Pivot.App.Controls"
+    IsTabStop="False">
+
+    <!-- A player about to reach a round number. Filled in by Render. -->
+    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" ToolTipService.ToolTip="Open player page">
+        <Grid ColumnSpacing="12" MinHeight="64">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid Width="64" Height="64" VerticalAlignment="Center">
+                <controls:TeamTile x:Name="Tile" Width="64" Height="64" />
+                <controls:Headshot x:Name="Photo" Size="64" IsCutout="True" />
+            </Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="NameText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <TextBlock x:Name="LeftText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                           Typography.NumeralAlignment="Tabular" />
+                <TextBlock x:Name="DetailText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Typography.NumeralAlignment="Tabular" />
+            </StackPanel>
+        </Grid>
+    </controls:Card>
+</UserControl>

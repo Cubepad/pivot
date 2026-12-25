@@ -102,6 +102,7 @@ public sealed partial class GamePage : Page, IPageState
         _gameShots = new GameShots(services.GetRequiredService<ShotChartService>());
         _minis = services.GetRequiredService<MiniPlayers>();
         InitializeComponent();
+        (AwayShare.Make, HomeShare.Make) = (() => ShotsPicture(home: false), () => ShotsPicture(home: true));
         _scroll = new ScrollRestore(() => ContentScroll);
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
@@ -577,6 +578,27 @@ public sealed partial class GamePage : Page, IPageState
             var shots = chart.Shots.Where(s => s.TeamId == team && (who is null or { Id: 0 } || s.PlayerId == who.Id) && (period == 0 || s.Period == period)).ToList();
             court.Show(chart with { Shots = shots }, every: true, (who is { Id: > 0 } ? who.Name : name) + when, who is null or { Id: 0 } ? NameOf : null);
         }
+    }
+
+    /// <summary>The team's or player's shots as they are on the page: of the whole game or of the quarter picked.</summary>
+    private (Func<FrameworkElement>, string)? ShotsPicture(bool home)
+    {
+        if (_gameShots.Chart is not { } chart || ViewModel.Game is not { } game) return null;
+        var (team, abbr, name, box) = home ? (game.HomeTeamId, game.HomeAbbr, game.HomeName, HomeShooter) : (game.AwayTeamId, game.AwayAbbr, game.AwayName, AwayShooter);
+        var player = box.SelectedItem is Shooter { Id: > 0 } one ? one : null;
+        var period = ShotsPeriod.SelectedItem?.Tag as int? ?? 0;
+        var shots = chart.Shots.Where(s => s.TeamId == team && (player is null || s.PlayerId == player.Id) && (period == 0 || s.Period == period)).ToList();
+        var who = new ShareSubject(player?.Id ?? 0, player?.Name ?? name, team, game.Season, abbr);
+        var day = game.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        var about = $"{(home ? "vs" : "at")} {(home ? game.AwayName : game.HomeName)} \u00b7 {day}{(period == 0 ? "" : $" \u00b7 {Clock.PeriodLabel(period)}")}";
+        return (() => SharePicture.Shots(who, about, chart with { Shots = shots }, every: true), $"{who.Name} shots {day}");
+    }
+
+    private void ShareLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem item) return;
+        if (item.Tag is BoxLineItem { PlayerId: > 0 } line) ShareButton.ShareLine(this, line.GameId, line.PlayerId);
+        else if (item.Tag is LeaderItem { PlayerId: > 0 } leader) ShareButton.ShareLine(this, leader.GameId, leader.PlayerId);
     }
 
     private void Shooter_SelectionChanged(object sender, SelectionChangedEventArgs e)

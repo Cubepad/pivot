@@ -193,6 +193,7 @@
                         <SelectorBarItem x:Name="ScheduleTab" Text="Schedule &amp; results" />
                         <SelectorBarItem x:Name="SplitsTab" Text="Splits" />
                         <SelectorBarItem x:Name="RosterTab" Text="Roster" />
+                        <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                     </SelectorBar>
                 </StackPanel>
             </controls:PageColumn>
@@ -382,6 +383,11 @@
                                         </ListView.ItemTemplate>
                                     </ListView>
                                 </StackPanel>
+                            </Border>
+
+                            <!-- Shots: loaded the first time the tab is opened. -->
+                            <Border x:Name="ShotsPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
+                                <controls:ShotsView x:Name="Shots" />
                             </Border>
 
                             <!-- Roster -->

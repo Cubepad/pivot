@@ -226,7 +226,6 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
 
     [Theory]
     [InlineData("hall of fame players with 40 points", "fame")] // not "game"
-    [InlineData("most points in a qarter", "quarter")] // put right, so the reason can be given
     [InlineData("a nice hope with 20 points", "nice, hope")]
     public void RealWords_AreNotTakenForSlips(string text, string unread) => Assert.Equal(unread, string.Join(", ", Parse(text).Unread));
 
@@ -409,7 +408,9 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     [InlineData("players over 35 averaging 20", "age 35", "age")]
     [InlineData("tallest players with 20 points", "tallest", "height")]
     [InlineData("30 points off the bench", "bench", "started")]
-    [InlineData("most points in a quarter", "quarter", "whole games")]
+    [InlineData("most points in the clutch", "clutch", "last minutes")]
+    [InlineData("most points in an overtime game", "overtime", "games that went to it")]
+    [InlineData("best performance score in a quarter", "performance score", "whole games")]
     [InlineData("best defensive players", "defensive", "defence")]
     public void WhatPivotHasNoDataFor_SaysWhy(string text, string unread, string why)
     {

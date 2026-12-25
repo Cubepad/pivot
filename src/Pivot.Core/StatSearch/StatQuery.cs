@@ -9,6 +9,9 @@ public enum StatShow { Games, Averages, Totals, Counts, Streaks }
 /// <summary>What a playoff game meant for the player's own team.</summary>
 public enum StatStakes { Elimination, Closeout, Deciding }
 
+/// <summary>Part of a game. A half is two quarters, without overtime. With one of the last two, each quarter or half counts by itself.</summary>
+public enum StatPart { FirstQuarter = 1, SecondQuarter, ThirdQuarter, FourthQuarter, Overtime, FirstHalf, SecondHalf, AnyQuarter, AnyHalf }
+
 public enum StatOp { AtLeast, Over, AtMost, Under, Exactly }
 
 /// <summary>
@@ -74,6 +77,12 @@ public sealed record StatQuery
     public StatStakes? Stakes { get; init; }
     /// <summary>Only games the named players played against each other.</summary>
     public bool FaceOff { get; init; }
+    /// <summary>Only the stats of this part of each game, or null for whole games.</summary>
+    public StatPart? Part { get; init; }
+    /// <summary>What is counted: games, or the quarters or halves of games.</summary>
+    public string Unit => Part switch { StatPart.AnyQuarter => "quarter", StatPart.AnyHalf => "half", _ => "game" };
+    /// <summary>"5 games", "1 half".</summary>
+    public string Units(int count) => $"{count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} {(count == 1 ? Unit : Unit == "half" ? "halves" : Unit + "s")}";
     /// <summary>Averages and totals season by season rather than over the whole period.</summary>
     public bool BySeason { get; init; }
     /// <summary>Averages and totals for each playoff series.</summary>

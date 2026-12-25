@@ -477,7 +477,7 @@
 
                         <!-- Shots: loaded the first time the tab is opened -->
                         <Border x:Name="ShotsPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
-                            <controls:PlayerShots x:Name="Shots" />
+                            <controls:ShotsView x:Name="Shots" />
                         </Border>
 
                         <!-- Game log -->

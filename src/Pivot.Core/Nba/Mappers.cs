@@ -108,6 +108,20 @@ public static class Mappers
         return old ? WithoutUnknownMinutes(result) : result;
     }
 
+    /// <summary>playergamelogs: part of each game by player. NBA.com has a line that names no player (2017-18), which says nothing.</summary>
+    public static IReadOnlyList<PlayerGameLine> FromPlayerGameLogs(StatsTable t, string season) =>
+        FromPlayerGameLog(new StatsTable(t.Name, t.Headers, t.Rows.Where(r => t.Get<int?>(r, "PLAYER_ID") is not null).ToList()), season);
+
+    /// <summary>teamgamelogs: part of each game by team. Who was at home isn't said.</summary>
+    public static IReadOnlyList<TeamGameLine> FromTeamGameLogs(StatsTable t)
+    {
+        // Whole numbers, but some come as "19.0".
+        int V(JsonElement[] row, string col) => (int)Math.Round(t.Get<double?>(row, col) ?? 0);
+        return t.Rows.Where(r => !InProgress(t, r)).Select(r => new TeamGameLine(t.Get<string>(r, "GAME_ID"), t.Get<int>(r, "TEAM_ID"), false, t.Get<string?>(r, "WL") == "W",
+            V(r, "PTS"), V(r, "REB"), V(r, "OREB"), V(r, "DREB"), V(r, "AST"), V(r, "STL"), V(r, "BLK"), V(r, "TOV"), V(r, "PF"), V(r, "FGM"), V(r, "FGA"),
+            V(r, "FG3M"), V(r, "FG3A"), V(r, "FTM"), V(r, "FTA"), V(r, "PLUS_MINUS"))).ToList();
+    }
+
     /// <summary>
     /// NBA.com writes 0 for minutes nobody recorded. A real 0 is a player on the court for seconds, in a game where the
     /// others' minutes add up to a full one (240).

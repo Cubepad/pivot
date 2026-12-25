@@ -31,6 +31,7 @@ public sealed partial class CourtChart : UserControl
     private IReadOnlyList<Shot> _shots = [];
     private IReadOnlyDictionary<ShotZone, ZoneCount> _league = new Dictionary<ShotZone, ZoneCount>();
     private IReadOnlyList<HotSpot> _spots = [];
+    private IReadOnlyList<ZoneLine> _zones = [];
     private Func<int, string>? _name;
     private bool _every;
     private Ellipse? _ring;
@@ -44,6 +45,9 @@ public sealed partial class CourtChart : UserControl
         _court.PointerExited += (_, _) => Unpoint();
         ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Draw);
     }
+
+    /// <summary>In a picture nobody can point at anything, so the line that says to is left out. Set before <see cref="Show"/>.</summary>
+    public bool IsPicture { get; set; }
 
     /// <param name="every">Every shot rather than hot spots.</param>
     /// <param name="name">Who a player id is, for a chart of several players.</param>
@@ -59,7 +63,8 @@ public sealed partial class CourtChart : UserControl
                 new TextBlock { Text = what, Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush") },
                 new TextBlock { Text = count.Text, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
             } });
-        AutomationProperties.SetName(this, $"{label}: {goals.Made} of {goals.Tried} shots made, {threes.Made} of {threes.Tried} threes. " + string.Join(". ", ShotZones.Lines(_shots, _league).Select(z =>
+        _zones = ShotZones.Lines(_shots, _league);
+        AutomationProperties.SetName(this, $"{label}: {goals.Made} of {goals.Tried} shots made, {threes.Made} of {threes.Tried} threes. " + string.Join(". ", _zones.Select(z =>
             $"{ShotZones.Name(z.Zone)}, {z.Shots.Made} of {z.Shots.Tried}")));
         Draw();
     }
@@ -112,8 +117,9 @@ public sealed partial class CourtChart : UserControl
         foreach (var level in _spots.GroupBy(s => s.Level))
         {
             var path = new StringBuilder();
-            // The smallest still shows, and neighbours at full size keep a gap between them.
-            foreach (var s in level) Hexagon(path, HoopX + s.X, HoopY + s.Y, Math.Max(2.5, s.Size * (HotSpots.Radius - 0.8)));
+            // The smallest still shows, and neighbours at full size keep a gap between them. A career has a shot or two from nearly everywhere.
+            var least = _shots.Count > 5000 ? 1.8 : 2.5;
+            foreach (var s in level) Hexagon(path, HoopX + s.X, HoopY + s.Y, Math.Max(least, s.Size * (HotSpots.Radius - 0.8)));
             var shape = Shape(path.ToString());
             shape.Fill = Level(level.Key);
             _court.Children.Add(shape);
@@ -123,7 +129,8 @@ public sealed partial class CourtChart : UserControl
     private void DrawShots()
     {
         var many = _shots.Count > 400;
-        var (dot, cross) = many ? (3.0, 2.5) : (4.5, 4.0);
+        var crowded = _shots.Count > 2500;
+        var (dot, cross) = crowded ? (2.0, 1.7) : many ? (3.0, 2.5) : (4.5, 4.0);
         var (made, missed) = (new StringBuilder(), new StringBuilder());
         foreach (var s in _shots.Where(s => s.Y <= HotSpots.Far))
         {
@@ -135,7 +142,7 @@ public sealed partial class CourtChart : UserControl
         {
             var shape = Shape(missed.ToString());
             shape.Stroke = Level(-2);
-            shape.StrokeThickness = many ? 1 : 1.6;
+            shape.StrokeThickness = crowded ? 0.8 : many ? 1 : 1.6;
             shape.Opacity = many ? 0.7 : 1;
             _court.Children.Add(shape);
         }
@@ -194,11 +201,11 @@ public sealed partial class CourtChart : UserControl
         {
             if (_spots.Count == 0 || _spots.MinBy(s => Away(s.X, s.Y)) is not { } spot || Away(spot.X, spot.Y) > HotSpots.Radius) { Unpoint(); return; }
             Ring(spot.X, spot.Y, HotSpots.Radius + 1);
-            var zone = ShotZones.Lines(_shots, _league).First(z => z.Zone == spot.Zone);
+            var zone = _zones.First(z => z.Zone == spot.Zone);
             _about.Text = $"{spot.Shots.Made} of {spot.Shots.Tried} from here\n{ShotZones.Name(zone.Zone)}: {zone.Shots.Pct:0.0%}" + (zone.League is { } league ? $", league {league:0.0%}" : "");
             return;
         }
-        var near = _shots.Where(s => s.Y <= HotSpots.Far).Select(s => (Shot: s, Far: Away(s.X, s.Y))).OrderBy(s => s.Far).FirstOrDefault();
+        var near = _shots.Where(s => s.Y <= HotSpots.Far).Select(s => (Shot: s, Far: Away(s.X, s.Y))).DefaultIfEmpty().MinBy(s => s.Far); // a career has tens of thousands
         if (near.Shot.Period == 0 || near.Far > 10) { Unpoint(); return; }
         var shot = near.Shot;
         Ring(shot.X, shot.Y, 8);
@@ -220,6 +227,7 @@ public sealed partial class CourtChart : UserControl
     private void Unpoint()
     {
         if (_ring is not null) _ring.Visibility = Visibility.Collapsed;
+        _about.Visibility = IsPicture && _shots.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         _about.Text = _shots.Count == 0 ? "No shots" : _every ? "Point at a shot to see it" : "Point at a spot to see its shots";
     }
 

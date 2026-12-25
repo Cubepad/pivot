@@ -30,6 +30,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         "Triple-doubles with no turnovers this season",
         "Players averaging 25 points and 10 rebounds",
         "Most 40 point games since 2020",
+        "Most points in a 4th quarter this season",
         "Longest streak of 30 point games",
         "Teams that held opponents under 90 points",
         "Which seasons was LeBron James an All-Star",
@@ -151,6 +152,7 @@ public sealed partial class StatSearchPage : Page, IPageState
     }
 
     private StatResult? _rendered;
+    private StatQuery? _renderedQuery;
 
     private void Render()
     {
@@ -170,7 +172,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         UnreadBar.Title = vm.Unread.Length > 0 ? $"Left out: {vm.Unread}" : "";
         UnreadBar.Message = vm.Unread.Length == 0 ? "" : vm.Missing.Length > 0 ? vm.Missing : "Pivot couldn't match this to a stat it has.";
         UnreadBar.IsOpen = vm.Unread.Length > 0 && (vm.Query != null || vm.Honours != null);
-        HonoursBar.Message = vm.Honours is null ? "" : vm.HonoursNote;
+        HonoursBar.Message = vm.Honours is not null ? vm.HonoursNote : vm.Loading ? "" : vm.QuartersNote;
         HonoursBar.IsOpen = HonoursBar.Message.Length > 0;
         ModelBar.IsOpen = vm.OfferModel || vm.SettingUp;
         SetUpButton.IsEnabled = !vm.SettingUp;
@@ -183,7 +185,7 @@ public sealed partial class StatSearchPage : Page, IPageState
         var honours = vm.Honours is { Rows.Count: > 0 };
         HonoursPanel.Visibility = Visible(honours);
         LoadingPanel.Visibility = Visible(vm.Loading && !found && !honours);
-        LoadingText.Text = vm.Thinking ? "Reading your question with on-device AI…" : "Searching…";
+        LoadingText.Text = vm.Thinking ? "Reading your question with on-device AI…" : vm.QuartersNote.Length > 0 ? vm.QuartersNote : "Searching…";
         var done = !Browsing && !vm.Loading && !found && !honours && string.IsNullOrEmpty(vm.Error);
         EmptyPanel.Visibility = Visible(done);
         if (done)
@@ -202,7 +204,9 @@ public sealed partial class StatSearchPage : Page, IPageState
         var more = result!.Total > result.Rows.Count ? $" · showing the first {result.Rows.Count}" : "";
         CountText.Text = vm.CountText + more + " · " + (vm.Thinking ? "Reading the rest with on-device AI…" : vm.ReaderText);
         if (ReferenceEquals(_rendered, result)) return;
-        _rendered = result;
+        // The same question with another season's quarters: the list stays where it was scrolled to.
+        if (ReferenceEquals(_renderedQuery, vm.Query)) _scroll.Request(_scroll.Offset);
+        (_rendered, _renderedQuery) = (result, vm.Query);
         _columns = [];
         ShowRows();
         _scroll.TryApply();

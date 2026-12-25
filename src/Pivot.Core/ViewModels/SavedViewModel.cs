@@ -117,7 +117,7 @@ public partial class SavedViewModel : ObservableObject
             ? ReadPerformance(db, gameId, id) : null).OfType<SavedPerformance>().ToList();
 
     /// <summary>Null when the game or the player's line in it is no longer in the database.</summary>
-    private static SavedPerformance? ReadPerformance(PivotDb db, string gameId, int playerId)
+    public static SavedPerformance? ReadPerformance(PivotDb db, string gameId, int playerId)
     {
         if (db.GetPlayerGameLine(gameId, playerId) is not { } l || db.GetGame(gameId) is not { } g) return null;
         var home = g.HomeTeamId == l.TeamId;

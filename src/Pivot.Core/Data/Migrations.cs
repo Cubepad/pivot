@@ -29,6 +29,8 @@ internal static class Migrations
         (15, "015_awards_draft.sql"),
         (16, "016_shots.sql"),
         (17, "017_award_dates.sql"),
+        (18, "018_team_shots.sql"),
+        (19, "019_quarters.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

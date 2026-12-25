@@ -25,6 +25,7 @@ public sealed partial class ComparePage : Page
     private bool _stale;
     private ElementTheme _builtTheme = ElementTheme.Default;
     private List<ChipItem> _chips = []; // what the player cards show
+    private IReadOnlyList<RowSection> _sections = []; // the rows under them
 
     public CompareViewModel ViewModel { get; }
 
@@ -239,6 +240,8 @@ public sealed partial class ComparePage : Page
             SectionsRepeater.ItemsSource = LastSectionRepeater.ItemsSource = null;
             SectionsRepeater.ItemTemplate = LastSectionRepeater.ItemTemplate = template;
         }
+        _sections = sections;
+        ShareComparison.Visibility = Visible(names.Count > 1 && rows.Any(r => r.Values.Any(v => v is not null))); // players who never met have no numbers
         // The last section fills the space under the chart, unless it is the only one.
         var left = sections.Count > 1 ? sections.Count - 1 : sections.Count;
         SectionsRepeater.ItemsSource = sections.Take(left).ToList();
@@ -428,6 +431,28 @@ public sealed partial class ComparePage : Page
         catch (Exception)
         {
             return []; // a database problem shows up in the sync status; the box just finds nothing
+        }
+    }
+
+    private async void Share_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var bySeason = ViewModel.Mode == "Season";
+            var numbers = ViewModel.View switch { StatView.Per36 => "per 36 minutes", StatView.Totals => "totals", _ => "per game" };
+            var title = ViewModel.Mode switch
+            {
+                "HeadToHead" => $"{GamesTitle(ViewModel.H2HData)}, {numbers}",
+                "Career" => $"Career, {(ViewModel.CareerSeasonType == Core.SeasonTypes.Playoffs ? "playoffs" : "regular season")}, {numbers}",
+                _ => $"Season, {numbers}",
+            };
+            var players = _chips.Select(c => (new ShareSubject(c.PlayerId, c.Name, c.Team.TeamId, c.Team.Season), bySeason ? c.Season : c.Years)).ToList();
+            await ShareDialog.ShowAsync(this, () => SharePicture.Comparison(players, title, _sections), string.Join(" vs ", _chips.Select(c => c.Name)));
+        }
+        catch (Exception ex)
+        {
+            App.Log(ex, "Making a picture to share failed");
+            (SavedBar.Severity, SavedBar.Title, SavedBar.Message, SavedBar.IsOpen) = (InfoBarSeverity.Error, "Couldn't make the picture", ex.Message, true);
         }
     }
 

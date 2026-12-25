@@ -208,7 +208,7 @@ public static class StatQueryParser
             {
                 var corrected = Regex.Replace(t, $@"\b{Regex.Escape(word)}\b", meant);
                 var better = Read(db, entities, corrected, today);
-                // "Qarter" is better off as a quarter: Pivot can then say why it has none.
+                // A word Pivot can say why it has no data for is better than one it doesn't know.
                 if (better.Unread.Except(better.Impossible).Count() >= read.Unread.Except(read.Impossible).Count()) continue;
                 (t, read) = (corrected, better);
                 break;
@@ -242,6 +242,7 @@ public static class StatQueryParser
         if (clinched) stakes ??= StatStakes.Closeout;
         var ofSeries = seriesGame is not null || stakes is not null;
         t = Regex.Replace(t, @"\s+", " ").Trim();
+        var part = StatParts.Take(ref t);
 
         // ---- Names ----
         t = entities.Spell(t, Filler);
@@ -288,6 +289,7 @@ public static class StatQueryParser
         // ---- When ----
         t = t.Replace("career high", " most ~ in a game ~ all time ").Replace("season high", " most ~ in a game ");
         t = Swap(t, StatWords); // before the number words: "three pointers"
+        var scoreNamed = t.Contains("{SCORE}", StringComparison.Ordinal);
         t = Regex.Replace(t, @"(\d ?%) shooting\b(?! \{)", "$1 {FG%} "); // "20 points on 80% shooting"
         t = MostAfter.Replace(t, "most $1"); // "who fouls the most"
         t = SeasonOf.Replace(t, " averaging $1 ~ in a season "); // "30 point seasons"
@@ -554,6 +556,18 @@ public static class StatQueryParser
             Add(single[0].Groups[1].Value, lone[0].Groups[1].Value, Value(lone[0].Groups[2].Value), lone[0].Groups[3].Success);
             if (conditions.Count > 0) t = t[..lone[0].Index] + Gap + t[(lone[0].Index + lone[0].Length)..];
         }
+        if (part is not null && (sort == StatNames.Score || conditions.Any(c => c.Stat == StatNames.Score) || t.Contains("{SCORE}", StringComparison.Ordinal)))
+        {
+            // "Best 4th quarters" means the most points. Only a score asked for by name goes unanswered.
+            if (scoreNamed)
+            {
+                notDone.Add("performance score");
+                missing.Add("Pivot has performance scores for whole games only.");
+            }
+            conditions.RemoveAll(c => c.Stat == StatNames.Score);
+            t = t.Replace("{SCORE}", Gap);
+            if (sort == StatNames.Score) sort = "PTS";
+        }
         var sortGiven = sort is not null; // a stat merely mentioned isn't an order
         t = BareStat.Replace(t, m => { sort ??= SortKey(m.Groups[1].Value); return Gap; });
 
@@ -604,7 +618,10 @@ public static class StatQueryParser
         if (whoWon || winTotal > 0) saysPlayers = players.Count > 0;
         var teams = saysTeams || !saysPlayers && (teamsHinted
             || team is not null && conditions.Count == 0 && sort is null or StatNames.Date
-            || conditions.Any(c => c.Stat == "PTS" && c.Op != StatOp.Under && c.Op != StatOp.AtMost && c.Value is >= 75 and < 250));
+            || conditions.Any(c => c.Stat == "PTS" && c.Op != StatOp.Under && c.Op != StatOp.AtMost && c.Value < 250 && c.Value >= part switch
+            {
+                null => 75, StatPart.Overtime => 25, StatPart.FirstHalf or StatPart.SecondHalf or StatPart.AnyHalf => 56, _ => 38, // more than any player ever had
+            }));
 
         // Numbers no player reaches in one game can only be totals.
         var beyondOneGame = conditions.Any(c => c.Value > c.Stat switch
@@ -699,16 +716,16 @@ public static class StatQueryParser
 
         // Nothing but a day or a round: its best performances.
         if (sort is null && conditions.Count == 0 && show == StatShow.Games && unread.Count == 0 && !teams && players.Count == 0 && team is null && opponent is null
-            && won is null && home is null && (periodGiven || round is not null || ofSeries || position is not null))
+            && won is null && home is null && (part is not null || periodGiven || round is not null || ofSeries || position is not null))
         {
-            sort = StatNames.Score;
+            sort = part is null ? StatNames.Score : "PTS";
             meaningful = true;
         }
         missing.AddRange(unread.Select(StatGaps.Why).OfType<string>());
         var query = new StatQuery
         {
             Teams = teams, Show = show, Conditions = conditions, Period = period, SeasonType = type, Players = teams ? [] : players,
-            Team = team, Opponent = opponent, Home = home, Won = won, Rookies = rookies && !teams, BySeason = bySeason,
+            Part = part, Team = team, Opponent = opponent, Home = home, Won = won, Rookies = rookies && !teams, BySeason = bySeason,
             Position = teams ? null : position, Round = round, Side = side, SeriesGame = seriesGame, Stakes = stakes, FaceOff = faceOff && !teams, BySeries = bySeries,
             MinGames = minGames, Limit = limit, Descending = descending || show == StatShow.Streaks, Active = active && show == StatShow.Streaks,
             Sort = show == StatShow.Streaks ? StatNames.Games : sort ?? (show == StatShow.Counts ? StatNames.Games : DefaultSort(conditions)),
@@ -734,6 +751,7 @@ public static class StatQueryParser
         {
             "3P%" => ("FG3A", game ? 5 : 3), "FT%" => ("FTA", game ? 5 : 2), _ => ("FGA", game ? 10 : 6),
         };
+        if (q.Part is not null) least = Math.Max(1, least / 2); // a quarter has fewer
         return q with { Conditions = [.. q.Conditions, new StatCondition(stat, StatOp.AtLeast, least, Implied: true)] };
     }
 

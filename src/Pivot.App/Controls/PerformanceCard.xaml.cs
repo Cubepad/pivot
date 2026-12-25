@@ -40,6 +40,7 @@ public sealed partial class PerformanceCard : UserControl
         Save.Subject = $"{p.Name}'s performance";
         Save.PlayerId = p.PlayerId;
         Save.GameId = p.GameId;
+        (Share.PlayerId, Share.GameId) = (p.PlayerId, p.GameId);
         ToolTipService.SetToolTip(Root, "Open game");
         AutomationProperties.SetName(Root, $"{p}, open game");
     }

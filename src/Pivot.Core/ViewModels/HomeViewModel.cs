@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
+using Pivot.Core.Players;
 using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
@@ -41,6 +42,7 @@ public partial class HomeViewModel : ObservableObject
     private readonly CultureInfo _culture;
     private readonly TimeProvider _time;
     private readonly LiveScores? _live;
+    private readonly MilestoneCache? _milestones;
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
     private int _version;
@@ -63,6 +65,10 @@ public partial class HomeViewModel : ObservableObject
     /// <summary>True with any favourite player, also when none of them has played lately.</summary>
     [ObservableProperty]
     public partial bool HasFavouritePlayers { get; set; }
+
+    /// <summary>Players about to reach a career milestone, favourites first. On the first load after new games it follows the rest by a moment.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<Milestone> Milestones { get; set; } = [];
 
     /// <summary>One card per favourite's next game or latest result (a shared game once), in favourites order.</summary>
     [ObservableProperty]
@@ -103,8 +109,9 @@ public partial class HomeViewModel : ObservableObject
 
     public HomeViewModel(Func<PivotDb> openDb, Action<Action>? dispatch, GameDetailsService details, Func<DateOnly> today,
         TimeZoneInfo? zone = null, CultureInfo? culture = null, TimeProvider? time = null,
-        LiveScores? live = null)
+        LiveScores? live = null, MilestoneCache? milestones = null)
     {
+        _milestones = milestones;
         _live = live;
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
@@ -147,7 +154,7 @@ public partial class HomeViewModel : ObservableObject
 
     private sealed record Snapshot(DateOnly? ResultsDate, IReadOnlyList<GameListItem> Results, IReadOnlyList<GameListItem> Today,
         IReadOnlyList<SavedPerformance> YourPlayers, bool HasFavouritePlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
-        IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets);
+        IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets, IReadOnlyList<Milestone>? Milestones);
 
     private async Task RunAsync(int version, CancellationToken ct)
     {
@@ -162,6 +169,7 @@ public partial class HomeViewModel : ObservableObject
             }
             if (ct.IsCancellationRequested) return;
             Post(version, () => Apply(snap));
+            if (snap.Milestones is null) FindMilestones(version);
 
             foreach (var id in snap.FlowTargets)
             {
@@ -174,6 +182,17 @@ public partial class HomeViewModel : ObservableObject
         }
         catch (OperationCanceledException) { /* a newer load or Cancel() */ }
         catch (Exception) { /* sparklines are decoration: the rows stay as they are */ }
+    }
+
+    private void FindMilestones(int version)
+    {
+        try
+        {
+            using var db = _openDb();
+            var found = _milestones!.Get(db, _today());
+            Post(version, () => Milestones = found);
+        }
+        catch (Exception) { /* an extra: the page does without */ }
     }
 
     private void Post(int version, Action change)
@@ -222,8 +241,9 @@ public partial class HomeViewModel : ObservableObject
         var targets = yourTeams.Concat(results)
             .Where(r => GameRows.CanPreview(r) && r.Sparkline == null)
             .Select(r => r.GameId).Distinct().Take(MaxFlowFetches).ToList();
-        return new Snapshot(resultsDate, results, todayRows, players, Players.FavouritePlayers.Load(db).Count > 0, yourTeams, favourites, ReadStandings(db, favourites),
-            today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets);
+        return new Snapshot(resultsDate, results, todayRows, players, FavouritePlayers.Load(db).Count > 0, yourTeams, favourites, ReadStandings(db, favourites),
+            today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets,
+            _milestones is null ? [] : _milestones.Known(db, today));
     }
 
     private GameSummary? NextGame(PivotDb db, int teamId, DateOnly today, DateTimeOffset nowUtc) =>
@@ -279,6 +299,7 @@ public partial class HomeViewModel : ObservableObject
         Today = Live(s.Today);
         HasFavouritePlayers = s.HasFavouritePlayers;
         YourPlayers = s.YourPlayers;
+        if (s.Milestones is { } milestones) Milestones = milestones;
         YourTeams = Live(s.YourTeams);
         Favourites = s.Favourites;
         HasFavourites = s.Favourites.Count > 0;

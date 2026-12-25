@@ -28,7 +28,10 @@
                 <TextBlock x:Name="GameLine" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
             </StackPanel>
-            <controls:SaveToggle x:Name="Save" Grid.Column="2" VerticalAlignment="Top" Margin="0,-8,-8,0" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-8,-8,0">
+                <controls:ShareButton x:Name="Share" />
+                <controls:SaveToggle x:Name="Save" />
+            </StackPanel>
             <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
                 <controls:ScoreBadge x:Name="Badge" Size="20" ShowLabel="True" />
                 <StackPanel Orientation="Horizontal" Spacing="6">

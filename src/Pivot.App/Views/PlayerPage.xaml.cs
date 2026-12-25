@@ -114,7 +114,7 @@ public sealed partial class PlayerPage : Page, IPageState
     }
 
     /// <summary>The tab and what was picked on each; the player is the parameter.</summary>
-    private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll, Controls.PlayerShots.Picks Shots);
+    private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll, Controls.ShotsView.Picks Shots);
 
     public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset, Shots.Picked);
 

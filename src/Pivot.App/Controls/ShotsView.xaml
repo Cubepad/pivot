@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <UserControl
-    x:Class="Pivot.App.Controls.PlayerShots"
+    x:Class="Pivot.App.Controls.ShotsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
@@ -16,11 +16,15 @@
                 <SelectorBarItem x:Name="SpotsItem" Text="Hot spots" />
                 <SelectorBarItem x:Name="EveryItem" Text="Every shot" />
             </SelectorBar>
+            <controls:ShareButton x:Name="ShareChart" Visibility="Collapsed" />
         </controls:WrapRow>
         <TextBlock x:Name="Note" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         <!-- The space is kept while a chart loads, so nothing jumps. -->
         <Grid MinHeight="480">
-            <ProgressRing x:Name="Busy" IsActive="False" Width="32" Height="32" />
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                <ProgressRing x:Name="Busy" IsActive="False" Width="32" Height="32" />
+                <TextBlock x:Name="BusyText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
             <controls:ResponsiveColumns x:Name="Found" Breakpoint="860" LeftFraction="0.58" ColumnSpacing="24" RowSpacing="16" Visibility="Collapsed">
                 <controls:CourtChart x:Name="Chart" />
                 <StackPanel Spacing="8">
@@ -35,8 +39,7 @@
                             <ColumnDefinition Width="Auto" MinWidth="48" />
                         </Grid.ColumnDefinitions>
                     </Grid>
-                    <TextBlock x:Name="SpotsNote" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
-                               Text="A spot's colour compares its shooting with the league's from the same zone. Spots with few shots lean towards the player's own percentage for the zone." />
+                    <TextBlock x:Name="SpotsNote" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
             </controls:ResponsiveColumns>
         </Grid>

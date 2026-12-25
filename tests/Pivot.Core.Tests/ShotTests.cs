@@ -96,6 +96,62 @@ public sealed class ShotTests : IDisposable
     }
 
     [Fact]
+    public async Task Team_IsAskedForAsATeam_ThenKept_ApartFromAPlayerOfTheSameNumber()
+    {
+        using (var db = Open()) db.UpsertTeamGameLines([new TeamGameLine("N", 1, true, true, 100, 40, 10, 30, 25, 8, 5, 12, 20, 40, 3, 12, 30, 18, 22, 10)]);
+        var chart = (await Service().GetTeamAsync(1, "2026-27", "Regular Season", default))!;
+        Assert.Equal((3, 0), (chart.Shots.Count, chart.Missing));
+        Assert.Equal(("1", "0"), (Assert.Single(_client.Calls).Parameters["TeamID"], _client.Calls[0].Parameters["PlayerID"]));
+        Assert.Equal(chart.Shots, (await Service().GetTeamAsync(1, "2026-27", "Regular Season", default))!.Shots);
+        Assert.Single(_client.Calls);
+        await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default);
+        Assert.Equal(("0", "1"), (_client.Calls[1].Parameters["TeamID"], _client.Calls[1].Parameters["PlayerID"]));
+        Assert.Null(await Service().GetTeamAsync(1, "1995-96", "Regular Season", default));
+    }
+
+    private sealed class Heard : IProgress<int>
+    {
+        public List<int> Done { get; } = [];
+        public void Report(int value) => Done.Add(value);
+    }
+
+    [Fact]
+    public async Task Career_IsEverySeasonSince1996_Together()
+    {
+        var heard = new Heard();
+        var career = (await Service().GetCareerAsync(1, ["2026-27", "2025-26", "1995-96"], "Regular Season", heard, default))!;
+        Assert.Equal((6, 0), (career.Shots.Shots.Count, career.Lacking.Count));
+        Assert.Equal([1, 2], heard.Done);
+        Assert.Equal(0.65, career.Shots.League[ShotZone.AtRim].Pct!.Value, 4);
+        Assert.Equal(["2026-27", "2025-26"], _client.Calls.Select(c => c.Parameters["Season"]));
+        await Service().GetCareerAsync(1, ["2026-27", "2025-26"], "Regular Season", null, default);
+        Assert.Equal(2, _client.Calls.Count); // kept
+    }
+
+    [Fact]
+    public async Task Career_WithoutNbaCom_IsWhatIsKept_AndSaysWhatIsLacking()
+    {
+        await Service().GetPlayerAsync(1, "2020-21", "Regular Season", default);
+        _client.Calls.Clear();
+        _client.AlwaysThrow = new NbaApiException("offline", null);
+        var career = (await Service().GetCareerAsync(1, ["2026-27", "2025-26", "2024-25", "2020-21"], "Regular Season", null, default))!;
+        Assert.Equal(3, career.Shots.Shots.Count);
+        Assert.Equal(["2026-27", "2025-26", "2024-25"], career.Lacking);
+        Assert.Equal(2, _client.Calls.Count); // not one for every season
+        Assert.Null(await Service().GetCareerAsync(1, ["2026-27"], "Regular Season", null, default));
+    }
+
+    [Fact]
+    public void Together_WeighsTheLeagueByWhereThePlayerShotEachSeason()
+    {
+        Shot At(ShotZone zone) => new(1, 10, 0, 10, true, false, zone, 1, 90);
+        ShotChart Season(int tries, double pct) => new(Enumerable.Repeat(At(ShotZone.AtRim), tries).ToList(), new Dictionary<ShotZone, ZoneCount> { [ShotZone.AtRim] = new((int)(pct * 1000), 1000) }, 1);
+        var both = ShotChartService.Together([Season(30, 0.6), Season(10, 0.7), new([At(ShotZone.Paint)], new Dictionary<ShotZone, ZoneCount>())]);
+        Assert.Equal((0.625, 2, 41), (both.League[ShotZone.AtRim].Pct!.Value, both.Missing, both.Shots.Count));
+        Assert.False(both.League.ContainsKey(ShotZone.Paint));
+    }
+
+    [Fact]
     public async Task Game_IsKept_AndNothingIsAskedBefore1996()
     {
         Assert.Equal(3, (await Service().GetGameAsync("N", default))!.Shots.Count);

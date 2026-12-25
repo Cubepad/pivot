@@ -15,6 +15,7 @@ public static class StatChips
         foreach (var c in q.Conditions)
             chips.Add(new(StatNames.Describe(c) + (q.Show == StatShow.Averages && c.Than is null && !StatNames.IsRate(c.Stat) ? " a game" : ""),
                 q with { Conditions = q.Conditions.Where(x => x != c).ToList() }));
+        if (q.Part is { } part) chips.Add(new(PartName(part), q with { Part = null }));
         if (q.Team is { } team) chips.Add(new(q.Teams ? team.Name : "For the " + team.Name, q with { Team = null }));
         if (q.Opponent is { } opponent) chips.Add(new("Against the " + opponent.Name, q with { Opponent = null }));
         if (q.Home is { } home) chips.Add(new(home ? "Home games" : "Away games", q with { Home = null }));
@@ -40,19 +41,27 @@ public static class StatChips
         }, q with { Stakes = null }));
         if (q.FaceOff) chips.Add(new("Against each other", q with { FaceOff = false }));
         if (q.Active) chips.Add(new("Still going", q with { Active = false }));
-        if (minGames > 1) chips.Add(new($"At least {minGames} games", q with { MinGames = 1 }));
+        if (minGames > 1) chips.Add(new($"At least {q.Units(minGames)}", q with { MinGames = 1 }));
         return chips;
     }
+
+    /// <summary>"4th quarter", "1st half", "Overtime".</summary>
+    public static string PartName(StatPart part) => part switch
+    {
+        StatPart.FirstQuarter => "1st quarter", StatPart.SecondQuarter => "2nd quarter", StatPart.ThirdQuarter => "3rd quarter", StatPart.FourthQuarter => "4th quarter",
+        StatPart.FirstHalf => "1st half", StatPart.SecondHalf => "2nd half", StatPart.AnyQuarter => "Single quarters", StatPart.AnyHalf => "Single halves", _ => "Overtime",
+    };
 
     private static string Listing(StatQuery q)
     {
         var who = q.Teams ? "Team" : "Player";
+        var units = q.Units(2)[2..];
         var each = q.BySeries ? ", series by series" : q.BySeason ? ", season by season" : "";
         return q.Show switch
         {
             StatShow.Averages => $"{who} averages{each}", StatShow.Totals => $"{who} totals{each}",
             StatShow.Streaks => $"{who} streaks{each}",
-            StatShow.Counts => $"Most matching games{each}", _ => $"{who} games" + (q.Sort != StatNames.Date ? "" : q.Descending ? ", newest first" : ", oldest first"),
+            StatShow.Counts => $"Most matching {units}{each}", _ => $"{who} {units}" + (q.Sort != StatNames.Date ? "" : q.Descending ? ", newest first" : ", oldest first"),
         };
     }
 
@@ -63,10 +72,12 @@ public static class StatChips
     public static string Note(StatQuery q)
     {
         var p = q.Period;
+        // The search page says it for named players, whose years decide.
         var first = Seasons.First(q.Era) is { } era ? Seasons.StartYear(era)
             : p.FirstSeason is { } season ? Seasons.StartYear(season) : p.From is { } from ? Seasons.StartYear(Seasons.Current(from)) : Seasons.FirstStartYear;
         // Named players bring their own years, and the table shows them.
         if (first >= Seasons.PlayByPlayStartYear || q.Players.Count > 0) return "";
+        if (q.Part is not null) return QuartersStart;
         var stats = q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat]).Append(q.Sort)
             .Where(s => s is not (StatNames.Games or StatNames.Date)).Distinct().ToList();
         if (stats.Count == 0) return "";
@@ -83,6 +94,8 @@ public static class StatChips
             ? "Some box scores before 1983-84 are incomplete" : "";
     }
 
+    public const string QuartersStart = "Quarters and halves start in 1996-97";
+
     /// <summary>"31 games by 28 players", "12 players", "1 game".</summary>
     public static string Count(StatQuery q, StatResult r)
     {
@@ -90,6 +103,6 @@ public static class StatChips
         var who = q.Teams ? "team" : "player";
         if (q.Show == StatShow.Streaks) return r.Total == r.Subjects ? N(r.Total, who) : N(r.Total, "streak");
         if (q.Show != StatShow.Games) return q.BySeries ? N(r.Total, "series").Replace("seriess", "series", StringComparison.Ordinal) : q.BySeason ? N(r.Total, "season") : N(r.Total, who);
-        return r.Total == 0 || q.Players.Count == 1 || q.Team is not null && q.Teams ? N(r.Total, "game") : $"{N(r.Total, "game")} by {N(r.Subjects, who)}";
+        return r.Total == 0 || q.Players.Count == 1 || q.Team is not null && q.Teams ? q.Units(r.Total) : $"{q.Units(r.Total)} by {N(r.Subjects, who)}";
     }
 }

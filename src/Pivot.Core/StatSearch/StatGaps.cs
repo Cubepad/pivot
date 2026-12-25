@@ -7,7 +7,9 @@ internal static class StatGaps
 {
     private static readonly (Regex Words, string Why)[] All = new (string, string)[]
     {
-        ("quarters?|half|halves|overtime|ot|clutch|buzzer|1st|2nd|3rd|4th", "Pivot searches whole games, not quarters, halves or overtime."),
+        ("clutch|buzzer", "Pivot knows what happened in each quarter, not in the last minutes."),
+        ("quarters?|half|halves", "Pivot can search one quarter or half of a game at a time."),
+        ("overtime|ot", "Pivot can search what players did in overtime, but not list the games that went to it."),
         ("bench|starters?|starting|started|starts|reserves?|subs?|substitutes?|sixth", "Pivot doesn't know who started for most games."),
         ("young|younger|youngest|old|older|oldest|age|aged|teenagers?|teens?", "Pivot can't search by age."),
         ("tall|taller|tallest|short|shorter|shortest|height|weight|heaviest|european|canadian|american|french|serbian|australian|german|spanish|greek|international|foreign|" +

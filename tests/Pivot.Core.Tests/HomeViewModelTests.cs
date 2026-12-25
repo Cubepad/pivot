@@ -65,6 +65,27 @@ public sealed class HomeViewModelTests : IDisposable
     private int FlowCalls => _client.JsonCallCount("playbyplayv3");
 
     [Fact]
+    public async Task Milestones_come_with_the_page_and_change_with_the_games()
+    {
+        SeedGames(G("R1", new DateOnly(2025, 2, 8)));
+        using (var db = Open())
+        {
+            db.UpsertPlayers([new Player(7, "Near", 2024, 2025)]);
+            db.UpsertPlayerGameLines([new PlayerGameLine("R1", 7, Bos, 30, 4990, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)]);
+        }
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var cache = new Pivot.Core.Players.MilestoneCache();
+        HomeViewModel New() => new(Open, null, new GameDetailsService(_client, Open, _clock), () => _today, TimeZoneInfo.Utc,
+            System.Globalization.CultureInfo.InvariantCulture, _clock, milestones: cache);
+        var vm = New();
+        await vm.Load();
+        Assert.Equal("10 points from 5,000", Assert.Single(vm.Milestones).Text);
+        var again = New();
+        await again.Load();
+        Assert.Same(vm.Milestones, again.Milestones); // not worked out twice
+    }
+
+    [Fact]
     public async Task Results_are_the_latest_day_with_finished_games()
     {
         SeedGames(G("OLD", new DateOnly(2025, 2, 5)), G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)),

@@ -30,6 +30,7 @@ public static class StatQueryModel
 {
     private static readonly HashSet<string> PlaceWords = ["host", "hosting", "hosted", "arena", "crowd", "building", "visiting", "visitors", "travelling", "traveling", "trip", "hostile"];
     private static readonly HashSet<string> ResultWords = ["defeat", "defeated", "beaten", "blowout", "blowouts", "upset", "triumph", "victorious", "clutch", "fell", "short"];
+    private static readonly HashSet<string> PartWords = ["quarter", "quarters", "period", "periods", "half", "halves", "halftime", "overtime", "ot", "stanza", "frame"];
     private static readonly HashSet<string> NoneWords = ["no", "zero", "without", "never", "0", "none", "single", "scoreless", "clean", "perfect"];
 
     public static string Prompt(string question)
@@ -90,7 +91,11 @@ public static class StatQueryModel
         if (!model.Meaningful) return null;
         model = model with { Query = Supported(question, read, model.Query) };
         if (!read.Meaningful && !model.SortGiven && model.Query is { Conditions.Count: 0, Players.Count: 0, Team: null, Opponent: null }) return null;
-        if (!read.Meaningful) return read.PeriodGiven ? model.Query with { Period = read.Query.Period } : model.Query;
+        if (!read.Meaningful)
+        {
+            var whole = model.Query with { Part = read.Query.Part ?? model.Query.Part };
+            return read.PeriodGiven ? whole with { Period = read.Query.Period } : whole;
+        }
 
         var (a, b) = (read.Query, model.Query);
         var own = a.Conditions.Where(c => !c.Implied).ToList();
@@ -103,6 +108,7 @@ public static class StatQueryModel
         if (!open && model.SortGiven && b.Sort != a.Sort) return null;
         var merged = a with
         {
+            Part = a.Part ?? b.Part,
             Position = a.Position ?? b.Position,
             Round = a.Round ?? b.Round,
             Side = a.Round is null ? b.Side : a.Side,
@@ -144,6 +150,7 @@ public static class StatQueryModel
             Opponent = q.Opponent is { } o && Mentioned(o.Name) ? o : null,
             Home = words.Overlaps(PlaceWords) ? q.Home : null,
             Won = words.Overlaps(ResultWords) ? q.Won : null,
+            Part = words.Overlaps(PartWords) ? q.Part : null,
         };
 
         // A word of the name appears, give or take a typing slip.
