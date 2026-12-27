@@ -68,7 +68,12 @@
                 <TextBlock x:Name="AwayAbbr" Grid.Row="1" Grid.Column="1" Margin="10,0,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                 <TextBlock x:Name="AwayBefore" Grid.Row="1" Grid.Column="2" Style="{StaticResource ScoreStyle}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock x:Name="AwayScore" Grid.Row="1" Grid.Column="2" Style="{StaticResource ScoreStyle}" />
-                <StackPanel Grid.Row="1" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
+                <!-- Who has just scored, for a moment instead of the top scorer. -->
+                <StackPanel x:Name="AwayNews" Grid.Row="1" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center" Opacity="0">
+                    <TextBlock x:Name="AwayScorer" Style="{StaticResource SmallStyle}" />
+                    <TextBlock x:Name="AwayThen" Style="{StaticResource SmallStyle}" />
+                </StackPanel>
+                <StackPanel x:Name="AwayTop" Grid.Row="1" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="AwayLeader" Style="{StaticResource SmallStyle}" />
                     <TextBlock x:Name="AwayLine" Style="{StaticResource SmallStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
@@ -80,7 +85,12 @@
                 <TextBlock x:Name="HomeAbbr" Grid.Row="2" Grid.Column="1" Margin="10,0,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                 <TextBlock x:Name="HomeBefore" Grid.Row="2" Grid.Column="2" Style="{StaticResource ScoreStyle}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock x:Name="HomeScore" Grid.Row="2" Grid.Column="2" Style="{StaticResource ScoreStyle}" />
-                <StackPanel Grid.Row="2" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
+                <!-- Who has just scored, for a moment instead of the top scorer. -->
+                <StackPanel x:Name="HomeNews" Grid.Row="2" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center" Opacity="0">
+                    <TextBlock x:Name="HomeScorer" Style="{StaticResource SmallStyle}" />
+                    <TextBlock x:Name="HomeThen" Style="{StaticResource SmallStyle}" />
+                </StackPanel>
+                <StackPanel x:Name="HomeTop" Grid.Row="2" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="HomeLeader" Style="{StaticResource SmallStyle}" />
                     <TextBlock x:Name="HomeLine" Style="{StaticResource SmallStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>

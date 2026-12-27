@@ -114,6 +114,24 @@ public sealed class LiveScoresTests : IDisposable
     }
 
     [Fact]
+    public async Task Results_are_awaited_from_the_end_of_a_game_until_they_are_stored()
+    {
+        var live = Live();
+        Board(G(false, "Q4 1:00", 98, 99));
+        await live.TickAsync();
+        Assert.False(live.AwaitsResults);
+        Board(G(true, "Final", 100, 99));
+        await Tick(live, LiveScores.Interval);
+        Assert.True(live.AwaitsResults);
+        _fetch = false;
+        Assert.False(live.AwaitsResults); // nobody asks for them
+        _fetch = true;
+        Store("G1", 99, 100);
+        await Tick(live, LiveScores.Interval);
+        Assert.False(live.AwaitsResults);
+    }
+
+    [Fact]
     public async Task The_status_shows_a_running_update_then_live_games_then_the_age_of_the_stats()
     {
         var live = Live();

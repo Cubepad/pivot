@@ -15,6 +15,8 @@ namespace Pivot.App;
 public partial class App : Application
 {
     private MainWindow? _window;
+    private DispatcherQueueTimer? _aloneTimer, _lightTimer; // kept here: a timer nobody holds on to stops
+    private bool _alone; // running as the score popup, with no main window yet
 
     public ServiceProvider Services { get; private set; } = null!;
 
@@ -32,7 +34,7 @@ public partial class App : Application
     {
         var ex = e.Exception;
         Log(ex, e.Message);
-        if (_window == null) return; // failed before there was a window to recover into
+        if (_window == null && !_alone) return; // failed before there was a window to recover into
         if (ex is OutOfMemoryException or AccessViolationException or BadImageFormatException or InvalidProgramException)
             return; // fatal: let it crash
         e.Handled = true;
@@ -68,7 +70,11 @@ public partial class App : Application
             if (first.IsCurrent)
             {
                 var ui = DispatcherQueue.GetForCurrentThread();
-                first.Activated += (_, _) => ui.TryEnqueue(() => _window?.BringBack());
+                first.Activated += (_, _) => ui.TryEnqueue(() =>
+                {
+                    if (_window is not null) _window.BringBack();
+                    else if (_alone) OpenMain();
+                });
                 return false;
             }
             AllowSetForegroundWindow(first.ProcessId); // only the program just started may hand over the focus
@@ -87,7 +93,8 @@ public partial class App : Application
 
     protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        if (await RunsAlready())
+        var restart = LightRestart.From(Environment.GetCommandLineArgs());
+        if (restart is null && await RunsAlready())
         {
             Environment.Exit(0);
             return;
@@ -125,34 +132,136 @@ public partial class App : Application
         }
 
         Accent.Use(Services.GetRequiredService<AppSettings>().Colour); // before the first window makes its brushes
-        _window = new MainWindow(shell, Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
+        shell.SyncCompleted += OnSyncCompleted;
+        if (restart is not null)
+        {
+            if (migrateError is not null || !await RunAloneAsync(restart)) Environment.Exit(1); // the copy that started this one stays
+            StayLight();
+            return;
+        }
+        MakeMain();
+        waiting?.Close(); // after the main window is there: the app ends with its last window
+        StayLight();
+        if (migrateError != null) return;
+        WarmUp();
+        if (shell.SyncOnStartup) _ = shell.StartSyncAsync();
+    }
+
+    private MainWindow MakeMain()
+    {
+        _window = new MainWindow(Services.GetRequiredService<ShellViewModel>(), Services.GetRequiredService<Navigator>(), Services.GetRequiredService<Func<PivotDb>>(),
             Services.GetRequiredService<AppSettings>(), Services.GetRequiredService<Pivot.Core.Live.LiveScores>(), Services.GetRequiredService<MiniPlayers>());
         _window.Activate();
-        waiting?.Close(); // after the main window is there: the app ends with its last window
+        return _window;
+    }
 
-        // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
-        shell.SyncCompleted += async (_, _) =>
+    /// <summary>What the first pages need, made in the background.</summary>
+    private void WarmUp()
+    {
+        _ = WarmLatestLogosAsync();
+        _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    // ---- The score popup alone ----
+
+    /// <summary>
+    /// Runs as the popup of the copy that started this one, in its place: no main window, no sync at the start and nothing warmed up.
+    /// False when that copy goes on instead.
+    /// </summary>
+    private async Task<bool> RunAloneAsync(LightRestart restart)
+    {
+        var minis = Services.GetRequiredService<MiniPlayers>();
+        var live = Services.GetRequiredService<Pivot.Core.Live.LiveScores>();
+        Motion.Allowed = Services.GetRequiredService<AppSettings>().Animations;
+        minis.IsAlone = true;
+        minis.MainIsHidden = () => true; // until there is one, which then answers itself
+        minis.GameWanted += id => { if (_window is null) OpenMain(id); };
+        if (!await minis.PrepareAsync(restart.Popup) || !await restart.MayShowAsync()) return false;
+        await minis.ShowPreparedAsync(restart.Popup);
+        await restart.TakeOverAsync();
+        _alone = true;
+        await RunsAlready(); // makes this the copy that starting Pivot again brings back
+
+        _aloneTimer = DispatcherQueue.GetForCurrentThread().CreateTimer(); // the main window has its own
+        _aloneTimer.Interval = Pivot.Core.Live.LiveScores.Interval;
+        _aloneTimer.Tick += (_, _) =>
         {
-            // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
-            // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
-            _prefetchCts?.Cancel(); // a pass from the previous sync is out of date
-            if (shell.LastSyncError is null) // an offline or failed sync would only queue doomed downloads
-            {
-                PrefetchLogos();
-                _ = WarmLatestLogosAsync();
-            }
-            try { await WarmLeagueAverages(invalidate: true); }
-            catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
-            try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
-            catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
-            if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Awards.AwardsService>().RunAsync(CancellationToken.None));
-            if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>().RefreshAsync());
+            if (_window is not null) _aloneTimer.Stop();
+            else if (minis.AnyVisible) _ = live.TickAsync();
         };
+        _aloneTimer.Start();
+        return true;
+    }
 
-        if (migrateError == null) _ = WarmLatestLogosAsync();
-        if (migrateError == null) _ = WarmLeagueAverages().ContinueWith(t => Log(t.Exception, "Warming the league averages failed"), TaskContinuationOptions.OnlyOnFaulted);
-        if (migrateError == null && shell.SyncOnStartup)
-            _ = shell.StartSyncAsync();
+    /// <summary>The main window, wanted after all, with what an ordinary start does besides.</summary>
+    private void OpenMain(string? gameId = null)
+    {
+        Services.GetRequiredService<MiniPlayers>().IsAlone = false;
+        var window = MakeMain();
+        if (gameId is null) window.BringBack();
+        else window.OpenGame(gameId);
+        WarmUp();
+        _ = Services.GetRequiredService<ShellViewModel>().SyncIfDue(Services.GetRequiredService<AppSettings>().SyncEveryMinutes);
+    }
+
+    private bool _synced; // since this copy started
+
+    /// <summary>
+    /// Closed with only the score popup open, Pivot soon starts itself again as that alone: the pages, pictures and window it still
+    /// holds are two thirds of its memory, and nothing short of ending gives them back. A sync leaves much behind as well.
+    /// </summary>
+    private void StayLight()
+    {
+        if (Debugger.IsAttached) return; // the new copy would run without it
+        var minis = Services.GetRequiredService<MiniPlayers>();
+        var live = Services.GetRequiredService<Pivot.Core.Live.LiveScores>();
+        var shell = Services.GetRequiredService<ShellViewModel>();
+        var rule = new Pivot.Core.Live.PopupAlone();
+        var restarting = false;
+        _lightTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _lightTimer.Interval = TimeSpan.FromSeconds(10);
+        _lightTimer.Tick += async (_, _) =>
+        {
+            if (restarting || !rule.IsDue(DateTimeOffset.UtcNow, IsIdle()) || minis.OnlyScore() is not { } popup) return;
+            restarting = true;
+            try
+            {
+                if (await LightRestart.StartAsync(popup, () => IsIdle() && minis.OnlyScore() is { } now && now.GameId == popup.GameId && now.At == popup.At))
+                    Environment.Exit(0);
+            }
+            catch (Exception ex) { Log(ex, "Starting again as the score popup failed"); }
+            rule.Failed(DateTimeOffset.UtcNow);
+            restarting = false;
+        };
+        _lightTimer.Start();
+
+        bool IsIdle() => (_window is not null || _synced) && minis.AnyVisible && minis.MainIsHidden() && !shell.IsSyncing && !live.AwaitsResults;
+    }
+
+    private async void OnSyncCompleted(object? sender, EventArgs e)
+    {
+        _synced = true;
+        if (_window is null) // the popup alone has no use for the rest, and the next sync catches up
+        {
+            Services.GetRequiredService<LeagueAveragesCache>().Invalidate();
+            return;
+        }
+        var shell = Services.GetRequiredService<ShellViewModel>();
+        // Comparisons update as new games sync: once per finished run (raised on the UI thread), not on every progress tick.
+        // New games change the league averages: mark them out of date (readers keep the last ones meanwhile), recompute
+        // off the UI thread, and refresh Compare only once the new figures are in so it never computes them itself.
+        _prefetchCts?.Cancel(); // a pass from the previous sync is out of date
+        if (shell.LastSyncError is null) // an offline or failed sync would only queue doomed downloads
+        {
+            PrefetchLogos();
+            _ = WarmLatestLogosAsync();
+        }
+        try { await WarmLeagueAverages(invalidate: true); }
+        catch (Exception ex) { Log(ex, "Computing the league averages after sync failed"); }
+        try { Services.GetRequiredService<CompareViewModel>().Refresh(); }
+        catch (Exception ex) { Log(ex, "Refreshing Compare after sync failed"); }
+        if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Awards.AwardsService>().RunAsync(CancellationToken.None));
+        if (shell.LastSyncError is null) _ = Task.Run(() => Services.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>().RefreshAsync());
     }
 
     /// <summary>A small window for an update that goes through every stored game, which takes too long to show nothing.</summary>

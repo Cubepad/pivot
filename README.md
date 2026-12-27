@@ -28,7 +28,7 @@ While a game is on, its page keeps up with it: the score, every player's stats a
 
 Any player in a box score opens in a mini window that stays on top of your other windows, with their shots by quarter, stats, true shooting and performance score. Open one for each player you're watching.
 
-The button in the corner of a game's card, today's or live, keeps its score in a small window, with each team's top scorer, and lights up the team that scores. It opens where you left it, or in the corner picked in Settings. Close Pivot and it stays; close it too and Pivot stops running. Left open after the final, it closes itself after half an hour.
+The button in the corner of a game's card, today's or live, keeps its score in a small window, with each team's top scorer, and lights up the team that scores, with who did it. It opens where you left it, or in the corner picked in Settings. Close Pivot and it stays; close it too and Pivot stops running. Left open after the final, it closes itself after half an hour.
 
 ![A live Pacers and Suns game with both teams' shots, and a mini window on top with Devin Booker's shots and stats](docs/images/live.png)
 

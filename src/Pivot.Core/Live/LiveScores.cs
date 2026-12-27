@@ -38,6 +38,12 @@ public sealed class LiveScores
     /// <summary>The user's Live scores switch.</summary>
     public bool IsOn => _enabled();
 
+    /// <summary>
+    /// A game has ended and its result is being asked for. How often that was done is only known here: a Pivot starting afresh
+    /// meanwhile would ask at once.
+    /// </summary>
+    public bool AwaitsResults => _enabled() && _fetchResults() && Games.Values.Any(g => g.IsFinal);
+
     /// <summary>When the scoreboard last answered. Set through the dispatcher.</summary>
     public DateTimeOffset? CheckedAt { get; private set; }
 

@@ -118,27 +118,56 @@ internal static class Motion
         batch.End();
     }
 
-    /// <summary>Lights an element up for a moment: quickly in, held, slowly out. Without animations it goes on and off, since it
-    /// says something. The element's own opacity is 0.</summary>
-    public static void Glow(UIElement element, double peak)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, Action> Glowing = new();
+
+    /// <summary>Gives an element another opacity for a moment: quickly there, held, slowly back. Without animations it changes at once and
+    /// changes back, since it says something. Another one before the first is over takes its place.</summary>
+    /// <param name="rest">The element's own opacity.</param>
+    /// <param name="back">When it starts going back and when it is there, in milliseconds. All within 3150, so that things that change
+    /// together end together.</param>
+    public static void Glow(UIElement element, double peak, double rest = 0, (int From, int To)? back = null)
     {
+        if (Glowing.TryGetValue(element, out var stop)) stop();
         if (!Enabled)
         {
             element.Opacity = peak;
             var off = element.DispatcherQueue.CreateTimer();
-            (off.Interval, off.IsRepeating) = (TimeSpan.FromSeconds(2.5), false);
-            off.Tick += (_, _) => element.Opacity = 0;
+            (off.Interval, off.IsRepeating) = (TimeSpan.FromSeconds(3), false);
+            off.Tick += (_, _) => element.Opacity = rest;
             off.Start();
+            Glowing.AddOrUpdate(element, off.Stop);
             return;
         }
+        var (from, to) = back ?? (2150, 3150);
         var glow = new DoubleAnimationUsingKeyFrames();
         glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(150), Value = peak });
-        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(2150), Value = peak });
-        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(3150), Value = 0 });
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(from), Value = peak });
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(to), Value = rest });
         Storyboard.SetTarget(glow, element);
         Storyboard.SetTargetProperty(glow, "Opacity");
         var story = new Storyboard { Children = { glow } };
+        Glowing.AddOrUpdate(element, story.Stop);
         story.Begin();
+    }
+
+    /// <summary>Ends a <see cref="Glow"/> at once.</summary>
+    public static void EndGlow(UIElement element, double rest)
+    {
+        if (Glowing.TryGetValue(element, out var stop)) stop();
+        element.Opacity = rest;
+    }
+
+    /// <summary>Slides an element up into its place, without fading.</summary>
+    public static void Rise(UIElement element)
+    {
+        if (!Enabled) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var slide = visual.Compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0, new Vector3(0, 12, 0));
+        slide.InsertKeyFrame(1, Vector3.Zero, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1)));
+        slide.Duration = TimeSpan.FromMilliseconds(300);
+        visual.StartAnimation("Translation", slide);
     }
 
     /// <summary>A text takes another's place from below, while the one before leaves upwards. <paramref name="before"/> is collapsed

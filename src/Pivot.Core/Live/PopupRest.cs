@@ -12,6 +12,12 @@ public sealed class PopupRest
 
     private DateTimeOffset? _since, _asked;
 
+    /// <summary>When the time started, for the copy of Pivot that takes the popup over.</summary>
+    public DateTimeOffset? Since => _since;
+
+    /// <summary>Goes on with the time another copy of Pivot started.</summary>
+    public void GoOn(DateTimeOffset? since) => _since = since;
+
     /// <summary>Somebody used the popup: the time starts again.</summary>
     public void Touch() => _since = null;
 

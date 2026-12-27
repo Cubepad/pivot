@@ -491,3 +491,8 @@ $RECYCLE.BIN/
 
 # Built by tools/release.ps1
 release/
+
+# SQLite databases, such as Pivot's own data
+*.db
+*.db-wal
+*.db-shm

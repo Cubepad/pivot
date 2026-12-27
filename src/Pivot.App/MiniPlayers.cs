@@ -56,6 +56,9 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     /// <summary>Whether the main window is closed, which with a small window open only hides it.</summary>
     public Func<bool> MainIsHidden { get; set; } = () => false;
 
+    /// <summary>Pivot runs as the score popup alone, without a main window.</summary>
+    public bool IsAlone { get; set; }
+
     /// <summary>A small window is open, whether or not it can be seen.</summary>
     public bool AnyOpen => _games.Count > 0;
 
@@ -92,9 +95,17 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             open.Window.BringBack();
             return;
         }
-        if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
-        var window = new ScoreWindow(settings, choices, () => Taken(but: _score?.Window));
+        var (window, followed) = NewScore(gameId);
         _rest.Touch();
+        Render(followed);
+        window.ShowNear(near);
+        Tick();
+    }
+
+    private (ScoreWindow Window, Followed Followed) NewScore(string gameId)
+    {
+        if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
+        var window = new ScoreWindow(settings, choices, () => Taken(but: _score?.Window), () => IsAlone);
         window.Used += _rest.Touch;
         followed.Windows.Add(window);
         _score = (window, gameId);
@@ -107,10 +118,33 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             Leave(score.GameId, _games[score.GameId], window);
         };
         window.VisibilityChanged += (_, e) => { if (e.Visible) Tick(); };
-        Render(followed);
-        window.ShowNear(near);
-        Tick();
+        return (window, followed);
     }
+
+    /// <summary>The popup as another copy of Pivot could take it over: only when it is the one small window, and nobody is using it.</summary>
+    internal PopupState? OnlyScore() =>
+        _score is { } score && score.Window.Visible && !score.Window.InUse && _games.Values.Sum(f => f.Windows.Count) == 1
+            ? new(score.GameId, score.Window.At, _rest.Since, live.Games.ContainsKey(score.GameId)) : null;
+
+    /// <summary>Makes the popup of another copy of Pivot, not shown yet. False when it couldn't show what that one does.</summary>
+    internal async Task<bool> PrepareAsync(PopupState popup)
+    {
+        var (_, followed) = NewScore(popup.GameId);
+        _rest.GoOn(popup.OverSince);
+        await Task.WhenAny(FillAsync(), Task.Delay(TimeSpan.FromSeconds(6)));
+        Render(followed);
+        return !popup.IsLive || live.Games.ContainsKey(popup.GameId);
+
+        async Task FillAsync()
+        {
+            await live.TickAsync();
+            followed.Game.ShowLive();
+            await TickAsync(followed);
+        }
+    }
+
+    /// <summary>Shows the popup made by <see cref="PrepareAsync"/> in the place of the other one.</summary>
+    internal Task ShowPreparedAsync(PopupState popup) => _score?.Window.ShowAtAsync(popup.At) ?? Task.CompletedTask;
 
     private void SwitchScore(string gameId)
     {

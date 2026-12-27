@@ -125,21 +125,7 @@ public sealed partial class MainWindow : Window
         };
         minis.MainIsHidden = () => !AppWindow.IsVisible;
         minis.AllClosed += () => DispatcherQueue.TryEnqueue(() => { if (!_closed && !AppWindow.IsVisible && !minis.AnyOpen) Close(); });
-        minis.GameWanted += id =>
-        {
-            BringBack();
-            _navigator.Go("Game", id);
-            // To the page: left in the search box, the focus would open its list over the game.
-            if (ContentFrame.Content is not Page page) return;
-            if (page.IsLoaded) page.Focus(FocusState.Programmatic);
-            else page.Loaded += FocusOnce;
-
-            void FocusOnce(object sender, RoutedEventArgs e)
-            {
-                page.Loaded -= FocusOnce;
-                page.Focus(FocusState.Programmatic);
-            }
-        };
+        minis.GameWanted += OpenGame;
 
         Closed += (_, _) =>
         {
@@ -159,6 +145,23 @@ public sealed partial class MainWindow : Window
         _started = false;
         await Task.Delay(500);
         _started = true;
+    }
+
+    /// <summary>In front, on a game's page.</summary>
+    public void OpenGame(string id)
+    {
+        BringBack();
+        _navigator.Go("Game", id);
+        // To the page: left in the search box, the focus would open its list over the game.
+        if (ContentFrame.Content is not Page page) return;
+        if (page.IsLoaded) page.Focus(FocusState.Programmatic);
+        else page.Loaded += FocusOnce;
+
+        void FocusOnce(object sender, RoutedEventArgs e)
+        {
+            page.Loaded -= FocusOnce;
+            page.Focus(FocusState.Programmatic);
+        }
     }
 
     /// <summary>In front again, from hidden, minimised or behind other windows.</summary>

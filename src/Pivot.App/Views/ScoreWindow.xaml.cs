@@ -30,17 +30,20 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     private readonly WindowMica? _mica;
     private (PointInt32 Pointer, PointInt32 Window)? _pressed;
     private readonly Func<IReadOnlyCollection<Place>> _others;
+    private readonly Func<bool> _isAlone;
     private bool _dragged, _moved, _pointerOver, _menuOpen;
     private double _scale;
+    private readonly ScoreWatch _watch = new();
     private ScoreCard? _card;
     private DateTimeOffset _gameSince; // when the game it shows was put in it
     private AppWindow? _near;
 
     /// <param name="choices">The games the menu offers.</param>
     /// <param name="others">Where the other small windows are.</param>
-    public ScoreWindow(AppSettings settings, Func<IReadOnlyList<ScoreChoice>> choices, Func<IReadOnlyCollection<Place>> others)
+    /// <param name="isAlone">Pivot has no main window, which otherwise gives the brushes their colour.</param>
+    public ScoreWindow(AppSettings settings, Func<IReadOnlyList<ScoreChoice>> choices, Func<IReadOnlyCollection<Place>> others, Func<bool> isAlone)
     {
-        (_settings, _choices, _others) = (settings, choices, others);
+        (_settings, _choices, _others, _isAlone) = (settings, choices, others, isAlone);
         InitializeComponent();
         Title = "Pivot";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
@@ -68,10 +71,10 @@ public sealed partial class ScoreWindow : Window, IGameWindow
             Accent.Repainted -= ShowMica;
             _mica?.Dispose();
         };
-        Root.ActualThemeChanged += (_, _) => ShowMica();
+        Root.ActualThemeChanged += (_, _) => ShowColour();
         Root.Loaded += (_, _) =>
         {
-            ShowMica();
+            ShowColour();
             _scale = Root.XamlRoot.RasterizationScale;
             Root.XamlRoot.Changed += (root, _) =>
             {
@@ -116,6 +119,57 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         _near = near;
         ToPlace();
         AppWindow.Show(activateWindow: false);
+        StayOnTop();
+    }
+
+    /// <summary>Where it is now.</summary>
+    public Place At => new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+
+    /// <summary>Pointed at, being moved or with its menu open: not the moment to replace it.</summary>
+    public bool InUse => _pointerOver || _menuOpen || _pressed is not null;
+
+    private const int NoTransitions = 3, Cloak = 13; // DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_CLOAK
+
+    private const int ExtendedStyle = -20, TopMost = 8; // GWL_EXSTYLE, WS_EX_TOPMOST
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLongW(nint window, int index);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    /// <summary>
+    /// In a Pivot that starts as the popup alone, IsAlwaysOnTop often does nothing while the window is made, though it says true:
+    /// other windows would cover the popup. Off and on again once it is shown, it works.
+    /// </summary>
+    private void StayOnTop()
+    {
+        if ((GetWindowLongW(WinRT.Interop.WindowNative.GetWindowHandle(this), ExtendedStyle) & TopMost) != 0) return;
+        if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
+        presenter.IsAlwaysOnTop = false;
+        presenter.IsAlwaysOnTop = true;
+    }
+
+    /// <summary>
+    /// Takes the place of another copy's popup, so that nothing seems to happen: out of sight until it is drawn, as it would be black
+    /// for a moment, and without the animation Windows opens windows with.
+    /// </summary>
+    public async Task ShowAtAsync(Place at)
+    {
+        var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        _near = AppWindow;
+        AppWindow.Move(new(at.X, at.Y)); // onto that screen first, so its scaling counts
+        AppWindow.MoveAndResize(new(at.X, at.Y, at.Width, at.Height));
+        Set(NoTransitions, 1);
+        Set(Cloak, 1);
+        AppWindow.Show(activateWindow: false);
+        StayOnTop();
+        await Task.Delay(300);
+        Set(Cloak, 0);
+        await Task.Delay(100);
+        Set(NoTransitions, 0);
+
+        void Set(int attribute, int value) => _ = DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
     }
 
     private void ToPlace()
@@ -147,6 +201,12 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     }
 
     private void ApplyTheme() => Root.RequestedTheme = MainWindow.ThemeOf(_settings);
+
+    private void ShowColour()
+    {
+        if (_isAlone()) Accent.Repaint(_settings.Colour, Root.ActualTheme == ElementTheme.Dark);
+        ShowMica();
+    }
 
     private void ShowMica() => _mica?.Show(Root.ActualTheme == ElementTheme.Dark);
 
@@ -257,12 +317,21 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     /// <summary>Takes over the game as it is now.</summary>
     public void Show(GameViewModel game, GameShots shots, bool hasCharts)
     {
-        if (ScoreCard.From(game) is not { } card || card == _card) return;
+        if (ScoreCard.From(game) is not { } card) return;
+        var news = _watch.Look(card, game.Teams); // before the next line: a name can come without anything else new
+        if (_card?.GameId != card.GameId)
+        {
+            _gameSince = DateTimeOffset.UtcNow;
+            foreach (var part in new UIElement[] { AwayGlow, HomeGlow, AwayNews, HomeNews }) Controls.Motion.EndGlow(part, 0);
+            foreach (var part in new UIElement[] { AwayTop, HomeTop }) Controls.Motion.EndGlow(part, 1);
+        }
         // Just opened, the box score may be a basket ahead of the scoreboard: that isn't news.
-        if (_card?.GameId != card.GameId) _gameSince = DateTimeOffset.UtcNow;
-        var scored = DateTimeOffset.UtcNow - _gameSince > TimeSpan.FromSeconds(5) ? card.Scored(_card) : default;
-        if (scored.Away) Scores(AwayGlow, AwayBefore, AwayScore);
-        if (scored.Home) Scores(HomeGlow, HomeBefore, HomeScore);
+        if (DateTimeOffset.UtcNow - _gameSince > TimeSpan.FromSeconds(5))
+        {
+            Tell(news.Away, AwayGlow, AwayBefore, AwayScore, AwayTop, AwayNews, AwayScorer, AwayThen);
+            Tell(news.Home, HomeGlow, HomeBefore, HomeScore, HomeTop, HomeNews, HomeScorer, HomeThen);
+        }
+        if (card == _card) return;
         _card = card;
         Title = $"{card.Away.Abbr} \u2013 {card.Home.Abbr} \u2013 Pivot";
         Surface.SetGame(card.Home.TeamId, card.Away.TeamId, card.Season);
@@ -273,12 +342,30 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         AutomationProperties.SetName(OpenButton, $"{Spoken(card.Away)} at {Spoken(card.Home)}, {card.Status}, open in Pivot");
     }
 
-    /// <summary>The team's row lights up, and its new score, set right after this, pushes the old one out.</summary>
-    private static void Scores(Border glow, TextBlock before, TextBlock score)
+    /// <summary>The team's row lights up, its new score, set right after this, pushes the old one out, and for as long as the light is on
+    /// the scorer stands where the top scorer is. The plus sign tells them apart when they are the same player.</summary>
+    private static void Tell(TeamNews news, Border glow, TextBlock before, TextBlock score, StackPanel top, StackPanel scorer, TextBlock first, TextBlock second)
     {
-        (before.Text, before.Style) = (score.Text, score.Style);
+        if (!news.IsNews) return;
         Controls.Motion.Glow(glow, 0.16);
-        Controls.Motion.Replace(before, score);
+        if (news.Scored)
+        {
+            (before.Text, before.Style) = (score.Text, score.Style);
+            Controls.Motion.Replace(before, score);
+        }
+        if (news.Lines is not [var one, var two]) return;
+        Write(first, one);
+        Write(second, two);
+        Controls.Motion.Glow(top, 0, rest: 1, back: (2650, 3150)); // one after the other: two texts at once can't be read
+        Controls.Motion.Glow(scorer, 1, back: (2150, 2650));
+        Controls.Motion.Rise(scorer);
+
+        static void Write(TextBlock text, (string Plus, string Text) line)
+        {
+            text.Inlines.Clear();
+            if (line.Plus.Length > 0) text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Plus + "  ", FontWeight = Microsoft.UI.Text.FontWeights.Bold });
+            text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = line.Text });
+        }
     }
 
     private static string Spoken(ScoreTeam team) => team.Pts is { } pts ? $"{team.Name} {pts}" : team.Name;

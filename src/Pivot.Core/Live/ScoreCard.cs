@@ -19,10 +19,10 @@ public sealed record ScoreTeam(int TeamId, string Abbr, string Name, int? Pts, b
 /// <param name="IsOver">Played to the end, or postponed: nothing more will change today.</param>
 public sealed record ScoreCard(string GameId, string Season, string Status, bool IsLive, bool IsOver, ScoreTeam Away, ScoreTeam Home)
 {
-    /// <summary>Which teams have scored since <paramref name="before"/>, the look at the same live game before this one. A score that
-    /// was corrected downwards, had been out of date or is the first one seen is not a basket.</summary>
-    public (bool Away, bool Home) Scored(ScoreCard? before) =>
-        before is { IsLive: true } && before.GameId == GameId ? (Away.Pts > before.Away.Pts, Home.Pts > before.Home.Pts) : default;
+    /// <summary>The points each team has gained since <paramref name="before"/>, the look at the same live game before this one. None after
+    /// a score that had been out of date, or as the first one is seen; below zero when it was corrected.</summary>
+    public (int Away, int Home) Gained(ScoreCard? before) => before is { IsLive: true } && before.GameId == GameId
+        ? (Away.Pts - before.Away.Pts ?? 0, Home.Pts - before.Home.Pts ?? 0) : default;
 
     /// <summary>The game as its view model has it now; null for a game that isn't known.</summary>
     public static ScoreCard? From(GameViewModel vm)

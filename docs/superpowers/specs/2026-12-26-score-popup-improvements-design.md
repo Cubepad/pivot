@@ -23,12 +23,13 @@ Code: a `PopupPlaces` in `Pivot.Core/Layout` (place to share and back, with test
 
 - The team's row lights up: in quickly, held for about 2 seconds, out over 1 second.
 - The new score slides up into place as the old one leaves, about 0.3 seconds.
+- For as long as the light is on, who scored stands in the top scorer's place: "+3 Jalen Brunson, now 27 pts", or two scorers under each other. The plus sign sets it apart when the scorer is also the top scorer. ESPN often has the score one look, about 15 seconds, before the scorer: the row then lights up again with the name.
 - With animations off, in Pivot or in Windows, the row still lights up and goes out, without movement.
 - The light is a neutral tint of the text colour. The popup's background already carries both teams' colours, so a band in the team's colour would hardly show.
 - Only for points gained since the last look at the same live game. Not in the first 5 seconds after the popup opens or switches games (the box score may be a basket ahead of the scoreboard), not after "out of date", and not when a score is corrected downwards. If both teams scored in between, both rows light up.
 - Scores are fetched every 15 to 30 seconds, so this follows the basket by that much, plus the feed's own delay.
 
-Code: `ScoreCard.Scored(before, after)` in the core decides which teams, with tests. `ScoreWindow` plays it, using `Motion`.
+Code: `ScoreWatch` in the core compares each look with the one before and says who scored, with tests. `ScoreWindow` plays it, using `Motion`.
 
 ## 3. Closing after the game
 
@@ -80,19 +81,35 @@ Microsoft's advice agrees: free caches and graphics when the window can't be see
 4. The new copy makes no main window and skips the start-up sync and the warming of logos and averages. It follows live scores itself; that timer is in `MainWindow` today and moves out.
 5. A click on the popup, or starting Pivot, makes the main window then: 0.4 to 1.2 seconds measured, against about 0.1 for a hidden one. The Back history is gone, as after any start.
 
-### To prove first
+### The trial
 
-A small trial decides whether this goes ahead; if either of the first two fails, emptying the window is the fallback.
+Run on 26 December as a separate installed app with a copy of the data, and as the standalone .exe. It worked, and the restart was built the same day.
 
-- The installed (packaged) Pivot can start itself again and keeps its identity and data folder. Only a loose copy was measured.
-- The hand-over leaves no gap: never no popup, never two copies running for long, never a stolen focus.
-- Memory after the stats sync that runs when a game ends. Not measured; if it stays high, the restart is repeated once the sync is done.
+- The new copy keeps the package's identity and data folder, and takes over as the Pivot that runs.
+- RAM went from 235 to 74 MB after a visit to eight pages, and from about 130 to 74 with only Home visited. The standalone .exe: 132 to 68.
+- The new popup is there 2 to 3.5 seconds after the hand-over begins, in exactly the same place, also on a second screen with another scaling. The old one stays until then.
+- Recorded about every 20 ms, the swap can't be seen. That took keeping the new window out of sight (cloaked) for 0.3 seconds, until it and its logos are drawn, and switching off Windows' opening animation. Without the first there is a black flash, without the second a small zoom.
+- The window in front keeps the focus.
+- Opening Pivot from the popup alone took 0.5 to 0.8 seconds in an unoptimised build. Starting Pivot from the Start menu meanwhile opens it in the same copy.
+- When the new copy fails to start, the old one stays with its popup.
+- A stats sync in the popup-only copy leaves it at 123 MB. It then hands over to a fresh copy again.
+
+### As built
+
+`LightRestart` does the hand-over, `PopupAlone` in the core decides when, and `App` runs either way. Beyond the plan above:
+
+- The new copy first says it is ready and waits for a go. If Pivot was opened, or the popup moved or used in the meantime, the old copy stays and tries again ten minutes later. The same goes for a new copy that can't get the live score the old one shows.
+- While a finished game's result is being asked for, Pivot doesn't restart: how often it asked is only known in memory, and a fresh copy would ask NBA.com at once, over and over.
+- The half hour after which a forgotten popup closes goes on across the restart.
+- The popup alone doesn't do the periodic sync from Settings. It is caught up on when Pivot is opened.
+- In the new copy the popup often wasn't on top of other windows although `IsAlwaysOnTop` said so. The first trial missed it, as nothing lay under the popup. Switching it off and on once the window is shown repairs it; checked with a green window underneath.
+- A `DispatcherQueueTimer` that nothing holds on to can stop. Both timers are fields.
 
 ## Order
 
 1. Commit what exists. The popup and today's plays and performance score work are both uncommitted and share `App.xaml.cs`, `AppServices.cs`, `GamePage` and `README.md`.
 2. Place, then scoring, then closing. Each is small and useful by itself.
-3. The restart trial, then the restart. It comes last because it uses the place and the closing rule.
+3. The restart (built). It comes last because it uses the place and the closing rule.
 
 ## Checks
 

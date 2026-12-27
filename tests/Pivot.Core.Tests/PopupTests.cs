@@ -1,5 +1,6 @@
 using Pivot.Core.Layout;
 using Pivot.Core.Live;
+using Pivot.Core.ViewModels;
 using Xunit;
 
 namespace Pivot.Core.Tests;
@@ -81,15 +82,81 @@ public class PopupTests
     [Fact]
     public void Who_scored()
     {
-        Assert.Equal((true, false), Card(12, 8).Scored(Card(10, 8)));
-        Assert.Equal((true, true), Card(12, 11).Scored(Card(10, 8)));
-        Assert.Equal((false, true), Card(10, 9, live: false).Scored(Card(10, 8))); // the last basket comes with the final
-        Assert.Equal((false, false), Card(10, 8).Scored(Card(10, 8)));
-        Assert.Equal((false, false), Card(9, 8).Scored(Card(10, 8))); // corrected
-        Assert.Equal((false, false), Card(12, 8).Scored(null));
-        Assert.Equal((false, false), Card(12, 8).Scored(Card(10, 8, live: false))); // was out of date
-        Assert.Equal((false, false), Card(12, 8).Scored(Card(10, 8, id: "G2")));
-        Assert.Equal((false, false), Card(0, 0).Scored(Card(null, null, live: false)));
+        Assert.Equal((2, 0), Card(12, 8).Gained(Card(10, 8)));
+        Assert.Equal((2, 3), Card(12, 11).Gained(Card(10, 8)));
+        Assert.Equal((0, 1), Card(10, 9, live: false).Gained(Card(10, 8))); // the last basket comes with the final
+        Assert.Equal((-1, 0), Card(9, 8).Gained(Card(10, 8))); // corrected
+        Assert.Equal((0, 0), Card(12, 8).Gained(null));
+        Assert.Equal((0, 0), Card(12, 8).Gained(Card(10, 8, live: false))); // was out of date
+        Assert.Equal((0, 0), Card(12, 8).Gained(Card(10, 8, id: "G2")));
+        Assert.Equal((0, 0), Card(0, 0).Gained(Card(null, null, live: false)));
+    }
+
+    private static IReadOnlyList<BoxTeam> Box(params (string Name, int Pts)[] away)
+    {
+        BoxRow Row(string name, int pts) => new(0, name, "", "", pts, null, null, null, null, null, null, "", "", "", "");
+        BoxTeam Team(int id, params (string Name, int Pts)[] rows) => new(id, "", "", id == 2, rows.Take(1).Select(r => Row(r.Name, r.Pts)).ToList(), rows.Skip(1).Select(r => Row(r.Name, r.Pts)).ToList(), true, Row("", 0));
+        return [Team(1, away), Team(2, ("Home", 8))];
+    }
+
+    private static string Said(TeamNews news) => (news.Scored ? "scored " : "") + string.Join(" / ", news.Lines.Select(l => $"{l.Plus} {l.Text}".Trim()));
+
+    [Fact]
+    public void Who_scored_by_name()
+    {
+        var watch = new ScoreWatch();
+        Assert.False(watch.Look(Card(10, 8), Box(("Luka", 10), ("Ayton", 0))).Away.IsNews); // the first look
+        var (away, home) = watch.Look(Card(13, 8), Box(("Luka", 13), ("Ayton", 0)));
+        Assert.Equal("scored +3 Luka / now 13 pts", Said(away));
+        Assert.False(home.IsNews);
+        Assert.Equal("scored +3 Ayton / +2 Luka", Said(watch.Look(Card(18, 8), Box(("Luka", 15), ("Ayton", 3))).Away));
+        Assert.Equal("scored +2 Ayton / +2 2 others", Said(watch.Look(Card(22, 8), Box(("Luka", 16), ("Ayton", 5), ("New", 1))).Away));
+        Assert.False(watch.Look(Card(22, 8), Box(("Luka", 16), ("Ayton", 5), ("New", 1))).Away.IsNews);
+    }
+
+    [Fact]
+    public void A_long_name_is_shortened()
+    {
+        Assert.Equal("+3 Gilgeous-Alexander / +2 Karl-Anthony Towns",
+            Said(new TeamNews(false, [new("Shai Gilgeous-Alexander", 3, 30), new("Karl-Anthony Towns", 2, 20)])));
+    }
+
+    [Fact]
+    public void A_name_can_come_after_the_score_or_before_it()
+    {
+        var watch = new ScoreWatch();
+        watch.Look(Card(10, 8), Box(("Luka", 10)));
+        Assert.Equal("scored ", Said(watch.Look(Card(12, 8), Box(("Luka", 10))).Away));
+        Assert.Equal("+2 Luka / now 12 pts", Said(watch.Look(Card(12, 8), Box(("Luka", 12))).Away));
+
+        Assert.False(watch.Look(Card(12, 8), Box(("Luka", 15))).Away.IsNews);
+        Assert.Equal("scored +3 Luka / now 15 pts", Said(watch.Look(Card(15, 8), Box(("Luka", 15))).Away));
+    }
+
+    [Fact]
+    public void Names_that_keep_coming_a_look_late_are_all_told()
+    {
+        var watch = new ScoreWatch();
+        watch.Look(Card(10, 8), Box(("Luka", 10), ("Ayton", 0)));
+        Assert.Equal("scored ", Said(watch.Look(Card(12, 8), Box(("Luka", 10), ("Ayton", 0))).Away));
+        Assert.Equal("scored +2 Luka / now 12 pts", Said(watch.Look(Card(15, 8), Box(("Luka", 12), ("Ayton", 0))).Away));
+        Assert.Equal("+3 Ayton / now 3 pts", Said(watch.Look(Card(15, 8), Box(("Luka", 12), ("Ayton", 3))).Away));
+        // As seen on 26 December: a two first given as a three.
+        Assert.Equal("scored +3 Luka / now 15 pts", Said(watch.Look(Card(17, 8), Box(("Luka", 15), ("Ayton", 3))).Away));
+        Assert.False(watch.Look(Card(17, 8), Box(("Luka", 14), ("Ayton", 3))).Away.IsNews);
+    }
+
+    [Fact]
+    public void A_correction_or_a_first_box_score_names_nobody()
+    {
+        var watch = new ScoreWatch();
+        watch.Look(Card(10, 8), []);
+        Assert.False(watch.Look(Card(10, 8), Box(("Luka", 10), ("Ayton", 0))).Away.IsNews); // everyone's points so far
+        Assert.False(watch.Look(Card(10, 8), Box(("Luka", 8), ("Ayton", 2))).Away.IsNews); // given to somebody else
+        Assert.Equal("scored +1 Luka / now 9 pts", Said(watch.Look(Card(11, 8), Box(("Luka", 9), ("Ayton", 2))).Away));
+        Assert.False(watch.Look(Card(20, 8, live: false), Box(("Luka", 9), ("Ayton", 2))).Home.IsNews);
+        Assert.False(watch.Look(Card(30, 8), Box(("Luka", 28), ("Ayton", 2))).Away.IsNews); // was out of date
+        Assert.False(watch.Look(Card(40, 8, id: "G2"), Box(("Luka", 38), ("Ayton", 2))).Away.IsNews);
     }
 
     // ---- Closing itself ----
@@ -125,5 +192,57 @@ public class PopupTests
         _now = _now.AddHours(8);
         Assert.False(Wait(rest, 30));
         Assert.True(Wait(rest, 1));
+    }
+
+    [Fact]
+    public void Another_copy_of_Pivot_goes_on_with_the_time()
+    {
+        var rest = new PopupRest();
+        Assert.False(Wait(rest, 20));
+        var next = new PopupRest();
+        next.GoOn(rest.Since);
+        Assert.False(Wait(next, 10));
+        Assert.True(next.IsOver(_now, true));
+    }
+
+    // ---- Starting again as the popup alone ----
+
+    /// <summary>Asks every 10 seconds for a while, as the app does; whether any answer was yes.</summary>
+    private bool Ask(PopupAlone rule, double minutes, bool idle = true)
+    {
+        var due = false;
+        for (var end = _now.AddMinutes(minutes); _now < end; _now = _now.AddSeconds(10)) due |= rule.IsDue(_now, idle);
+        return due;
+    }
+
+    [Fact]
+    public void Closed_for_a_minute_Pivot_may_start_again_as_the_popup()
+    {
+        var rule = new PopupAlone();
+        Assert.False(Ask(rule, 60, idle: false));
+        Assert.False(Ask(rule, 1));
+        Assert.True(rule.IsDue(_now, true));
+    }
+
+    [Fact]
+    public void Coming_back_to_Pivot_or_waking_the_PC_starts_the_minute_again()
+    {
+        var rule = new PopupAlone();
+        Assert.False(Ask(rule, 0.9));
+        Assert.False(rule.IsDue(_now, false));
+        Assert.False(Ask(rule, 1));
+        _now = _now.AddHours(8);
+        Assert.False(Ask(rule, 1));
+        Assert.True(Ask(rule, 0.5));
+    }
+
+    [Fact]
+    public void After_a_failure_it_waits_ten_minutes()
+    {
+        var rule = new PopupAlone();
+        Assert.True(Ask(rule, 1.5));
+        rule.Failed(_now);
+        Assert.False(Ask(rule, 10));
+        Assert.True(rule.IsDue(_now, true));
     }
 }
