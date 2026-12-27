@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 using Pivot.App.Controls;
 using Pivot.Core;
 using Pivot.Core.Data;
@@ -55,8 +56,42 @@ public partial class App : Application
         catch (Exception) { /* logging is best effort */ }
     }
 
+    /// <summary>
+    /// Pivot runs once: it may be hidden, with only the score popup on screen, and starting it again should bring that one back.
+    /// True when another copy runs, which has been told; a copy elsewhere on the disk counts as another app.
+    /// </summary>
+    private async Task<bool> RunsAlready()
+    {
+        try
+        {
+            var first = AppInstance.FindOrRegisterForKey("Pivot");
+            if (first.IsCurrent)
+            {
+                var ui = DispatcherQueue.GetForCurrentThread();
+                first.Activated += (_, _) => ui.TryEnqueue(() => _window?.BringBack());
+                return false;
+            }
+            AllowSetForegroundWindow(first.ProcessId); // only the program just started may hand over the focus
+            await first.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log(ex, "Looking for a running Pivot failed");
+            return false; // a second copy is better than none
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint process);
+
     protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        if (await RunsAlready())
+        {
+            Environment.Exit(0);
+            return;
+        }
         Services = AppServices.Build(DispatcherQueue.GetForCurrentThread());
         Window? waiting = null;
 

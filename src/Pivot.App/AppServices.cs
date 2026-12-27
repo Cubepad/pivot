@@ -81,7 +81,12 @@ internal static class AppServices
             sp.GetRequiredService<Pivot.Core.Shots.ShotChartService>(),
             sp.GetRequiredService<ShellViewModel>(),
             sp.GetRequiredService<LiveScores>(),
-            sp.GetRequiredService<AppSettings>()));
+            sp.GetRequiredService<AppSettings>(),
+            () =>
+            {
+                using var db = sp.GetRequiredService<Func<PivotDb>>()();
+                return ScorePopups.Choices(db, sp.GetRequiredService<LiveScores>().Games, DateTimeOffset.UtcNow, TimeZoneInfo.Local, System.Globalization.CultureInfo.CurrentCulture);
+            }));
 
         services.AddTransient(sp => new StandingsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),

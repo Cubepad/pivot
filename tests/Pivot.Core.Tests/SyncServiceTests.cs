@@ -624,6 +624,29 @@ public sealed class SyncServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Exact_minutes_are_fetched_once_for_past_seasons_and_for_new_games_of_the_current_one()
+    {
+        using var minutes = System.Text.Json.JsonDocument.Parse("""
+            {"resultSets":[{"name":"PlayerGameLogs","headers":["GAME_ID","PLAYER_ID","TEAM_ID","MIN","PTS","FGM","FTM","REB","OREB","DREB","AST","STL","BLK","TOV","PF","FGA","FG3M","FG3A","FTA","PLUS_MINUS"],
+            "rowSet":[["0022500001",1628983,1610612760,33.65,30,10,8,5,1,4,5,1,1,2,2,20,2,5,9,5],["0022500001",1630217,1610612760,31.4,1,0,1,5,1,4,5,1,1,2,2,20,2,5,9,5],["0012500001",1,2,20.5,3,1,1,5,1,4,5,1,1,2,2,20,2,5,9,5]]}]}
+            """);
+        var answer = NbaStatsClient.Parse("test", "application/json", minutes.RootElement.GetRawText());
+        _client.TablesWhen = c => c.Endpoint == "playergamelogs" && c.Season == "2025-26" ? answer : null;
+        await Run();
+        var asked = _client.Calls.Where(c => c.Endpoint == "playergamelogs").Select(c => c.Season!).ToList();
+        Assert.Contains("1996-97", asked);
+        Assert.DoesNotContain("1995-96", asked);
+        Assert.Equal(asked.Distinct(), asked);
+        using (var db = new PivotDb(_cs)) Assert.Equal(33 * 60 + 39L, db.Scalar("SELECT seconds FROM player_game_lines WHERE game_id = '0022500001' AND player_id = 1628983"));
+        Assert.NotNull(State("2025-26", "Minutes")?.CompletedAt);
+        Assert.Null(State("2024-25", "Minutes")?.CompletedAt); // an empty answer isn't one
+
+        _client.Calls.Clear();
+        await Run();
+        Assert.DoesNotContain(_client.Calls, c => c.Endpoint == "playergamelogs" && c.Season == "2025-26" && c.Parameters["DateFrom"] == "");
+    }
+
+    [Fact]
     public async Task Cup_logs_start_in_2023_24_and_every_past_schedule_is_fetched_once()
     {
         await Run();

@@ -10,6 +10,8 @@ namespace Pivot.App.Controls;
 /// <see cref="Breakpoint"/>, otherwise stacked with the first on top. Widths come from <see cref="ColumnLayout.Split"/>.
 /// Collapsed children take no space; a lone visible child gets the full width. Unbounded width (a horizontal
 /// ScrollViewer) gives one column.
+/// With <see cref="FirstFollows"/> the first child is a list that scrolls by itself: beside the second it is exactly as tall as that,
+/// and stacked it comes last, <see cref="StackedHeight"/> tall.
 /// </summary>
 public sealed partial class ResponsiveColumns : Panel
 {
@@ -45,6 +47,12 @@ public sealed partial class ResponsiveColumns : Panel
         get => (double)GetValue(RowSpacingProperty);
         set => SetValue(RowSpacingProperty, value);
     }
+
+    /// <summary>The first child takes its height from the second instead of having one of its own.</summary>
+    public bool FirstFollows { get; set; }
+
+    /// <summary>The first child's height under the second, with <see cref="FirstFollows"/>.</summary>
+    public double StackedHeight { get; set; } = 520;
 
     private static DependencyProperty Register(string name, double defaultValue) => DependencyProperty.Register(
         name, typeof(double), typeof(ResponsiveColumns),
@@ -87,6 +95,14 @@ public sealed partial class ResponsiveColumns : Panel
 
         var split = Split(availableSize.Width);
         _twoColumnSplit = split.TwoColumns ? split : null;
+        if (FirstFollows)
+        {
+            second.Measure(new Size(split.RightWidth, availableSize.Height));
+            var below = second.DesiredSize;
+            first.Measure(new Size(split.LeftWidth, split.TwoColumns ? below.Height : StackedHeight));
+            return split.TwoColumns ? new Size(availableSize.Width, below.Height)
+                : new Size(Math.Max(first.DesiredSize.Width, below.Width), below.Height + RowSpacing + StackedHeight);
+        }
         if (split.TwoColumns)
         {
             first.Measure(new Size(split.LeftWidth, availableSize.Height));
@@ -117,9 +133,15 @@ public sealed partial class ResponsiveColumns : Panel
             // The measured widths even if finalSize.Width differs (a width change re-measures, so only briefly):
             // a child arranged narrower than it was measured would wrap taller than its measured height and be
             // clipped at the bottom. Both at the row's height, so a stretching card fills it.
-            var rowHeight = Math.Max(first.DesiredSize.Height, second.DesiredSize.Height);
+            var rowHeight = FirstFollows ? second.DesiredSize.Height : Math.Max(first.DesiredSize.Height, second.DesiredSize.Height);
             first.Arrange(new Rect(0, 0, split.LeftWidth, rowHeight));
             second.Arrange(new Rect(split.LeftWidth + ColumnSpacing, 0, split.RightWidth, rowHeight));
+        }
+        else if (FirstFollows)
+        {
+            var top = second.DesiredSize.Height;
+            second.Arrange(new Rect(0, 0, finalSize.Width, top));
+            first.Arrange(new Rect(0, top + RowSpacing, finalSize.Width, StackedHeight));
         }
         else
         {

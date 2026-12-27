@@ -1,20 +1,34 @@
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 using Pivot.App.Views;
 using Pivot.Core;
 using Pivot.Core.Games;
+using Pivot.Core.Layout;
 using Pivot.Core.Live;
 using Pivot.Core.Shots;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App;
 
+/// <summary>A small window that follows a game.</summary>
+public interface IGameWindow
+{
+    Window Window { get; }
+
+    /// <summary>Takes over the game as it is now.</summary>
+    /// <param name="hasCharts">False for a season from before NBA.com's shot charts.</param>
+    void Show(GameViewModel game, GameShots shots, bool hasCharts);
+}
+
 /// <summary>
-/// The mini player windows. Players of one game share its view model, so a game is followed once however many are open. They go on
-/// while the main window is minimised, and close with it.
+/// The small windows: any number of mini players and one score popup. Those of one game share its view model, so a game is followed
+/// once however many are open. They go on while the main window is minimised or closed; the app ends with the last of them.
 /// </summary>
-public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService shots, ShellViewModel shell, LiveScores live, AppSettings settings)
+/// <param name="choices">The games the popup's menu offers.</param>
+public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService shots, ShellViewModel shell, LiveScores live, AppSettings settings,
+    Func<IReadOnlyList<ScoreChoice>> choices)
 {
     private static readonly TimeSpan AskAgain = TimeSpan.FromMinutes(2);
 
@@ -22,7 +36,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     {
         public GameViewModel Game { get; } = game;
         public GameShots Shots { get; } = shots;
-        public List<MiniPlayerWindow> Windows { get; } = [];
+        public List<IGameWindow> Windows { get; } = [];
         public bool Queued { get; set; }
         public DateTimeOffset AskedAt { get; set; }
         public PropertyChangedEventHandler? Changed { get; set; }
@@ -30,35 +44,88 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
 
     private readonly Dictionary<string, Followed> _games = new();
     private DispatcherQueueTimer? _timer;
+    private (ScoreWindow Window, string GameId)? _score;
 
-    /// <summary>A mini player is on screen: live scores are needed even when the main window isn't.</summary>
+    /// <summary>The score popup was clicked: its game's page is wanted.</summary>
+    public event Action<string>? GameWanted;
+
+    /// <summary>The last small window has closed.</summary>
+    public event Action? AllClosed;
+
+    /// <summary>A small window is open, whether or not it can be seen.</summary>
+    public bool AnyOpen => _games.Count > 0;
+
+    /// <summary>A small window is on screen: live scores are needed even when the main window isn't.</summary>
     public bool AnyVisible => _games.Values.Any(IsVisible);
 
-    private static bool IsVisible(Followed f) => f.Windows.Any(w => w.Visible);
+    private static bool IsVisible(Followed f) => f.Windows.Any(w => w.Window.Visible);
 
     /// <summary>Opens a player's window, or brings back the one that is open.</summary>
     public void Open(string gameId, int playerId, string name, AppWindow near)
     {
         if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
-        if (followed.Windows.FirstOrDefault(w => w.PlayerId == playerId) is { } open)
+        if (followed.Windows.OfType<MiniPlayerWindow>().FirstOrDefault(w => w.PlayerId == playerId) is { } open)
         {
             open.BringBack();
             return;
         }
-        var others = _games.Values.SelectMany(f => f.Windows).ToList();
+        var taken = Taken();
         var window = new MiniPlayerWindow(playerId, name, settings);
         followed.Windows.Add(window);
         window.Closed += (_, _) => Leave(gameId, followed, window);
         window.VisibilityChanged += (_, e) => { if (e.Visible) Tick(); };
         Render(followed);
-        window.ShowNear(near, others);
+        window.ShowNear(near, taken);
+        Tick();
+    }
+
+    /// <summary>Shows a game's score in the popup: a new one, or the one that is open, in its place.</summary>
+    public void OpenScore(string gameId, AppWindow near)
+    {
+        if (_score is { } open)
+        {
+            SwitchScore(gameId);
+            open.Window.BringBack();
+            return;
+        }
+        var taken = Taken();
+        if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
+        var window = new ScoreWindow(settings, choices);
+        followed.Windows.Add(window);
+        _score = (window, gameId);
+        window.OpenWanted += id => GameWanted?.Invoke(id);
+        window.SwitchWanted += SwitchScore;
+        window.Closed += (_, _) =>
+        {
+            if (_score is not { } score) return;
+            _score = null;
+            Leave(score.GameId, _games[score.GameId], window);
+        };
+        window.VisibilityChanged += (_, e) => { if (e.Visible) Tick(); };
+        Render(followed);
+        window.ShowNear(near, taken);
+        Tick();
+    }
+
+    private void SwitchScore(string gameId)
+    {
+        if (_score is not { } score || score.GameId == gameId) return;
+        if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
+        followed.Windows.Add(score.Window);
+        _score = (score.Window, gameId);
+        Leave(score.GameId, _games[score.GameId], score.Window); // after the new game is there, or it would be the last one
+        Render(followed);
         Tick();
     }
 
     public void CloseAll()
     {
-        foreach (var window in _games.Values.SelectMany(f => f.Windows).ToList()) window.Close();
+        foreach (var window in _games.Values.SelectMany(f => f.Windows).ToList()) window.Window.Close();
     }
+
+    /// <summary>Where the open windows are.</summary>
+    private List<Place> Taken() => _games.Values.SelectMany(f => f.Windows).Where(w => w.Window.Visible).Select(w => w.Window.AppWindow)
+        .Select(w => new Place(w.Position.X, w.Position.Y, w.Size.Width, w.Size.Height)).ToList();
 
     private Followed Follow(string gameId)
     {
@@ -79,7 +146,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         return followed;
     }
 
-    private void Leave(string gameId, Followed followed, MiniPlayerWindow window)
+    private void Leave(string gameId, Followed followed, IGameWindow window)
     {
         followed.Windows.Remove(window);
         if (followed.Windows.Count > 0 || !_games.Remove(gameId)) return;
@@ -89,6 +156,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         live.Changed -= OnLiveChanged;
         _timer?.Stop();
         _timer = null;
+        AllClosed?.Invoke();
     }
 
     // ---- Following ----
@@ -145,7 +213,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
 
     private static async Task UpdateShots(Followed followed)
     {
-        if (followed.Game.Game is not { } game || !HasCharts(followed)) return;
+        if (followed.Game.Game is not { } game || !HasCharts(followed) || !followed.Windows.OfType<MiniPlayerWindow>().Any()) return;
         if (followed.Game.LiveShots is null)
         {
             // NBA.com has the shots only after the game, sometimes a little later than the box score.

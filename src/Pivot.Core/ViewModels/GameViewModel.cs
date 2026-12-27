@@ -31,6 +31,9 @@ public partial class GameViewModel : ObservableObject
     public const string NoAnswer = "Couldn't get the box score from ESPN. Pivot keeps trying while this page is open.";
     public const string BeforeTipOff = "The box score and game flow appear when the game starts";
 
+    public const string PlaysOffline = "The plays need a connection the first time you open a game";
+    public const string PlaysFailed = "Couldn't get the plays from NBA.com. Open the game again to retry.";
+
     private const int TopCount = 3;
 
     private readonly Func<PivotDb> _openDb;
@@ -103,6 +106,17 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<string> RunLabels { get; set; } = [];
 
+    /// <summary>Every play in game order; empty while loading and for a game without any.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<GamePlay> Plays { get; set; } = [];
+
+    [ObservableProperty]
+    public partial bool PlaysLoading { get; set; }
+
+    /// <summary>Why there are no plays, where there should be; null otherwise.</summary>
+    [ObservableProperty]
+    public partial string? PlaysMessage { get; set; }
+
     /// <summary>The most recent <see cref="Load"/>'s background work; lets tests (and callers) wait for it. Never faults.</summary>
     public Task? LastLoad { get; private set; }
 
@@ -129,6 +143,9 @@ public partial class GameViewModel : ObservableObject
         Summary = null;
         FlowMessage = null;
         RunLabels = [];
+        Plays = [];
+        PlaysMessage = null;
+        PlaysLoading = false;
 
         GameSummary? game;
         List<BoxLine> box = [];
@@ -179,6 +196,7 @@ public partial class GameViewModel : ObservableObject
         (LiveNote, LiveIsStale) = ("", false);
         Teams = BuildTeams(game, []);
         FlowLoading = true;
+        PlaysLoading = Seasons.HasPlayByPlay(game.Season);
         LastLoad = LoadDetailsAsync(game, version);
     }
 
@@ -214,15 +232,18 @@ public partial class GameViewModel : ObservableObject
             Summary = null;
             Flow = null;
             RunLabels = [];
+            Plays = [];
             (LiveNote, LiveIsStale) = ("", false);
             var follows = _feed != null && _live is { IsOn: true };
             // A game that is on: its first box score is on the way.
             var waiting = follows && Live != null && !_feed!.HasAsked;
             FlowMessage = waiting ? null : !follows ? NoBoxScoreMessage : Live != null && _feed!.HasFailed ? NoAnswer : BeforeTipOff;
             FlowLoading = waiting;
+            PlaysLoading = waiting;
             return;
         }
         FlowLoading = false;
+        PlaysLoading = false;
         LiveIsStale = _feed.IsStale;
         var at = TimeZoneInfo.ConvertTime(_feed.AnsweredAt, _zone).ToString("T", _culture);
         LiveNote = LiveIsStale ? $"Out of date: ESPN hasn't answered since {at}"
@@ -245,8 +266,7 @@ public partial class GameViewModel : ObservableObject
         }
         // Their performance scores so far; the stored ones, worked out from NBA.com's box score, replace them after the game.
         var minutes = box.Score.IsFinal ? 48 : (box.Flow?.Until ?? 0) / 60.0;
-        int? ahead = box.Score.HomePts == box.Score.AwayPts ? null : box.Score.HomePts > box.Score.AwayPts ? box.Score.HomeTeamId : box.Score.AwayTeamId;
-        var scores = PerformanceScore.SoFar(lines.Select(l => l.Line).ToList(), Weights(game), minutes, ahead);
+        var scores = PerformanceScore.SoFar(lines.Select(l => l.Line).ToList(), minutes);
         lines = lines.Select(l => scores.TryGetValue(l.Line.PlayerId, out var score) ? l with { Score = score } : l).ToList();
         _box = lines;
         // Someone who has only just come on is in the plays before the box score: their shot waits for it.
@@ -255,7 +275,14 @@ public partial class GameViewModel : ObservableObject
         Teams = BuildTeams(game, starters);
         TopPlayers = [GameLeaders.Top(lines, game.AwayTeamId, TopCount), GameLeaders.Top(lines, game.HomeTeamId, TopCount)];
         var flow = box.Flow;
-        if (flow != null && box.Score.HomeTeamId != game.HomeTeamId)
+        var swapped = box.Score.HomeTeamId != game.HomeTeamId;
+        var plays = box.Plays.Select(p => p.Play with
+        {
+            Players = p.PlayerIds.Where(ids.ContainsKey).Select(id => ids[id]).ToArray(),
+            Home = swapped ? p.Play.Away : p.Play.Home, Away = swapped ? p.Play.Home : p.Play.Away,
+        }).ToList();
+        if (!plays.SequenceEqual(Plays)) Plays = plays;
+        if (flow != null && swapped)
             flow = flow with { Points = flow.Points.Select(p => p with { Home = p.Away, Away = p.Home }).ToList() };
         Flow = flow;
         Summary = flow == null ? null : GameAnalysis.Summarize(flow);
@@ -264,17 +291,6 @@ public partial class GameViewModel : ObservableObject
     }
 
     private LiveBox? _shown;
-    private (string Season, ScoreWeights Weights)? _weights;
-
-    private ScoreWeights Weights(GameSummary game)
-    {
-        if (_weights?.Season != game.Season)
-        {
-            using var db = _openDb();
-            _weights = (game.Season, db.GetScoreWeights(game.Season));
-        }
-        return _weights!.Value.Weights;
-    }
 
     /// <summary>Pivot's player for ESPN's, by name; the team decides between two of the same name.</summary>
     private (int Id, string Name)? Who(GameSummary game, LivePlayer player)
@@ -316,6 +332,16 @@ public partial class GameViewModel : ObservableObject
             {
                 if (version != _loadVersion) return;
                 Apply(game, details);
+                if (details is not { Flow: not null }) PlaysLoading = false; // the game flow's message says why
+            });
+            if (details is not { Flow: not null } || !Seasons.HasPlayByPlay(game.Season)) return;
+            var plays = await _details.GetPlaysAsync(game.GameId).ConfigureAwait(false);
+            _dispatch(() =>
+            {
+                if (version != _loadVersion) return;
+                PlaysMessage = plays.Plays is not null ? null : plays.Offline ? PlaysOffline : PlaysFailed;
+                Plays = plays.Plays ?? [];
+                PlaysLoading = false;
             });
         }
         catch (Exception) { /* a dispatcher that is shutting down must not leave an unobserved exception */ }

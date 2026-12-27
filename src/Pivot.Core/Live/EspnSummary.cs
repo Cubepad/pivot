@@ -16,9 +16,12 @@ public sealed record LivePlayer(string Name, bool Starter, string Position, Play
 /// <summary>A shot in a game that is on, by ESPN's id of the player; the one in <see cref="Shot"/> is left empty.</summary>
 public sealed record LiveShot(string PlayerId, Shot Shot);
 
+/// <summary>A play of a game that is on, by ESPN's ids of the players; those in <see cref="Play"/> are left empty.</summary>
+public sealed record LivePlay(IReadOnlyList<string> PlayerIds, GamePlay Play);
+
 /// <summary>A game as ESPN has it right now.</summary>
 /// <param name="Flow">The score so far, with how far the game has got; null before the first basket.</param>
-public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow, IReadOnlyList<LiveShot> Shots);
+public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow, IReadOnlyList<LiveShot> Shots, IReadOnlyList<LivePlay> Plays);
 
 /// <summary>ESPN's summary of one game: score, box score and plays, seconds behind play. Nothing but the game's id is sent.</summary>
 public static partial class EspnSummary
@@ -51,7 +54,8 @@ public static partial class EspnSummary
         if (EspnScoreboard.Property(root, "boxscore") is { } box)
             foreach (var team in EspnScoreboard.Items(box, "players"))
                 players.AddRange(Players(team));
-        return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default), plays.Select(Shot).OfType<LiveShot>().ToList());
+        return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default), plays.Select(Shot).OfType<LiveShot>().ToList(),
+            plays.Select(Play).OfType<LivePlay>().ToList());
     }
 
     /// <summary>
@@ -74,6 +78,18 @@ public static partial class EspnSummary
         var made = EspnScoreboard.Property(play, "scoringPlay") is { ValueKind: JsonValueKind.True };
         if (three && !made && period <= 3 && left <= 3 && x * x + y * y >= 360 * 360) return null;
         return new LiveShot(player, new Shot(0, teamId, (short)x, (short)y, made, three, ShotZones.At(x, y, three), (byte)period, (short)left));
+    }
+
+    /// <summary>Null for a play without a text or a time.</summary>
+    private static LivePlay? Play(JsonElement play)
+    {
+        if (EspnScoreboard.Text(play, "text") is not { } said || string.Join(' ', said.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is not { Length: > 0 } text
+            || Period(play) is not (>= 1 and <= 20 and var period)
+            || EspnScoreboard.Property(play, "clock") is not { } clock || Seconds(EspnScoreboard.Text(clock, "displayValue")) is not { } left
+            || EspnScoreboard.Number(play, "homeScore") is not { } home || EspnScoreboard.Number(play, "awayScore") is not { } away) return null;
+        var team = EspnScoreboard.Property(play, "team") is { } t && EspnScoreboard.TeamId(EspnScoreboard.Text(t, "id")) is { } id ? id : 0;
+        var players = EspnScoreboard.Items(play, "participants").Select(p => EspnScoreboard.Property(p, "athlete") is { } a ? EspnScoreboard.Text(a, "id") : null).OfType<string>().ToList();
+        return new LivePlay(players, new GamePlay(period, left, team, text.Replace(" Full timeout", " timeout"), EspnScoreboard.Property(play, "scoringPlay") is { ValueKind: JsonValueKind.True }, (int)home, (int)away, []));
     }
 
     [GeneratedRegex("[^a-z ]")]

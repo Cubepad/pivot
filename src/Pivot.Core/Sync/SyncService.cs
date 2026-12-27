@@ -1,3 +1,4 @@
+using System.Globalization;
 using Pivot.Core.Data;
 using Pivot.Core.Nba;
 
@@ -16,6 +17,10 @@ public sealed class SyncService
     private const string CupFinalPrefix = "006";
     // sync_state season type for a season's official totals, regular season and playoffs, which fill gaps in the old logs.
     private const string TotalsType = "Totals";
+    // sync_state season type for a season's exact minutes, which the logs round.
+    private const string MinutesType = "Minutes";
+    // The exact minutes of a game can come after its box score, so the days before the last look are looked at again.
+    private const int LateDays = 3;
     // sync_state season type for the players' positions: one request for every player there has been, at most daily.
     private const string PositionsType = "Positions";
     private static readonly TimeSpan PositionsAge = TimeSpan.FromDays(1);
@@ -109,19 +114,25 @@ public sealed class SyncService
                     }
                 }
 
+                DateOnly? newMinutes = null;
                 // After the season's logs, so the games to label are stored. Uncounted units, like standings.
                 foreach (var (type, sync) in new (string, Func<Task>)[]
                 {
                     (TotalsType, () => SyncTotalsAsync(db, streak, season, ct)),
                     (ScheduleType, () => SyncScheduleDetailsAsync(db, streak, season, ct)),
                     (SeasonTypes.Cup, () => SyncCupFinalAsync(db, streak, season, ct)),
+                    (MinutesType, () => SyncMinutesAsync(db, streak, season, season == current ? newMinutes : null, ct)),
                 })
                 {
                     ct.ThrowIfCancellationRequested();
                     if (type == SeasonTypes.Cup && !Seasons.HasCup(season)) continue;
                     if (type == TotalsType && !SeasonGaps.Has(season)) continue;
-                    if (type == ScheduleType && !Seasons.HasPlayByPlay(season)) continue; // old games have no labels
+                    if (type is ScheduleType or MinutesType && !Seasons.HasPlayByPlay(season)) continue; // old games have no labels, or whole minutes only
+                    if (type == MinutesType && season == current)
+                        newMinutes = db.FirstGameWithoutExactMinutes(season, db.GetSyncState(season, type)?.CompletedAt is { } at
+                            ? DateOnly.FromDateTime(at.UtcDateTime).AddDays(-LateDays) : DateOnly.MinValue);
                     var due = season != current ? !IsFinal(db.GetSyncState(season, type), current)
+                        : type == MinutesType ? newMinutes is not null
                         : type == SeasonTypes.Cup && db.HasUnscoredCupFinal(season, today);
                     if (!due) continue;
                     try
@@ -329,6 +340,28 @@ public sealed class SyncService
             d.UpsertTeamGameLines(teamLines.Where(l => IsFinalGame(l.GameId)));
             d.UpsertPlayerGameLines(playerLines.Where(l => IsFinalGame(l.GameId)));
             d.SetSyncState(new SeasonSyncState(season, SeasonTypes.Cup, now, null));
+            return 0;
+        });
+    }
+
+    // How long everyone played to the second, for the performance score: one answer has every kind of game in the season.
+    private async Task SyncMinutesAsync(PivotDb db, Streak streak, string season, DateOnly? from, CancellationToken ct)
+    {
+        var tables = await FetchAsync(streak, "playergamelogs", new Dictionary<string, string>
+        {
+            ["DateFrom"] = from?.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture) ?? "",
+            ["DateTo"] = "", ["GameSegment"] = "", ["LastNGames"] = "0", ["LeagueID"] = "00", ["Location"] = "", ["MeasureType"] = "Base", ["Month"] = "0",
+            ["OpponentTeamID"] = "0", ["Outcome"] = "", ["PORound"] = "0", ["PaceAdjust"] = "N", ["PerMode"] = "Totals", ["Period"] = "0", ["PlusMinus"] = "N",
+            ["Rank"] = "N", ["Season"] = season, ["SeasonSegment"] = "", ["SeasonType"] = "", ["ShotClockRange"] = "", ["VsConference"] = "", ["VsDivision"] = "",
+        }, ct);
+        var lines = Pick(tables, "PlayerGameLogs") is { } table ? Mappers.FromPlayerGameLogs(table, season) : [];
+        if (lines.Count == 0) return; // not out yet, or an answer gone wrong: asked again next time
+
+        var now = _time.GetUtcNow();
+        db.InTransaction(d =>
+        {
+            d.SetExactMinutes(season, lines.Where(l => l.Min > 0).Select(l => (l.GameId, l.PlayerId, (int)Math.Round(l.Min!.Value * 60))));
+            d.SetSyncState(new SeasonSyncState(season, MinutesType, now, null));
             return 0;
         });
     }

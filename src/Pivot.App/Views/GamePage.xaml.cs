@@ -63,6 +63,21 @@ public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Re
     public Visibility ScoreVisibility => double.IsNaN(Score) ? SaveVisibility : Visibility.Visible;
 }
 
+/// <summary>A line of the plays list. <see cref="Score"/> is the score after a basket, the away team's first; empty for other plays.</summary>
+/// <param name="Play">The play itself.</param>
+public sealed record PlayItem(GamePlay Play, int TeamId, string Season, string Abbr, string Score)
+{
+    public string When => Play.When;
+    public string Text => Play.Text;
+    /// <summary>A shot is a link to its place on the Shots tab.</summary>
+    public Visibility ShotVisibility => PlayShots.IsShot(Play) ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility TextVisibility => PlayShots.IsShot(Play) ? Visibility.Collapsed : Visibility.Visible;
+    public string ShotLabel => Text + ", show on the shot chart";
+    public Visibility LogoVisibility => TeamId != 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public string Spoken => $"{When}{(Abbr.Length > 0 ? $", {Abbr}" : "")}: {Text}{(Score.Length > 0 ? $", {Score}" : "")}";
+}
+
 /// <summary>A team's top scorers.</summary>
 public sealed record LeadersItem(int TeamId, string Season, string Abbr, string Title, IReadOnlyList<LeaderItem> Players);
 
@@ -104,6 +119,7 @@ public sealed partial class GamePage : Page, IPageState
         InitializeComponent();
         (AwayShare.Make, HomeShare.Make) = (() => ShotsPicture(home: false), () => ShotsPicture(home: true));
         _scroll = new ScrollRestore(() => ContentScroll);
+        PlaysKind.SelectedItem = AllPlays;
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
         SetBoxBreakpoint();
@@ -162,9 +178,9 @@ public sealed partial class GamePage : Page, IPageState
     private bool _entered; // the page has come in
     private bool _restored; // Back or Forward, which are not animated
 
-    private sealed record State(string? Tab, bool More, PlayerSort Sort, double Scroll);
+    private sealed record State(string? Tab, bool More, PlayerSort Sort, double Scroll, PlayFilter Plays);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, MoreButton.IsChecked == true, _sort, _scroll.Offset);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, MoreButton.IsChecked == true, _sort, _scroll.Offset, _playFilter);
 
     /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -172,6 +188,9 @@ public sealed partial class GamePage : Page, IPageState
         _restored = true;
         if (state is not State s) return;
         _sort = s.Sort;
+        _playFilter = s.Plays;
+        PlaysKind.SelectedItem = _playFilter.ScoringOnly ? ScoringPlays : AllPlays;
+        RenderPlays();
         MoreButton.IsChecked = s.More;
         SetBoxBreakpoint();
         RenderBox();
@@ -241,11 +260,17 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.RunLabels):
                 RenderFlow();
                 break;
+            case nameof(GameViewModel.Plays):
+            case nameof(GameViewModel.PlaysLoading):
+            case nameof(GameViewModel.PlaysMessage):
+                RenderPlays();
+                break;
             case nameof(GameViewModel.TopPlayers):
                 RenderLeaders();
                 break;
             case nameof(GameViewModel.Teams):
                 RenderBox();
+                RenderPlays(); // the players to pick from
                 RenderTabs();
                 if (IsLoaded) _scroll.TryApply(); // the last thing a load renders
                 break;
@@ -258,6 +283,7 @@ public sealed partial class GamePage : Page, IPageState
         RenderLineScore();
         RenderFlow();
         RenderLeaders();
+        RenderPlays();
         RenderBox();
         RenderTabs();
     }
@@ -283,6 +309,8 @@ public sealed partial class GamePage : Page, IPageState
 
         SaveGameToggle.GameId = game.GameId;
         var live = ViewModel.Live; // only for a game without a result
+        PopOut.GameId = game.GameId;
+        PopOut.Visibility = Visible(ScorePopups.CanFollow(game, live, DateTimeOffset.UtcNow));
         var (awayPts, homePts) = (game.AwayPts ?? live?.AwayPts, game.HomePts ?? live?.HomePts);
         var final = game.HomePts != null && game.AwayPts != null || live is { IsFinal: true };
         LiveDot.Visibility = Visible(live is { IsFinal: false } && !ViewModel.LiveIsStale);
@@ -359,6 +387,7 @@ public sealed partial class GamePage : Page, IPageState
         BoxPanel.Visibility = Visible(box);
         ShotsPanel.Visibility = Visible(shots);
         if (shots) _ = LoadShots();
+        else _shotPlay = null;
     }
 
     private void RenderFlow()
@@ -499,13 +528,135 @@ public sealed partial class GamePage : Page, IPageState
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         RenderTabs();
-        if (IsLoaded) Motion.Enter(new[] { BoxPanel, ShotsPanel, OverviewPanel }.First(p => p.Visibility == Visibility.Visible));
+        if (IsLoaded) Motion.Enter(new FrameworkElement[] { BoxPanel, ShotsPanel, OverviewPanel }.First(p => p.Visibility == Visibility.Visible));
+    }
+
+    // ---- Plays ----
+
+    private PlayFilter _playFilter = new();
+    private bool _fillingPlays;
+    private System.Collections.ObjectModel.ObservableCollection<PlayItem> _playItems = [];
+
+    private sealed record Picked(int Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private void RenderPlays()
+    {
+        var plays = ViewModel.Plays;
+        var show = plays.Count > 0 || ViewModel.PlaysLoading || ViewModel.PlaysMessage is not null;
+        PlaysCard.Visibility = Visible(show);
+        // Beside the plays there is no room for the leaders next to the chart: they go under it.
+        FlowColumns.Breakpoint = show ? double.PositiveInfinity : 960;
+        PlaysBusy.IsActive = ViewModel.PlaysLoading && plays.Count == 0;
+        PlaysKind.Visibility = PlaysPickers.Visibility = PlaysList.Visibility = Visible(plays.Count > 0);
+        if (ViewModel.Game is not { } game || plays.Count == 0)
+        {
+            PlaysNote.Text = ViewModel.PlaysMessage ?? "";
+            PlaysNote.Visibility = Visible(PlaysNote.Text.Length > 0);
+            return;
+        }
+
+        var seen = plays.SelectMany(p => p.Players).ToHashSet();
+        var players = ViewModel.Teams.SelectMany(t => t.Starters.Concat(t.Bench).Where(r => seen.Contains(r.PlayerId)).OrderByDescending(r => r.Pts)
+            .Select(r => new Picked(r.PlayerId, $"{r.Name} ({t.Abbr})"))).Prepend(new Picked(0, "Every player")).ToList();
+        var periods = Enumerable.Range(1, Math.Max(4, plays.Max(p => p.Period))).Select(p => new Picked(p, Clock.PeriodLabel(p))).Prepend(new Picked(0, "Full game")).ToList();
+        _fillingPlays = true;
+        Fill(PlaysPlayer, players, _playFilter.PlayerId);
+        Fill(PlaysPeriod, periods, _playFilter.Period);
+        _fillingPlays = false;
+        ShowPlays(game);
+
+        // While a game is on this happens every few seconds: a list stays as it is while open, or while nobody new is in it.
+        static void Fill(ComboBox box, List<Picked> items, int picked)
+        {
+            if (box.IsDropDownOpen) return;
+            if (box.ItemsSource is not List<Picked> before || !before.ToHashSet().SetEquals(items)) box.ItemsSource = items;
+            else items = before;
+            box.SelectedItem = items.FirstOrDefault(i => i.Id == picked) ?? items[0];
+        }
+    }
+
+    /// <summary>The plays that pass the filters, the latest first.</summary>
+    private void ShowPlays(GameSummary game)
+    {
+        var items = _playFilter.Apply(ViewModel.Plays).Select(p => new PlayItem(p, p.TeamId, game.Season,
+            p.TeamId == game.HomeTeamId ? game.HomeAbbr : p.TeamId == game.AwayTeamId ? game.AwayAbbr : "", p.Scored ? $"{p.Away}\u2013{p.Home}" : "")).Reverse().ToList();
+        PlaysNote.Text = items.Count == 0 ? "No plays like that" : "";
+        PlaysNote.Visibility = Visible(items.Count == 0);
+
+        // Only what changed is replaced, so that a new play doesn't throw a reader back to the top.
+        var (start, end) = (0, 0);
+        var least = Math.Min(items.Count, _playItems.Count);
+        while (start < least && items[start] == _playItems[start]) start++;
+        while (end < least - start && items[^(end + 1)] == _playItems[^(end + 1)]) end++;
+        if (PlaysList.ItemsSource is null || start + end == 0)
+        {
+            PlaysList.ItemsSource = _playItems = new(items);
+            return;
+        }
+        var atTop = PlaysList.ItemsPanelRoot is ItemsStackPanel { FirstVisibleIndex: <= 0 };
+        for (var i = _playItems.Count - end - 1; i >= start; i--) _playItems.RemoveAt(i);
+        for (var i = start; i < items.Count - end; i++) _playItems.Insert(i, items[i]);
+        if (atTop && start == 0) PlaysList.ScrollIntoView(_playItems[0]);
+    }
+
+    private void PlaysKind_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) =>
+        Filter(_playFilter with { ScoringOnly = sender.SelectedItem == ScoringPlays });
+
+    private void PlaysPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_fillingPlays) Filter(_playFilter with { PlayerId = (PlaysPlayer.SelectedItem as Picked)?.Id ?? 0, Period = (PlaysPeriod.SelectedItem as Picked)?.Id ?? 0 });
+    }
+
+    private void Filter(PlayFilter filter)
+    {
+        if (filter == _playFilter) return;
+        _playFilter = filter;
+        if (ViewModel.Game is not { } game || ViewModel.Plays.Count == 0) return;
+        PlaysList.ItemsSource = null; // another list, from its top
+        ShowPlays(game);
     }
 
     // ---- Shots ----
 
     private readonly GameShots _gameShots;
     private bool _fillingShooters;
+    private GamePlay? _shotPlay; // the play whose shot is pointed out, until another tab or other shots are picked
+    private bool _aiming; // the tab hasn't been set to it yet
+
+    private void ShowShot_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: GamePlay play }) return;
+        (_shotPlay, _aiming) = (play, true);
+        ShotsNote.Text = _gameShots.Note;
+        Tabs.SelectedItem = ShotsTab; // gets the shots if they aren't here yet
+        ShowShots();
+    }
+
+    /// <summary>Picks the shooter of the play that was clicked, and brings their court into view.</summary>
+    private void Aim(ShotChart chart, GameSummary game)
+    {
+        if (!_aiming || _shotPlay is not { } play) return;
+        _aiming = false;
+        if (PlayShots.Find(chart.Shots, ViewModel.Plays, play) is not { } shot)
+        {
+            _shotPlay = null;
+            ShotsNote.Text = _gameShots.IsLive ? "That shot isn't on the chart yet." : "NBA.com doesn't say where that shot was taken.";
+            ShotsNote.Visibility = Visibility.Visible;
+            return;
+        }
+        ShotsNote.Visibility = Visible(ShotsNote.Text.Length > 0);
+        var home = shot.TeamId == game.HomeTeamId;
+        var box = home ? HomeShooter : AwayShooter;
+        _fillingShooters = true;
+        box.SelectedItem = (box.ItemsSource as List<Shooter>)?.FirstOrDefault(s => s.Id == shot.PlayerId) ?? box.SelectedItem;
+        if (ShotsPeriod.Items.Count > 0) ShotsPeriod.SelectedItem = ShotsPeriod.Items[0];
+        _fillingShooters = false;
+        // Once the tab has its size.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (home ? HomeShotsCard : AwayShotsCard).StartBringIntoView());
+    }
 
     private async Task LoadShots()
     {
@@ -570,13 +721,15 @@ public sealed partial class GamePage : Page, IPageState
     private void ShowShots()
     {
         if (_gameShots.Chart is not { } chart || ViewModel.Game is not { } game) return;
+        Aim(chart, game);
+        Shot? marked = _shotPlay is { } play ? PlayShots.Find(chart.Shots, ViewModel.Plays, play) : null;
         var period = ShotsPeriod.SelectedItem?.Tag as int? ?? 0;
         var when = period == 0 ? "" : $", {Clock.PeriodLabel(period)}";
         foreach (var (team, name, box, court) in new[] { (game.AwayTeamId, game.AwayName, AwayShooter, AwayShots), (game.HomeTeamId, game.HomeName, HomeShooter, HomeShots) })
         {
             var who = box.SelectedItem as Shooter;
             var shots = chart.Shots.Where(s => s.TeamId == team && (who is null or { Id: 0 } || s.PlayerId == who.Id) && (period == 0 || s.Period == period)).ToList();
-            court.Show(chart with { Shots = shots }, every: true, (who is { Id: > 0 } ? who.Name : name) + when, who is null or { Id: 0 } ? NameOf : null);
+            court.Show(chart with { Shots = shots }, every: true, (who is { Id: > 0 } ? who.Name : name) + when, who is null or { Id: 0 } ? NameOf : null, marked is { } one && shots.Contains(one) ? one : null);
         }
     }
 
@@ -603,12 +756,18 @@ public sealed partial class GamePage : Page, IPageState
 
     private void Shooter_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_fillingShooters) ShowShots();
+        if (!_fillingShooters) PickShots();
     }
 
     private void ShotsPeriod_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
-        if (!_fillingShooters) ShowShots();
+        if (!_fillingShooters) PickShots();
+    }
+
+    private void PickShots()
+    {
+        _shotPlay = null;
+        ShowShots();
     }
 
     private void MoreButton_Click(object sender, RoutedEventArgs e)

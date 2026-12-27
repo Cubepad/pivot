@@ -17,7 +17,7 @@ namespace Pivot.App.Views;
 /// One player's game in a small window of its own, on top of other windows unless unpinned. The chart is as big as fits above the
 /// stats, and leaves when the window is too low for it. <see cref="MiniPlayers"/> opens, fills and closes it.
 /// </summary>
-public sealed partial class MiniPlayerWindow : Window
+public sealed partial class MiniPlayerWindow : Window, IGameWindow
 {
     private const double StartWidth = 420, StartHeight = 660, LeastWidth = 400, LeastHeight = 250;
     private const double BarHeight = 48, PeriodsHeight = 44;
@@ -35,6 +35,8 @@ public sealed partial class MiniPlayerWindow : Window
     private bool _hasCharts = true, _filling;
 
     public int PlayerId { get; }
+
+    Window IGameWindow.Window => this;
 
     public MiniPlayerWindow(int playerId, string name, AppSettings settings)
     {
@@ -78,13 +80,12 @@ public sealed partial class MiniPlayerWindow : Window
 
     private int Pixels(double size) => (int)Math.Round(size * GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
 
-    /// <summary>In the bottom right corner of the screen <paramref name="near"/> is on, or beside the ones already there.</summary>
-    public void ShowNear(AppWindow near, IEnumerable<MiniPlayerWindow> others)
+    /// <summary>In the bottom right corner of the screen <paramref name="near"/> is on, or beside the small windows already there.</summary>
+    public void ShowNear(AppWindow near, IEnumerable<Place> taken)
     {
         var area = DisplayArea.GetFromWindowId(near.Id, DisplayAreaFallback.Nearest).WorkArea;
         AppWindow.Move(new(area.X, area.Y)); // onto that screen first, so its scaling counts
-        var taken = others.Where(w => w.Visible).Select(w => new Place(w.AppWindow.Position.X, w.AppWindow.Position.Y, w.AppWindow.Size.Width, w.AppWindow.Size.Height)).ToList();
-        var place = MiniPlaces.Next(new(area.X, area.Y, area.Width, area.Height), Pixels(StartWidth), Pixels(_hasCharts ? StartHeight : LeastHeight), Pixels(8), Pixels(32), taken);
+        var place = MiniPlaces.Next(new(area.X, area.Y, area.Width, area.Height), Pixels(StartWidth), Pixels(_hasCharts ? StartHeight : LeastHeight), Pixels(8), Pixels(32), taken.ToList());
         AppWindow.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
         Activate();
     }

@@ -8,6 +8,10 @@ namespace Pivot.Core.Games;
 /// <param name="FromNetwork">Some part of this result was fetched during this call.</param>
 public sealed record GameDetails(GameFlow? Flow, IReadOnlyList<StarterInfo> Starters, bool FlowUnavailable, bool FromNetwork);
 
+/// <param name="Plays">In game order; null when they couldn't be fetched.</param>
+/// <param name="Offline">NBA.com couldn't be reached.</param>
+public sealed record GamePlays(IReadOnlyList<GamePlay>? Plays, bool Offline = false);
+
 /// <summary>
 /// Starters and play-by-play for a game, fetched when its page opens and kept forever once the game is final
 /// (a "no play-by-play" mark is trusted for <see cref="UnavailableFor"/>, then asked again).
@@ -38,6 +42,27 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
         var entry = _inFlight.GetOrAdd(gameId, mine);
         return entry.Value.WaitAsync(ct);
     }
+
+    /// <summary>
+    /// A final game's plays. <see cref="GetAsync"/> stores them with the flow, so call it first; a game whose flow was stored before
+    /// Pivot kept plays is asked for once more. Never throws.
+    /// </summary>
+    public Task<GamePlays> GetPlaysAsync(string gameId) => Task.Run(async () =>
+    {
+        try
+        {
+            using (var db = openDb())
+            {
+                if (db.GetPlays(gameId) is { } stored) return new GamePlays(stored);
+                if (db.GetGame(gameId) is not { HomePts: not null, AwayPts: not null } game || !Seasons.HasPlayByPlay(game.Season)) return new GamePlays([]);
+            }
+            var json = await client.GetJsonAsync("playbyplayv3", PbpParams(gameId), CancellationToken.None, RequestOptions.OnDemand).ConfigureAwait(false);
+            var plays = PlayParsing.FromV3(json);
+            if (plays is { Count: > 0 }) Try(db => db.SavePlays(gameId, plays, _time.GetUtcNow()));
+            return new GamePlays(plays);
+        }
+        catch (Exception ex) { return new GamePlays(null, Unreachable(ex)); }
+    });
 
     private async Task<GameDetails> SharedAsync(string gameId, Lazy<Task<GameDetails>> entry)
     {
@@ -80,13 +105,14 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
             // Play-by-play first: if NBA.com can't be reached, don't spend more requests on the box score.
             if (!flowSettled)
             {
-                var (fetched, settled, unreachable) = await FetchFlowAsync(gameId).ConfigureAwait(false);
+                var (fetched, plays, settled, unreachable) = await FetchFlowAsync(gameId).ConfigureAwait(false);
                 offline = unreachable;
                 if (fetched != null)
                 {
                     flow = fetched;
                     fromNetwork = true;
                     if (final) Try(db => db.SaveFlowJson(gameId, GameFlowJson.Serialize(fetched), _time.GetUtcNow()));
+                    if (final && plays is { Count: > 0 }) Try(db => db.SavePlays(gameId, plays, _time.GetUtcNow()));
                 }
                 else if (settled && final)
                 {
@@ -131,7 +157,7 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
     /// one case that says NBA.com has no play-by-play; a failure or an odd response says nothing. <c>Offline</c> means
     /// v3 could not reach NBA.com, so v2 was not tried. HTTP errors and odd v3 responses still fall back to v2.
     /// </summary>
-    private async Task<(GameFlow? Flow, bool Empty, bool Offline)> FetchFlowAsync(string gameId)
+    private async Task<(GameFlow? Flow, IReadOnlyList<GamePlay>? Plays, bool Empty, bool Offline)> FetchFlowAsync(string gameId)
     {
         var known = true;
         try
@@ -140,21 +166,21 @@ public sealed class GameDetailsService(INbaStatsClient client, Func<PivotDb> ope
                 .ConfigureAwait(false);
             if (GameFlowParsing.TryFromV3(json, out var flow))
             {
-                if (flow != null) return (flow, false, false);
+                if (flow != null) return (flow, PlayParsing.FromV3(json), false, false);
             }
             else known = false;
         }
-        catch (Exception ex) when (Unreachable(ex)) { return (null, false, true); }
+        catch (Exception ex) when (Unreachable(ex)) { return (null, null, false, true); }
         catch (Exception) { known = false; }
         try
         {
             var tables = await client.GetAsync("playbyplayv2", PbpParams(gameId), CancellationToken.None, RequestOptions.OnDemand)
                 .ConfigureAwait(false);
             var recognised = GameFlowParsing.TryFromV2(tables.FirstOrDefault(t => t.Name == "PlayByPlay"), out var flow);
-            if (flow != null) return (flow, false, false);
-            return (null, known && recognised, false);
+            if (flow != null) return (flow, null, false, false);
+            return (null, null, known && recognised, false);
         }
-        catch (Exception) { return (null, false, false); }
+        catch (Exception) { return (null, null, false, false); }
     }
 
     private async Task<IReadOnlyList<StarterInfo>> FetchStartersAsync(string gameId)

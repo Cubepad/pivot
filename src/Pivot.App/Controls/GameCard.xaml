@@ -45,6 +45,7 @@
         </Style>
     </UserControl.Resources>
 
+    <Grid>
     <controls:Card x:Name="CardRoot" IsClickable="True" Padding="16,12" MinHeight="140" Click="Card_Click">
         <controls:Card.Surface>
             <controls:TeamSurfaceLayer x:Name="Surface" Radius="7" />
@@ -133,4 +134,7 @@
             </Grid>
         </StackPanel>
     </controls:Card>
+    <!-- For a game that is on, or one still to come today. On the left: Saved has its bookmark on the right. -->
+    <controls:ScoreButton x:Name="PopOut" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,4,0,0" Visibility="Collapsed" />
+    </Grid>
 </UserControl>

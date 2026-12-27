@@ -24,9 +24,11 @@ Star your favourites and Home opens on their live scores, next games and latest 
 
 ### Follow games live
 
-While a game is on, its page keeps up with it: the score, every player's stats and fouls, the lead chart, a performance score so far, and a map of every shot.
+While a game is on, its page keeps up with it: the score, every player's stats and fouls, the lead chart, a performance score so far, every play, and a map of every shot. Clicking a shot in the plays shows it on that map. The plays can be narrowed to the scoring ones, one player or one quarter, also once the game is over.
 
 Any player in a box score opens in a mini window that stays on top of your other windows, with their shots by quarter, stats, true shooting and performance score. Open one for each player you're watching.
+
+The button in the corner of a game's card, today's or live, keeps its score in a small window at the bottom right, with each team's top scorer. Close Pivot and it stays; close it too and Pivot stops running.
 
 ![A live Pacers and Suns game with both teams' shots, and a mini window on top with Devin Booker's shots and stats](docs/images/live.png)
 
@@ -81,11 +83,15 @@ There are also team pages with rosters and splits, saved games and comparisons, 
 
 ## The performance score
 
-Pivot gives each player's game a mark out of 10, using the box score, plus-minus and how far the player stood out from their teammates. An ordinary game is about 6.8, the best player of a season averages around 8.6, and a 10 is rare: roughly 22 in a regular season.
+Pivot gives each player's game a mark out of 10, built to agree with Sofascore's ratings. Checked against more than 9,000 of them, 97 in 100 are within 0.1. Everyone starts at 6, and everything in the box score moves it: baskets, assists, rebounds, steals and blocks up, missed shots, turnovers and fouls down.
+
+The same numbers in fewer minutes are worth more, and so are those in a game where nobody else did much. Plus-minus counts a little. A big night, like 40 points or 12 assists, gets a little on top, and very bad shooting costs extra.
+
+An ordinary game is about 6.9, the best player of a season averages around 8.5, and a 10 is rare: about 20 in a regular season.
 
 Scores start in 1983-84. Before that, too much of the box score went unrecorded to be fair. Anything that wasn't recorded shows as a dash, never as a zero.
 
-While a game is on, players get a score for the game so far. It's worked out again from NBA.com's final box score once the game is over.
+While a game is on, players get a score for the game so far, which later in the game also looks at where they're heading. It's worked out again from NBA.com's final box score once the game is over.
 
 ## Installing
 

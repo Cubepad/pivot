@@ -11,6 +11,9 @@ public record PlayerGameLine(string GameId, int PlayerId, int TeamId, double? Mi
 {
     /// <summary>False for a player listed with no minutes. The logs list only players who played, so unknown minutes count.</summary>
     public bool Played => Min is null or > 0;
+
+    /// <summary>The exact time played, which the logs round to whole minutes. Null until NBA.com's is fetched, and before 1996-97.</summary>
+    public int? Seconds { get; init; }
 }
 
 /// <summary>A team's box score line. Null is a stat nobody recorded, as in <see cref="PlayerGameLine"/>.</summary>

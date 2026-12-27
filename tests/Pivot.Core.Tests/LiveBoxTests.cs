@@ -324,4 +324,85 @@ public sealed class LiveBoxTests : IDisposable
         Assert.Equal("", vm.LiveNote);
         Assert.Equal(GameViewModel.NoBoxScoreMessage, vm.FlowMessage);
     }
+
+    // ---- The score popup ----
+
+    [Fact]
+    public async Task The_popup_shows_the_score_and_the_top_scorers_so_far()
+    {
+        var (vm, _) = await Follow();
+        var first = ScoreCard.From(vm)!;
+        Assert.Equal(("Q3 4:40", true, 3, 2), (first.Status, first.IsLive, first.Away.Pts, first.Home.Pts)); // the scoreboard's, before the box score
+        Assert.Equal("", first.Away.LeaderLine);
+
+        await vm.FollowAsync();
+        var card = ScoreCard.From(vm)!;
+        Assert.Equal(("Q3 4:21", true, "LAL", 5, "BOS", 2), (card.Status, card.IsLive, card.Away.Abbr, card.Away.Pts, card.Home.Abbr, card.Home.Pts));
+        Assert.Equal(("Luka Dončić", "5 pts \u00b7 7 reb \u00b7 4 ast"), (card.Away.Leader!.Name, card.Away.LeaderLine));
+        Assert.Equal("2 pts", card.Home.LeaderLine); // the others weren't in the answer
+        Assert.False(card.Away.Lost || card.Home.Lost); // not over yet
+
+        _fails = new HttpRequestException("no network");
+        _clock.Now += TimeSpan.FromMinutes(4);
+        await vm.FollowAsync();
+        var old = ScoreCard.From(vm)!;
+        Assert.False(old.IsLive);
+        Assert.EndsWith("out of date", old.Status);
+    }
+
+    [Fact]
+    public async Task The_popup_says_when_a_game_starts_and_who_lost()
+    {
+        var vm = new GameViewModel(Open, new GameDetailsService(new FakeStatsClient(), Open), zone: TimeZoneInfo.Utc, culture: CultureInfo.InvariantCulture);
+        Assert.Null(ScoreCard.From(vm));
+        vm.Load("G1");
+        var before = ScoreCard.From(vm)!;
+        Assert.Equal(("Tip-off 00:30", false, null, null), (before.Status, before.IsLive, before.Away.Pts, before.Home.Pts));
+
+        using (var db = Open()) db.UpsertGames([new Game("G1", "2024-25", "Regular Season", new DateOnly(2025, 2, 8), Bos, Lal, 100, 110)]);
+        vm.Refresh();
+        await vm.LastLoad!;
+        var after = ScoreCard.From(vm)!;
+        Assert.StartsWith("Final", after.Status);
+        Assert.Equal((false, true, false), (after.IsLive, after.Home.Lost, after.Away.Lost));
+    }
+
+    [Fact]
+    public void The_popup_is_for_games_that_are_on_or_come_today()
+    {
+        Assert.Equal(new DateOnly(2025, 2, 8), ScorePopups.Day(Tip.AddHours(5))); // half past midnight in New York: still last night
+        Assert.Equal(new DateOnly(2025, 2, 9), ScorePopups.Day(Tip.AddHours(12)));
+
+        using var db = Open();
+        var game = db.GetGame("G1")!;
+        var live = new LiveGame("G1", false, 5, 2, "Q3 4:21", "77");
+        Assert.True(ScorePopups.CanFollow(game, null, Tip.AddHours(-3)));
+        Assert.False(ScorePopups.CanFollow(game, null, Tip.AddDays(-2)));
+        Assert.True(ScorePopups.CanFollow(game, live, Tip.AddHours(12))); // whatever the day
+        Assert.False(ScorePopups.CanFollow(game with { Status = GameStatus.Postponed }, null, Tip));
+        Assert.False(ScorePopups.CanFollow(game with { HomePts = 100, AwayPts = 110 }, null, Tip));
+
+        var card = GameRows.Build(db, game, TimeZoneInfo.Utc, CultureInfo.InvariantCulture, Tip);
+        Assert.True(ScorePopups.CanFollow(card, Tip.AddHours(-3)));
+        Assert.False(ScorePopups.CanFollow(card, Tip.AddDays(-2)));
+        Assert.True(ScorePopups.CanFollow(card with { Live = live }, Tip.AddDays(-2)));
+        Assert.False(ScorePopups.CanFollow(card with { Played = true }, Tip));
+    }
+
+    [Fact]
+    public void The_popups_menu_has_the_days_games_by_tip_off()
+    {
+        using var db = Open();
+        var day = new DateOnly(2025, 2, 8);
+        db.UpsertSchedule([
+            new ScheduledGame("G0", "2024-25", "Regular Season", day, Lal, Bos, Tip.AddHours(2), GameStatus.Scheduled),
+            new ScheduledGame("G2", "2024-25", "Regular Season", day.AddDays(1), Lal, Bos, Tip.AddDays(1), GameStatus.Scheduled)]);
+        IReadOnlyList<ScoreChoice> Choices(params LiveGame[] live) =>
+            ScorePopups.Choices(db, live.ToDictionary(g => g.GameId), Tip, TimeZoneInfo.Utc, CultureInfo.InvariantCulture);
+
+        Assert.Equal([new ScoreChoice("G1", "LAL 5 \u2013 BOS 2", "Q3 4:21"), new ScoreChoice("G0", "BOS \u2013 LAL", "02:30")],
+            Choices(new LiveGame("G1", false, 5, 2, "Q3 4:21")));
+        db.UpsertGames([new Game("G1", "2024-25", "Regular Season", day, Bos, Lal, 100, 110)]);
+        Assert.Equal(new ScoreChoice("G1", "LAL 110 \u2013 BOS 100", "Final"), Choices()[0]);
+    }
 }

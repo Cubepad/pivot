@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Pivot.Core.Stats;
+using Pivot.Core.Games;
 using Pivot.Core.Scores;
 
 namespace Pivot.Core.Data;
@@ -25,12 +26,17 @@ public sealed partial class PivotDb : IDisposable
     /// <summary>Accent- and case-insensitive form for search: "Dončić" → "doncic".</summary>
     internal static string? Fold(string? text)
     {
-        if (text == null) return null;
+        return text == null ? null : Unaccented(text).ToLowerInvariant();
+    }
+
+    /// <summary>"Dončić" → "Doncic".</summary>
+    internal static string Unaccented(string text)
+    {
         var decomposed = text.Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(decomposed.Length);
         foreach (var c in decomposed)
             if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
-        return sb.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
+        return sb.ToString().Normalize(NormalizationForm.FormC);
     }
 
     public void Dispose() => _conn.Dispose();
@@ -223,7 +229,7 @@ public sealed partial class PivotDb : IDisposable
         foreach (var chunk in stale.Chunk(400))
         {
             var ids = string.Join(", ", chunk.Select((_, i) => "$g" + i));
-            foreach (var table in new[] { "pbp_cache", "game_details", "game_starters", "games" })
+            foreach (var table in new[] { "pbp_cache", "game_plays", "game_details", "game_starters", "games" })
             {
                 using var del = Cmd($"DELETE FROM {table} WHERE game_id IN ({ids})");
                 for (var i = 0; i < chunk.Length; i++) del.Set("$g" + i, chunk[i]);
@@ -251,47 +257,46 @@ public sealed partial class PivotDb : IDisposable
         });
     }
 
-    /// <summary>
-    /// Works out what the box score numbers are worth in each season, oldest first. A season with too few games yet uses the
-    /// one before it. Every season from 1983-84 with player lines has a row, so there a score is only missing for lack of minutes.
-    /// </summary>
+    /// <summary>Stores the exact time played in the season's lines that are there, and works its scores out with it.</summary>
+    public void SetExactMinutes(string season, IEnumerable<(string GameId, int PlayerId, int Seconds)> rows) => Atomic(() =>
+    {
+        // Within a minute of the line's own, or one of the two is wrong.
+        Batch("UPDATE player_game_lines SET seconds = $s WHERE game_id = $g AND player_id = $p AND ABS(min - $s / 60.0) <= 1", rows,
+            (c, r) => { c.Set("$s", r.Seconds); c.Set("$g", r.GameId); c.Set("$p", r.PlayerId); });
+        RefreshScores([season]);
+    });
+
+    /// <summary>The day of the season's first game, not before <paramref name="from"/>, with a player whose exact time isn't stored.</summary>
+    public DateOnly? FirstGameWithoutExactMinutes(string season, DateOnly from) =>
+        Query("SELECT MIN(g.date) FROM games g JOIN player_game_lines l ON l.game_id = g.game_id " +
+              "WHERE g.season = $s AND g.date >= $d AND l.seconds IS NULL AND l.min > 0", [("$s", season), ("$d", FormatDate(from))],
+            r => r.IsDBNull(0) ? (DateOnly?)null : ParseDate(r.GetString(0)))[0];
+
+    /// <summary>Works the seasons' scores out again. Every line from 1983-84 has one, unless for lack of minutes.</summary>
     private void RefreshScores(IEnumerable<string> seasons)
     {
+        using var set = Cmd("UPDATE player_game_lines SET score = $score WHERE game_id = $g AND player_id = $p");
         foreach (var season in seasons.Where(Seasons.HasBoxScores)) // earlier ones have too few stats for a fair score
         {
-            var totals = Query("SELECT COUNT(DISTINCT l.game_id), " + string.Join(", ", ScoreColumns.Take(12).Select(c => $"TOTAL(l.{c})")) +
-                " FROM games g JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s AND g.season_type = 'Regular Season'",
-                [("$s", season)], r => new ScoreTotals(r.GetInt32(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5),
-                    r.GetDouble(6), r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12)))[0];
-            // Team turnovers count here, which no player's line has: the rate the opponents' possessions are held against.
-            var allowed = Query("SELECT SUM(t.pts) / SUM(t.fga + 0.44 * t.fta - t.oreb + t.tov) FROM games g JOIN team_game_lines t ON t.game_id = g.game_id " +
-                "WHERE g.season = $s AND g.season_type = 'Regular Season'", [("$s", season)], r => r.IsDBNull(0) ? (double?)null : r.GetDouble(0))[0];
-            var w = ScoreWeights.From(totals, allowed)
-                ?? LatestWeights("season < $s", season);
-            using var cmd = Cmd($"INSERT OR REPLACE INTO score_seasons (season, {string.Join(", ", ScoreColumns)}) VALUES ($season, {string.Join(", ", ScoreColumns.Select(c => "$" + c))})");
-            cmd.Set("$season", season);
-            var values = new[] { w.Min, w.Pts, w.Oreb, w.Dreb, w.Ast, w.Stl, w.Blk, w.Tov, w.Pf, w.Fgm, w.Fga, w.Fta, w.Pm, w.OppPoss, w.OppPts };
-            for (var i = 0; i < values.Length; i++) cmd.Set("$" + ScoreColumns[i], values[i]);
-            cmd.ExecuteNonQuery();
-            // Only the scores that change are written: usually those of one night.
-            using var set = Cmd($"UPDATE player_game_lines SET score = n.score FROM (SELECT l.rowid AS id, {PerformanceScore.Sql("l")} AS score " +
-                "FROM games g JOIN score_seasons ss ON ss.season = g.season JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s) n " +
-                "WHERE player_game_lines.rowid = n.id AND player_game_lines.score IS NOT n.score");
-            set.Set("$s", season);
-            set.ExecuteNonQuery();
+            var stored = Query($"SELECT l.game_id, l.player_id, l.seconds, l.score, l.team_id, l.min, {StatCols} " +
+                "FROM games g JOIN player_game_lines l ON l.game_id = g.game_id WHERE g.season = $s", [("$s", season)],
+                r => (Line: PlayerLine(r, r.GetString(0), r.GetInt32(1), 4) with { Seconds = r.IsDBNull(2) ? null : r.GetInt32(2) },
+                    Score: r.IsDBNull(3) ? (double?)null : r.GetDouble(3)));
+            foreach (var game in stored.GroupBy(l => l.Line.GameId))
+            {
+                var scores = PerformanceScore.Of(game.Select(l => l.Line).ToList());
+                foreach (var (line, old) in game)
+                {
+                    double? score = scores.TryGetValue(line.PlayerId, out var s) ? s : null;
+                    if (score == old) continue; // only what changes is written: usually one night
+                    set.Set("$score", score);
+                    set.Set("$g", line.GameId);
+                    set.Set("$p", line.PlayerId);
+                    set.ExecuteNonQuery();
+                }
+            }
         }
     }
-
-    /// <summary>What the box score numbers are worth in a season; the season before's until it has games.</summary>
-    public ScoreWeights GetScoreWeights(string season) => LatestWeights("season <= $s", season);
-
-    private ScoreWeights LatestWeights(string where, string season) =>
-        Query($"SELECT {string.Join(", ", ScoreColumns)} FROM score_seasons WHERE {where} ORDER BY season DESC LIMIT 1", [("$s", season)],
-            r => new ScoreWeights(r.GetDouble(0), r.GetDouble(1), r.GetDouble(2), r.GetDouble(3), r.GetDouble(4), r.GetDouble(5), r.GetDouble(6),
-                r.GetDouble(7), r.GetDouble(8), r.GetDouble(9), r.GetDouble(10), r.GetDouble(11), r.GetDouble(12), r.GetDouble(13), r.GetDouble(14))).FirstOrDefault()
-        ?? ScoreWeights.Default;
-
-    private static readonly string[] ScoreColumns = ["min", "pts", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "fta", "pm", "opp_poss", "opp_pts"];
 
     /// <summary>The best performance score of a game; null when nobody has one.</summary>
     public TopScore? GetTopScore(string gameId) =>
@@ -309,7 +314,7 @@ public sealed partial class PivotDb : IDisposable
     private void UpsertPlayerLines(IEnumerable<PlayerGameLine> rows) => Batch(
         $"INSERT INTO player_game_lines (game_id, player_id, team_id, min, {StatCols}) " +
         $"VALUES ($game, $player, $team, $min, {StatParams}) " +
-        $"ON CONFLICT(game_id, player_id) DO UPDATE SET team_id=excluded.team_id, min=excluded.min, {StatUpdate}",
+        $"ON CONFLICT(game_id, player_id) DO UPDATE SET {(SchemaVersion < Migrations.ScoreFormula ? "" : "seconds = CASE WHEN min IS excluded.min THEN seconds END, ")}team_id=excluded.team_id, min=excluded.min, {StatUpdate}",
         rows, (c, r) =>
         {
             c.Set("$game", r.GameId); c.Set("$player", r.PlayerId); c.Set("$team", r.TeamId); c.Set("$min", r.Min);
@@ -1139,6 +1144,22 @@ public sealed partial class PivotDb : IDisposable
         upd.Set("$id", gameId); upd.Set("$at", stamp);
         upd.ExecuteNonQuery();
     });
+
+    public void SavePlays(string gameId, IReadOnlyList<GamePlay> plays, DateTimeOffset at)
+    {
+        using var cmd = Cmd("INSERT INTO game_plays (game_id, fetched_at, data) VALUES ($id, $at, $data) " +
+            "ON CONFLICT(game_id) DO UPDATE SET fetched_at=excluded.fetched_at, data=excluded.data");
+        cmd.Set("$id", gameId); cmd.Set("$at", at.ToString("O", CultureInfo.InvariantCulture)); cmd.Set("$data", PlaysBlob.Write(plays));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Null when the plays weren't stored yet, or can't be read.</summary>
+    public IReadOnlyList<GamePlay>? GetPlays(string gameId)
+    {
+        using var cmd = Cmd("SELECT data FROM game_plays WHERE game_id = $id");
+        cmd.Set("$id", gameId);
+        return cmd.ExecuteScalar() is byte[] data ? PlaysBlob.Read(data) : null;
+    }
 
     public void MarkFlowUnavailable(string gameId, DateTimeOffset at)
     {

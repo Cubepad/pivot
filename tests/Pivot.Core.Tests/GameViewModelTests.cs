@@ -85,6 +85,7 @@ public sealed class GameViewModelTests : IDisposable
         var pts = new List<ScorePoint> { new(1, 0, "12:00", 0, 0), new(1, 100, "10:20", 2, 0), new(periods, 2000, "1:00", 108, 112) };
         using var db = Open();
         db.SaveFlowJson(gameId, GameFlowJson.Serialize(new GameFlow(pts, periods)), DateTimeOffset.UtcNow);
+        db.SavePlays(gameId, [new GamePlay(1, 620, 0, "A basket", true, 2, 0, [])], DateTimeOffset.UtcNow);
     }
 
     [Fact]

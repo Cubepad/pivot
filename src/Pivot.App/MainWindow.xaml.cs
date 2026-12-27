@@ -65,8 +65,7 @@ public sealed partial class MainWindow : Window
         RootGrid.Loaded += async (_, _) =>
         {
             ShowColour(); // only now is the theme known
-            await Task.Delay(500);
-            _started = true;
+            await FocusSettles();
         };
 
         navigator.HistoryChanged += (_, _) =>
@@ -109,7 +108,7 @@ public sealed partial class MainWindow : Window
         };
         _lastUpdatedTimer.Start();
 
-        // Live scores only while the window or a mini player is on screen: minimised, nothing is asked for; back again, at once.
+        // Live scores only while the window or a small one is on screen: minimised or hidden, nothing is asked for; back again, at once.
         _liveTimer = DispatcherQueue.CreateTimer();
         _liveTimer.Interval = LiveScores.Interval;
         _liveTimer.Tick += (_, _) => { if (Visible || minis.AnyVisible) _ = live.TickAsync(); };
@@ -117,14 +116,63 @@ public sealed partial class MainWindow : Window
         VisibilityChanged += (_, e) => { if (e.Visible) _ = live.TickAsync(); };
         _ = live.TickAsync();
 
+        // With a mini player or the score popup open, closing only hides this window: the app then ends with the last of them.
+        AppWindow.Closing += (_, e) =>
+        {
+            if (!minis.AnyOpen) return;
+            e.Cancel = true;
+            AppWindow.Hide();
+        };
+        minis.AllClosed += () => DispatcherQueue.TryEnqueue(() => { if (!_closed && !AppWindow.IsVisible && !minis.AnyOpen) Close(); });
+        minis.GameWanted += id =>
+        {
+            BringBack();
+            _navigator.Go("Game", id);
+            // To the page: left in the search box, the focus would open its list over the game.
+            if (ContentFrame.Content is not Page page) return;
+            if (page.IsLoaded) page.Focus(FocusState.Programmatic);
+            else page.Loaded += FocusOnce;
+
+            void FocusOnce(object sender, RoutedEventArgs e)
+            {
+                page.Loaded -= FocusOnce;
+                page.Focus(FocusState.Programmatic);
+            }
+        };
+
         Closed += (_, _) =>
         {
+            _closed = true;
             _lastUpdatedTimer.Stop();
             _liveTimer.Stop();
             _mica?.Dispose();
             minis.CloseAll(); // the app ends with its last window
         };
     }
+
+    private bool _closed;
+
+    /// <summary>The focus a window gets when it opens or comes back may land in the search box: that opens nothing.</summary>
+    private async Task FocusSettles()
+    {
+        _started = false;
+        await Task.Delay(500);
+        _started = true;
+    }
+
+    /// <summary>In front again, from hidden, minimised or behind other windows.</summary>
+    public void BringBack()
+    {
+        if (_closed) return;
+        _ = FocusSettles();
+        AppWindow.Show();
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter) presenter.Restore();
+        Activate();
+        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)); // Activate alone may only flash the taskbar button
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(nint window);
 
     internal static ElementTheme ThemeOf(AppSettings settings) => settings.Theme switch
     {
@@ -348,7 +396,7 @@ public sealed partial class MainWindow : Window
     // ---- Search ----
 
     private int _searchVersion; // bumped by every new list request; only the newest one may fill the list
-    private bool _started; // the window has had its first focus
+    private bool _started; // the window has had its first focus since it opened or came back
     private string? _shownFor; // the text the suggestion list was built for (null while it shows recents)
     private Task _recentWrite = Task.CompletedTask; // RecentSearches.Add is read-modify-write: one at a time, in order
 

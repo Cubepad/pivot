@@ -35,6 +35,7 @@ public sealed partial class CourtChart : UserControl
     private Func<int, string>? _name;
     private bool _every;
     private Ellipse? _ring;
+    private Shot? _marked;
 
     public CourtChart()
     {
@@ -51,9 +52,10 @@ public sealed partial class CourtChart : UserControl
 
     /// <param name="every">Every shot rather than hot spots.</param>
     /// <param name="name">Who a player id is, for a chart of several players.</param>
-    public void Show(ShotChart chart, bool every, string label, Func<int, string>? name = null)
+    /// <param name="marked">One of the shots to point out: the others are drawn faintly.</param>
+    public void Show(ShotChart chart, bool every, string label, Func<int, string>? name = null, Shot? marked = null)
     {
-        (_shots, _league, _every, _name) = (chart.Shots, chart.League, every, name);
+        (_shots, _league, _every, _name, _marked) = (chart.Shots, chart.League, every, name, marked);
         var (goals, threes) = ShotZones.Totals(_shots);
         _totals.Children.Clear();
         _totals.Visibility = _shots.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -65,7 +67,7 @@ public sealed partial class CourtChart : UserControl
             } });
         _zones = ShotZones.Lines(_shots, _league);
         AutomationProperties.SetName(this, $"{label}: {goals.Made} of {goals.Tried} shots made, {threes.Made} of {threes.Tried} threes. " + string.Join(". ", _zones.Select(z =>
-            $"{ShotZones.Name(z.Zone)}, {z.Shots.Made} of {z.Shots.Tried}")));
+            $"{ShotZones.Name(z.Zone)}, {z.Shots.Made} of {z.Shots.Tried}")) + (marked is { } one ? ". Pointed out: " + About(one).Replace("\n", ", ") : ""));
         Draw();
     }
 
@@ -132,8 +134,10 @@ public sealed partial class CourtChart : UserControl
         var crowded = _shots.Count > 2500;
         var (dot, cross) = crowded ? (2.0, 1.7) : many ? (3.0, 2.5) : (4.5, 4.0);
         var (made, missed) = (new StringBuilder(), new StringBuilder());
+        var faint = _marked is null ? 1 : 0.3;
         foreach (var s in _shots.Where(s => s.Y <= HotSpots.Far))
         {
+            if (s == _marked) continue;
             var (x, y) = (HoopX + s.X, HoopY + s.Y);
             if (s.Made) made.Append($"M{N(x - dot)},{N(y)}A{N(dot)},{N(dot)} 0 1 1 {N(x + dot)},{N(y)}A{N(dot)},{N(dot)} 0 1 1 {N(x - dot)},{N(y)}Z");
             else missed.Append($"M{N(x - cross)},{N(y - cross)}L{N(x + cross)},{N(y + cross)}M{N(x + cross)},{N(y - cross)}L{N(x - cross)},{N(y + cross)}");
@@ -143,14 +147,23 @@ public sealed partial class CourtChart : UserControl
             var shape = Shape(missed.ToString());
             shape.Stroke = Level(-2);
             shape.StrokeThickness = crowded ? 0.8 : many ? 1 : 1.6;
-            shape.Opacity = many ? 0.7 : 1;
+            shape.Opacity = (many ? 0.7 : 1) * faint;
             _court.Children.Add(shape);
         }
         if (made.Length > 0)
         {
             var shape = Shape("F1 " + made); // dots that overlap don't cut holes in each other
             shape.Fill = Level(2);
-            shape.Opacity = many ? 0.8 : 1;
+            shape.Opacity = (many ? 0.8 : 1) * faint;
+            _court.Children.Add(shape);
+        }
+        if (_marked is { } marked && marked.Y <= HotSpots.Far)
+        {
+            var (x, y) = (HoopX + marked.X, HoopY + marked.Y);
+            var shape = Shape(marked.Made ? $"M{N(x - 6)},{N(y)}A6,6 0 1 1 {N(x + 6)},{N(y)}A6,6 0 1 1 {N(x - 6)},{N(y)}Z"
+                : $"M{N(x - 5)},{N(y - 5)}L{N(x + 5)},{N(y + 5)}M{N(x + 5)},{N(y - 5)}L{N(x - 5)},{N(y + 5)}");
+            if (marked.Made) shape.Fill = Level(2);
+            else (shape.Stroke, shape.StrokeThickness) = (Level(-2), 2.5);
             _court.Children.Add(shape);
         }
     }
@@ -208,11 +221,15 @@ public sealed partial class CourtChart : UserControl
         var near = _shots.Where(s => s.Y <= HotSpots.Far).Select(s => (Shot: s, Far: Away(s.X, s.Y))).DefaultIfEmpty().MinBy(s => s.Far); // a career has tens of thousands
         if (near.Shot.Period == 0 || near.Far > 10) { Unpoint(); return; }
         var shot = near.Shot;
-        Ring(shot.X, shot.Y, 8);
-        var period = Core.Games.Clock.PeriodLabel(shot.Period);
-        _about.Text = $"{(_name is null ? "" : _name(shot.PlayerId) + " ")}{(shot.Made ? "made" : "missed")} a {(shot.Three ? "3" : "2")} from {Math.Sqrt(shot.X * shot.X + shot.Y * shot.Y) / 10:0} ft"
-            + $"\n{period} {shot.Clock / 60}:{shot.Clock % 60:00}";
-        _about.Text = char.ToUpper(_about.Text[0], CultureInfo.CurrentCulture) + _about.Text[1..];
+        Ring(shot.X, shot.Y, shot == _marked ? 12 : 8);
+        _about.Text = About(shot);
+    }
+
+    private string About(Shot shot)
+    {
+        var text = $"{(_name is null ? "" : _name(shot.PlayerId) + " ")}{(shot.Made ? "made" : "missed")} a {(shot.Three ? "3" : "2")} from {Math.Sqrt(shot.X * shot.X + shot.Y * shot.Y) / 10:0} ft"
+            + $"\n{Core.Games.Clock.PeriodLabel(shot.Period)} {shot.Clock / 60}:{shot.Clock % 60:00}";
+        return char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
     }
 
     private void Ring(double x, double y, double radius)
@@ -229,6 +246,9 @@ public sealed partial class CourtChart : UserControl
         if (_ring is not null) _ring.Visibility = Visibility.Collapsed;
         _about.Visibility = IsPicture && _shots.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         _about.Text = _shots.Count == 0 ? "No shots" : _every ? "Point at a shot to see it" : "Point at a spot to see its shots";
+        if (_marked is not { } marked) return;
+        if (marked.Y <= HotSpots.Far) Ring(marked.X, marked.Y, 12);
+        _about.Text = About(marked);
     }
 
     /// <summary>A style whose brush follows the element's own theme, which a brush read from code doesn't.</summary>

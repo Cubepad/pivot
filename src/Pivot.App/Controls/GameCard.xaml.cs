@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core.Live;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Controls;
@@ -102,6 +103,9 @@ public sealed partial class GameCard : UserControl
         LiveDot.Visibility = g.IsUnderWay ? Visibility.Visible : Visibility.Collapsed;
         LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
         LabelText.Visibility = g.Label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PopOut.GameId = g.GameId;
+        PopOut.Visibility = Shown(ScorePopups.CanFollow(g, DateTimeOffset.UtcNow));
+        LabelText.Margin = PopOut.Visibility == Visibility.Visible ? new Thickness(20, 0, 20, 0) : new Thickness(0); // clear of it
         BestPanel.Visibility = g.Best != null ? Visibility.Visible : Visibility.Collapsed;
         BestName.Text = g.Best?.Name ?? "";
         BestBadge.Score = g.Best?.Score ?? double.NaN;
