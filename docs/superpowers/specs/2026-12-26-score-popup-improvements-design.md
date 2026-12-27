@@ -1,6 +1,6 @@
 # Score popup: place, scoring, closing and memory
 
-Parts 1 to 3 are built; part 4 is a plan. It follows `2026-12-25-score-popup-design.md`.
+All four parts are built. It follows `2026-12-25-score-popup-design.md`.
 
 ## 1. Where it opens
 
