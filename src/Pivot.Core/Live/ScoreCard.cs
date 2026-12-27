@@ -16,8 +16,14 @@ public sealed record ScoreTeam(int TeamId, string Abbr, string Name, int? Pts, b
 /// <summary>What the score popup shows of a game.</summary>
 /// <param name="Status">"Q3 4:21", "Final", or "Tip-off 20:00".</param>
 /// <param name="IsLive">Being played, with a score that is up to date.</param>
-public sealed record ScoreCard(string GameId, string Season, string Status, bool IsLive, ScoreTeam Away, ScoreTeam Home)
+/// <param name="IsOver">Played to the end, or postponed: nothing more will change today.</param>
+public sealed record ScoreCard(string GameId, string Season, string Status, bool IsLive, bool IsOver, ScoreTeam Away, ScoreTeam Home)
 {
+    /// <summary>Which teams have scored since <paramref name="before"/>, the look at the same live game before this one. A score that
+    /// was corrected downwards, had been out of date or is the first one seen is not a basket.</summary>
+    public (bool Away, bool Home) Scored(ScoreCard? before) =>
+        before is { IsLive: true } && before.GameId == GameId ? (Away.Pts > before.Away.Pts, Home.Pts > before.Home.Pts) : default;
+
     /// <summary>The game as its view model has it now; null for a game that isn't known.</summary>
     public static ScoreCard? From(GameViewModel vm)
     {
@@ -32,6 +38,7 @@ public sealed record ScoreCard(string GameId, string Season, string Status, bool
         ScoreTeam Team(int index, int id, string abbr, string name, int? pts, int? other) =>
             new(id, abbr, name, pts, over && pts < other, vm.TopPlayers.ElementAtOrDefault(index)?.FirstOrDefault());
         return new ScoreCard(g.GameId, g.Season, status, live is { IsFinal: false } && !vm.LiveIsStale,
+            over || g.Status is GameStatus.Final or GameStatus.Postponed,
             Team(0, g.AwayTeamId, g.AwayAbbr, g.AwayName, away, home), Team(1, g.HomeTeamId, g.HomeAbbr, g.HomeName, home, away));
     }
 }

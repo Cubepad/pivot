@@ -2,6 +2,7 @@ using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Pivot.App.Controls;
 
@@ -115,6 +116,55 @@ internal static class Motion
         visual.StartAnimation("Opacity", fade);
         batch.Completed += (_, _) => { if (ReferenceEquals(visual.Clip, clip)) visual.Clip = null; };
         batch.End();
+    }
+
+    /// <summary>Lights an element up for a moment: quickly in, held, slowly out. Without animations it goes on and off, since it
+    /// says something. The element's own opacity is 0.</summary>
+    public static void Glow(UIElement element, double peak)
+    {
+        if (!Enabled)
+        {
+            element.Opacity = peak;
+            var off = element.DispatcherQueue.CreateTimer();
+            (off.Interval, off.IsRepeating) = (TimeSpan.FromSeconds(2.5), false);
+            off.Tick += (_, _) => element.Opacity = 0;
+            off.Start();
+            return;
+        }
+        var glow = new DoubleAnimationUsingKeyFrames();
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(150), Value = peak });
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(2150), Value = peak });
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(3150), Value = 0 });
+        Storyboard.SetTarget(glow, element);
+        Storyboard.SetTargetProperty(glow, "Opacity");
+        var story = new Storyboard { Children = { glow } };
+        story.Begin();
+    }
+
+    /// <summary>A text takes another's place from below, while the one before leaves upwards. <paramref name="before"/> is collapsed
+    /// but for that moment.</summary>
+    public static void Replace(UIElement before, UIElement now)
+    {
+        if (!Enabled) return;
+        before.Visibility = Visibility.Visible;
+        ElementCompositionPreview.SetIsTranslationEnabled(before, true);
+        var visual = ElementCompositionPreview.GetElementVisual(before);
+        var compositor = visual.Compositor;
+        var time = TimeSpan.FromMilliseconds(220);
+        var slide = compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0, Vector3.Zero);
+        slide.InsertKeyFrame(1, new Vector3(0, -14, 0), compositor.CreateCubicBezierEasingFunction(new Vector2(0.7f, 0), new Vector2(1, 0.5f)));
+        slide.Duration = time;
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 1);
+        fade.InsertKeyFrame(1, 0, compositor.CreateLinearEasingFunction());
+        fade.Duration = time;
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        visual.StartAnimation("Translation", slide);
+        visual.StartAnimation("Opacity", fade);
+        batch.Completed += (_, _) => before.Visibility = Visibility.Collapsed;
+        batch.End();
+        Enter(now, dy: 16, delayMs: 80, durationMs: 300);
     }
 
     /// <summary>A quick swell and settle, for a toggle that was just pressed.</summary>

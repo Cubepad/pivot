@@ -46,6 +46,20 @@ public sealed class SettingsTests : IDisposable
         () => new DateOnly(2026, 12, 21), DbPath);
 
     [Fact]
+    public void The_popups_place_is_kept_and_reset()
+    {
+        var s = new AppSettings(Open);
+        Assert.Equal(("Last", null), (s.PopupPlace, s.PopupLeftAt));
+        var spot = new Pivot.Core.Layout.PopupSpot(0.25, 1, 960, 520);
+        (s.PopupPlace, s.PopupLeftAt) = ("TopLeft", spot);
+        var again = new AppSettings(Open);
+        Assert.Equal(("TopLeft", spot), (again.PopupPlace, again.PopupLeftAt));
+        again.Reset();
+        var reset = new AppSettings(Open);
+        Assert.Equal(("Last", null), (reset.PopupPlace, reset.PopupLeftAt));
+    }
+
+    [Fact]
     public void Choices_are_kept_and_reset()
     {
         var s = new AppSettings(Open);

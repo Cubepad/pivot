@@ -29,14 +29,18 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     private readonly Func<IReadOnlyList<ScoreChoice>> _choices;
     private readonly WindowMica? _mica;
     private (PointInt32 Pointer, PointInt32 Window)? _pressed;
-    private bool _dragged, _pointerOver, _menuOpen;
+    private readonly Func<IReadOnlyCollection<Place>> _others;
+    private bool _dragged, _moved, _pointerOver, _menuOpen;
     private double _scale;
     private ScoreCard? _card;
+    private DateTimeOffset _gameSince; // when the game it shows was put in it
+    private AppWindow? _near;
 
     /// <param name="choices">The games the menu offers.</param>
-    public ScoreWindow(AppSettings settings, Func<IReadOnlyList<ScoreChoice>> choices)
+    /// <param name="others">Where the other small windows are.</param>
+    public ScoreWindow(AppSettings settings, Func<IReadOnlyList<ScoreChoice>> choices, Func<IReadOnlyCollection<Place>> others)
     {
-        (_settings, _choices) = (settings, choices);
+        (_settings, _choices, _others) = (settings, choices, others);
         InitializeComponent();
         Title = "Pivot";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
@@ -51,8 +55,8 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         // The button handles these itself, hence handledEventsToo.
         OpenButton.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPressed), true);
         OpenButton.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnMoved), true);
-        OpenButton.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => _pressed = null), true);
-        OpenButton.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => _pressed = null), true);
+        OpenButton.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Released()), true);
+        OpenButton.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => Released()), true);
 
         _mica = WindowMica.For(this);
         ApplyTheme();
@@ -86,6 +90,12 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     /// <summary>Another game was picked in the menu.</summary>
     public event Action<string>? SwitchWanted;
 
+    /// <summary>Somebody pointed at it, moved it or opened its menu.</summary>
+    public event Action? Used;
+
+    /// <summary>Its game is played or postponed.</summary>
+    public bool IsOver => _card is { IsOver: true };
+
     // ---- Window ----
 
     [DllImport("user32.dll")]
@@ -94,18 +104,35 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out PointInt32 point);
 
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint window, ref PointInt32 point);
+
     private int Pixels(double size) => (int)Math.Round(size * GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0);
 
-    /// <summary>In the bottom right corner of the screen <paramref name="near"/> is on, or beside the small windows already there. The
-    /// window in front keeps the focus.</summary>
-    public void ShowNear(AppWindow near, IEnumerable<Place> taken)
+    /// <summary>Opens at the place picked in Settings. The window in front keeps the focus.</summary>
+    /// <param name="near">Pivot's window: a fixed place is on its screen.</param>
+    public void ShowNear(AppWindow near)
     {
-        var area = DisplayArea.GetFromWindowId(near.Id, DisplayAreaFallback.Nearest).WorkArea;
-        AppWindow.Move(new(area.X, area.Y)); // onto that screen first, so its scaling counts
-        var place = MiniPlaces.Next(new(area.X, area.Y, area.Width, area.Height), Pixels(Wide), Pixels(High), Pixels(8), Pixels(32), taken.ToList());
-        AppWindow.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
+        _near = near;
+        ToPlace();
         AppWindow.Show(activateWindow: false);
     }
+
+    private void ToPlace()
+    {
+        if (_near is null) return;
+        var last = _settings.PopupPlace == PopupPlaces.Last;
+        var left = last ? _settings.PopupLeftAt : null;
+        // The screen it was left on, unless that is no longer there.
+        var screen = left is { } l ? DisplayArea.GetFromPoint(new(l.ScreenX, l.ScreenY), DisplayAreaFallback.None) : null;
+        var area = Area(screen ?? DisplayArea.GetFromWindowId(_near.Id, DisplayAreaFallback.Nearest));
+        AppWindow.Move(new(area.X, area.Y)); // onto that screen first, so its scaling counts
+        var place = left is { } spot ? spot.On(area, Pixels(Wide), Pixels(High))
+            : PopupPlaces.Next(last ? PopupPlaces.BottomRight : _settings.PopupPlace, area, Pixels(Wide), Pixels(High), Pixels(8), _others());
+        AppWindow.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
+    }
+
+    private static Place Area(DisplayArea screen) => new(screen.WorkArea.X, screen.WorkArea.Y, screen.WorkArea.Width, screen.WorkArea.Height);
 
     public void BringBack()
     {
@@ -116,6 +143,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     private void OnSettingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.Theme)) ApplyTheme();
+        if (e.PropertyName == nameof(AppSettings.PopupPlace)) ToPlace();
     }
 
     private void ApplyTheme() => Root.RequestedTheme = MainWindow.ThemeOf(_settings);
@@ -124,16 +152,20 @@ public sealed partial class ScoreWindow : Window, IGameWindow
 
     // ---- Clicking and dragging ----
 
-    /// <summary>Where the pointer is on the screen. A mouse is asked directly: the window moves under it.</summary>
+    /// <summary>Where on the screen the pointer was at this event. While dragging, a mouse is asked directly instead: the window moves
+    /// under it. Not before: when Pivot is busy the event comes late, and the mouse may be elsewhere by then.</summary>
     private PointInt32 OnScreen(PointerRoutedEventArgs e)
     {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && GetCursorPos(out var cursor)) return cursor;
+        if (_dragged && e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && GetCursorPos(out var cursor)) return cursor;
+        var origin = new PointInt32();
+        ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(this), ref origin);
         var at = e.GetCurrentPoint(null).Position;
-        return new(AppWindow.Position.X + Pixels(at.X), AppWindow.Position.Y + Pixels(at.Y));
+        return new(origin.X + Pixels(at.X), origin.Y + Pixels(at.Y));
     }
 
     private void OnPressed(object sender, PointerRoutedEventArgs e)
     {
+        Used?.Invoke();
         _dragged = false;
         _pressed = e.GetCurrentPoint(null).Properties.IsLeftButtonPressed ? (OnScreen(e), AppWindow.Position) : null;
     }
@@ -144,8 +176,19 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         var now = OnScreen(e);
         var (x, y) = (now.X - from.Pointer.X, now.Y - from.Pointer.Y);
         if (!_dragged && Math.Abs(x) < DragAfter && Math.Abs(y) < DragAfter) return;
-        _dragged = true;
+        _dragged = _moved = true;
         AppWindow.Move(new(from.Window.X + x, from.Window.Y + y));
+    }
+
+    /// <summary>The end of a press, which may come twice. After a drag, where it is now is remembered.</summary>
+    private void Released()
+    {
+        _pressed = null;
+        if (!_moved) return;
+        _moved = false;
+        Used?.Invoke();
+        var area = Area(DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest));
+        _settings.PopupLeftAt = PopupSpot.Of(area, new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height));
     }
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
@@ -158,7 +201,11 @@ public sealed partial class ScoreWindow : Window, IGameWindow
 
     // ---- The tools and the menu ----
 
-    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e) => ShowTools(over: true);
+    private void Root_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        Used?.Invoke();
+        ShowTools(over: true);
+    }
 
     private void Root_PointerExited(object sender, PointerRoutedEventArgs e) => ShowTools(over: false);
 
@@ -181,6 +228,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
 
     private void ShowMenu(FrameworkElement at, Windows.Foundation.Point? position)
     {
+        Used?.Invoke();
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false }; // it is taller than the window
         IReadOnlyList<ScoreChoice> choices = [];
         try { choices = _choices(); }
@@ -210,6 +258,11 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     public void Show(GameViewModel game, GameShots shots, bool hasCharts)
     {
         if (ScoreCard.From(game) is not { } card || card == _card) return;
+        // Just opened, the box score may be a basket ahead of the scoreboard: that isn't news.
+        if (_card?.GameId != card.GameId) _gameSince = DateTimeOffset.UtcNow;
+        var scored = DateTimeOffset.UtcNow - _gameSince > TimeSpan.FromSeconds(5) ? card.Scored(_card) : default;
+        if (scored.Away) Scores(AwayGlow, AwayBefore, AwayScore);
+        if (scored.Home) Scores(HomeGlow, HomeBefore, HomeScore);
         _card = card;
         Title = $"{card.Away.Abbr} \u2013 {card.Home.Abbr} \u2013 Pivot";
         Surface.SetGame(card.Home.TeamId, card.Away.TeamId, card.Season);
@@ -218,6 +271,14 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         ShowTeam(card.Away, card.Season, AwayLogo, AwayAbbr, AwayScore, AwayLeader, AwayLine);
         ShowTeam(card.Home, card.Season, HomeLogo, HomeAbbr, HomeScore, HomeLeader, HomeLine);
         AutomationProperties.SetName(OpenButton, $"{Spoken(card.Away)} at {Spoken(card.Home)}, {card.Status}, open in Pivot");
+    }
+
+    /// <summary>The team's row lights up, and its new score, set right after this, pushes the old one out.</summary>
+    private static void Scores(Border glow, TextBlock before, TextBlock score)
+    {
+        (before.Text, before.Style) = (score.Text, score.Style);
+        Controls.Motion.Glow(glow, 0.16);
+        Controls.Motion.Replace(before, score);
     }
 
     private static string Spoken(ScoreTeam team) => team.Pts is { } pts ? $"{team.Name} {pts}" : team.Name;

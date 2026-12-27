@@ -132,6 +132,9 @@
                             <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.FetchResults, Mode=TwoWay}"
                                           IsEnabled="{x:Bind Settings.LiveScores, Mode=OneWay}" />
                         </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE8A7;" Title="Score popup" Description="Where it opens on the screen. You can always drag it elsewhere">
+                            <ComboBox x:Name="PopupBox" Style="{StaticResource Choice}" SelectionChanged="PopupBox_SelectionChanged" />
+                        </controls:SettingCard>
                     </StackPanel>
 
                     <StackPanel Style="{StaticResource Section}">

@@ -340,7 +340,8 @@ public sealed class LiveBoxTests : IDisposable
         Assert.Equal(("Q3 4:21", true, "LAL", 5, "BOS", 2), (card.Status, card.IsLive, card.Away.Abbr, card.Away.Pts, card.Home.Abbr, card.Home.Pts));
         Assert.Equal(("Luka Dončić", "5 pts \u00b7 7 reb \u00b7 4 ast"), (card.Away.Leader!.Name, card.Away.LeaderLine));
         Assert.Equal("2 pts", card.Home.LeaderLine); // the others weren't in the answer
-        Assert.False(card.Away.Lost || card.Home.Lost); // not over yet
+        Assert.False(card.Away.Lost || card.Home.Lost || card.IsOver); // not over yet
+        Assert.Equal((true, false), card.Scored(first));
 
         _fails = new HttpRequestException("no network");
         _clock.Now += TimeSpan.FromMinutes(4);
@@ -365,6 +366,7 @@ public sealed class LiveBoxTests : IDisposable
         var after = ScoreCard.From(vm)!;
         Assert.StartsWith("Final", after.Status);
         Assert.Equal((false, true, false), (after.IsLive, after.Home.Lost, after.Away.Lost));
+        Assert.Equal((false, true), (before.IsOver, after.IsOver));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
+using Pivot.Core.Layout;
 
 namespace Pivot.Core;
 
@@ -50,6 +51,8 @@ public sealed partial class AppSettings : ObservableObject
                 AiHelped = Math.Min(Tally(db.GetSetting("search.ai_helped")), AiAsked);
                 LiveScores = db.GetSetting("live.scores") != "false";
                 FetchResults = db.GetSetting("live.fetch_results") != "false";
+                PopupPlace = OneOf(PopupPlaces.All, db.GetSetting("live.popup_place"));
+                PopupLeftAt = PopupSpot.Parse(db.GetSetting("live.popup_left_at"));
                 FullBoxScores = db.GetSetting("app.full_box_scores") == "true";
                 StandingsView = OneOf(StandingsViews, db.GetSetting("app.standings_view"));
                 RosterView = OneOf(RosterViews, db.GetSetting("app.roster_view"));
@@ -104,6 +107,12 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Whether a sync starts when a live game ends.</summary>
     [ObservableProperty] public partial bool FetchResults { get; set; } = true;
 
+    /// <summary>Where the score popup opens, one of <see cref="PopupPlaces.All"/>.</summary>
+    [ObservableProperty] public partial string PopupPlace { get; set; } = PopupPlaces.Last;
+
+    /// <summary>Where the score popup was last dragged to; null until then. Remembered whatever <see cref="PopupPlace"/> is.</summary>
+    [ObservableProperty] public partial PopupSpot? PopupLeftAt { get; set; }
+
     /// <summary>Whether box scores open with every column, as if More stats had been clicked.</summary>
     [ObservableProperty] public partial bool FullBoxScores { get; set; }
 
@@ -128,6 +137,8 @@ public sealed partial class AppSettings : ObservableObject
         TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = true;
         PlayersRegularsOnly = FullBoxScores = false;
         Era = SeasonEra.All;
+        PopupLeftAt = null; // first: the place may move an open popup there
+        PopupPlace = PopupPlaces.Last;
     }
 
     partial void OnThemeChanged(string value) => Save("app.theme", value);
@@ -141,6 +152,8 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnAiHelpedChanged(int value) => Save("search.ai_helped", value.ToString(CultureInfo.InvariantCulture));
     partial void OnLiveScoresChanged(bool value) => Save("live.scores", value ? "true" : "false");
     partial void OnFetchResultsChanged(bool value) => Save("live.fetch_results", value ? "true" : "false");
+    partial void OnPopupPlaceChanged(string value) => Save("live.popup_place", value);
+    partial void OnPopupLeftAtChanged(PopupSpot? value) => Save("live.popup_left_at", value?.Text ?? "");
     partial void OnFullBoxScoresChanged(bool value) => Save("app.full_box_scores", value ? "true" : "false");
     partial void OnStandingsViewChanged(string value) => Save("app.standings_view", value);
     partial void OnRosterViewChanged(string value) => Save("app.roster_view", value);

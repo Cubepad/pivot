@@ -1,6 +1,6 @@
 # Score popup: place, scoring, closing and memory
 
-A plan; nothing here is built yet. It follows `2026-12-25-score-popup-design.md`.
+Parts 1 to 3 are built; part 4 is a plan. It follows `2026-12-25-score-popup-design.md`.
 
 ## 1. Where it opens
 
@@ -17,7 +17,7 @@ Behaviour:
 - The place is kept as a share of the free room (0 to 1 across, 0 to 1 down), not in pixels. A corner stays a corner after a change of resolution, scaling or taskbar, and the popup can never open off the screen.
 - At a fixed place it moves aside for mini players already there. Where it was left, it opens exactly there.
 
-Code: a `PopupPlaces` in `Pivot.Core/Layout` (place to share and back, with tests); two settings in `AppSettings`, `live.popup_place` and `live.popup_left_at`. Reset puts the first back and forgets the second. `ScoreWindow.ShowNear` asks for the place and saves it after a drag.
+Code: a `PopupPlaces` in `Pivot.Core/Layout` (place to share and back, with tests); `PopupSpot` for where it was left; two settings in `AppSettings`, `live.popup_place` and `live.popup_left_at`. Reset puts the first back and forgets the second. `ScoreWindow.ShowNear` asks for the place and saves it after a drag.
 
 ## 2. When a team scores
 
@@ -25,7 +25,7 @@ Code: a `PopupPlaces` in `Pivot.Core/Layout` (place to share and back, with test
 - The new score slides up into place as the old one leaves, about 0.3 seconds.
 - With animations off, in Pivot or in Windows, the row still lights up and goes out, without movement.
 - The light is a neutral tint of the text colour. The popup's background already carries both teams' colours, so a band in the team's colour would hardly show.
-- Only for points gained since the last look at the same live game. Not when the popup opens, switches games or comes back from "out of date", and not when a score is corrected downwards. If both teams scored in between, both rows light up.
+- Only for points gained since the last look at the same live game. Not in the first 5 seconds after the popup opens or switches games (the box score may be a basket ahead of the scoreboard), not after "out of date", and not when a score is corrected downwards. If both teams scored in between, both rows light up.
 - Scores are fetched every 15 to 30 seconds, so this follows the basket by that much, plus the feed's own delay.
 
 Code: `ScoreCard.Scored(before, after)` in the core decides which teams, with tests. `ScoreWindow` plays it, using `Motion`.

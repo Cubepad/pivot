@@ -61,16 +61,24 @@
                     <TextBlock x:Name="StatusText" Style="{StaticResource SmallStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
 
+                <!-- Lights up when the team scores. -->
+                <Border x:Name="AwayGlow" Grid.Row="1" Grid.ColumnSpan="4" Margin="-8,1" CornerRadius="{StaticResource ControlCornerRadius}" Opacity="0"
+                        Background="{ThemeResource TextFillColorPrimaryBrush}" IsHitTestVisible="False" />
                 <controls:TeamLogo x:Name="AwayLogo" Grid.Row="1" Size="28" VerticalAlignment="Center" />
                 <TextBlock x:Name="AwayAbbr" Grid.Row="1" Grid.Column="1" Margin="10,0,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="AwayBefore" Grid.Row="1" Grid.Column="2" Style="{StaticResource ScoreStyle}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock x:Name="AwayScore" Grid.Row="1" Grid.Column="2" Style="{StaticResource ScoreStyle}" />
                 <StackPanel Grid.Row="1" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="AwayLeader" Style="{StaticResource SmallStyle}" />
                     <TextBlock x:Name="AwayLine" Style="{StaticResource SmallStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
+                <!-- Lights up when the team scores. -->
+                <Border x:Name="HomeGlow" Grid.Row="2" Grid.ColumnSpan="4" Margin="-8,1" CornerRadius="{StaticResource ControlCornerRadius}" Opacity="0"
+                        Background="{ThemeResource TextFillColorPrimaryBrush}" IsHitTestVisible="False" />
                 <controls:TeamLogo x:Name="HomeLogo" Grid.Row="2" Size="28" VerticalAlignment="Center" />
                 <TextBlock x:Name="HomeAbbr" Grid.Row="2" Grid.Column="1" Margin="10,0,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="HomeBefore" Grid.Row="2" Grid.Column="2" Style="{StaticResource ScoreStyle}" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock x:Name="HomeScore" Grid.Row="2" Grid.Column="2" Style="{StaticResource ScoreStyle}" />
                 <StackPanel Grid.Row="2" Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="HomeLeader" Style="{StaticResource SmallStyle}" />

@@ -123,6 +123,7 @@ public sealed partial class MainWindow : Window
             e.Cancel = true;
             AppWindow.Hide();
         };
+        minis.MainIsHidden = () => !AppWindow.IsVisible;
         minis.AllClosed += () => DispatcherQueue.TryEnqueue(() => { if (!_closed && !AppWindow.IsVisible && !minis.AnyOpen) Close(); });
         minis.GameWanted += id =>
         {

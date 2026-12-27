@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Pivot.App.Controls;
 using Pivot.Core;
+using Pivot.Core.Layout;
 using Pivot.Core.StatSearch;
 using Pivot.Core.ViewModels;
 
@@ -32,6 +33,16 @@ public sealed partial class SettingsPage : Page
         Fill(StartBox, AppSettings.StartPages, p => p);
         Fill(StandingsBox, AppSettings.StandingsViews, v => v == "League" ? "Whole league" : v);
         Fill(RosterBox, AppSettings.RosterViews, v => v);
+        Fill(PopupBox, PopupPlaces.All, p => p switch
+        {
+            PopupPlaces.Last => "Where I left it",
+            "BottomCentre" => "Bottom centre",
+            "BottomLeft" => "Bottom left",
+            "TopRight" => "Top right",
+            "TopCentre" => "Top centre",
+            "TopLeft" => "Top left",
+            _ => "Bottom right",
+        });
         Fill(EraBox, Enum.GetValues<SeasonEra>(), e => AppSettings.Eras[(int)e]);
         Fill(SyncBox, AppSettings.SyncIntervals, m => m switch
         {
@@ -113,6 +124,7 @@ public sealed partial class SettingsPage : Page
         Select(StartBox, Settings.StartPage);
         Select(StandingsBox, Settings.StandingsView);
         Select(RosterBox, Settings.RosterView);
+        Select(PopupBox, Settings.PopupPlace);
         Select(EraBox, Settings.Era);
         Select(SyncBox, Settings.SyncEveryMinutes);
         _showing = false;
@@ -164,6 +176,11 @@ public sealed partial class SettingsPage : Page
     private void RosterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_showing && RosterBox.SelectedItem is ComboBoxItem { Tag: string view }) Settings.RosterView = view;
+    }
+
+    private void PopupBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_showing && PopupBox.SelectedItem is ComboBoxItem { Tag: string place }) Settings.PopupPlace = place;
     }
 
     private void EraBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -45,12 +45,16 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     private readonly Dictionary<string, Followed> _games = new();
     private DispatcherQueueTimer? _timer;
     private (ScoreWindow Window, string GameId)? _score;
+    private readonly PopupRest _rest = new();
 
     /// <summary>The score popup was clicked: its game's page is wanted.</summary>
     public event Action<string>? GameWanted;
 
     /// <summary>The last small window has closed.</summary>
     public event Action? AllClosed;
+
+    /// <summary>Whether the main window is closed, which with a small window open only hides it.</summary>
+    public Func<bool> MainIsHidden { get; set; } = () => false;
 
     /// <summary>A small window is open, whether or not it can be seen.</summary>
     public bool AnyOpen => _games.Count > 0;
@@ -88,9 +92,10 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             open.Window.BringBack();
             return;
         }
-        var taken = Taken();
         if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
-        var window = new ScoreWindow(settings, choices);
+        var window = new ScoreWindow(settings, choices, () => Taken(but: _score?.Window));
+        _rest.Touch();
+        window.Used += _rest.Touch;
         followed.Windows.Add(window);
         _score = (window, gameId);
         window.OpenWanted += id => GameWanted?.Invoke(id);
@@ -103,12 +108,13 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         };
         window.VisibilityChanged += (_, e) => { if (e.Visible) Tick(); };
         Render(followed);
-        window.ShowNear(near, taken);
+        window.ShowNear(near);
         Tick();
     }
 
     private void SwitchScore(string gameId)
     {
+        _rest.Touch();
         if (_score is not { } score || score.GameId == gameId) return;
         if (!_games.TryGetValue(gameId, out var followed)) followed = Follow(gameId);
         followed.Windows.Add(score.Window);
@@ -124,7 +130,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     }
 
     /// <summary>Where the open windows are.</summary>
-    private List<Place> Taken() => _games.Values.SelectMany(f => f.Windows).Where(w => w.Window.Visible).Select(w => w.Window.AppWindow)
+    private List<Place> Taken(IGameWindow? but = null) => _games.Values.SelectMany(f => f.Windows).Where(w => w.Window.Visible && w != but).Select(w => w.Window.AppWindow)
         .Select(w => new Place(w.Position.X, w.Position.Y, w.Size.Width, w.Size.Height)).ToList();
 
     private Followed Follow(string gameId)
@@ -140,7 +146,11 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             live.Changed += OnLiveChanged;
             _timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
             _timer.Interval = LiveBoxFeed.Interval;
-            _timer.Tick += (_, _) => Tick();
+            _timer.Tick += (_, _) =>
+            {
+                Tick();
+                CloseForgotten();
+            };
             _timer.Start();
         }
         return followed;
@@ -157,6 +167,12 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         _timer?.Stop();
         _timer = null;
         AllClosed?.Invoke();
+    }
+
+    /// <summary>A popup left open long after its game would keep Pivot running all night. A sync finishes first.</summary>
+    private void CloseForgotten()
+    {
+        if (_score is { } score && _rest.IsOver(DateTimeOffset.UtcNow, score.Window.IsOver && MainIsHidden()) && !shell.IsSyncing) score.Window.Close();
     }
 
     // ---- Following ----

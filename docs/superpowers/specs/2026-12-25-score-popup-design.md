@@ -25,4 +25,6 @@ Starting Pivot again while it is hidden, or open, brings back the one that runs.
 
 ## Not included
 
-Where the popup was is not remembered. Some full-screen games cover it.
+Some full-screen games cover it.
+
+Its place, what happens when a team scores and closing after the game: `2026-12-26-score-popup-improvements-design.md`.
