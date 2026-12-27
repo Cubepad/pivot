@@ -320,8 +320,8 @@ public class PerformanceScoreTests
     [Theory]
     [InlineData(6.04, "6.0", ScoreTier.Normal)]
     [InlineData(9.94, "9.9", ScoreTier.Normal)]
-    [InlineData(9.96, "10.0", ScoreTier.Ten)]
-    [InlineData(11.9, "10.0", ScoreTier.Ten)]
+    [InlineData(9.96, "10", ScoreTier.Ten)]
+    [InlineData(11.9, "10", ScoreTier.Ten)]
     [InlineData(12.0, "10+", ScoreTier.Legendary)]
     [InlineData(13.8, "10+", ScoreTier.Legendary)]
     public void Text_and_tier_agree(double score, string text, ScoreTier tier)
@@ -388,6 +388,19 @@ public class PerformanceScoreTests
         Assert.NotEmpty(StatQueryRunner.Run(db, StatQueryParser.Parse(db, "teams with the best performance score", today).Query).Rows);
         Assert.Equal("Legendary performances (10+)", StatNames.Describe(new StatCondition("SCORE", StatOp.AtLeast, 12)));
     }
+
+    [Theory]
+    [InlineData(3.0, false, ScoreStep.Plain)]
+    [InlineData(6.94, false, ScoreStep.Plain)]
+    [InlineData(6.96, false, ScoreStep.Seven)] // shown as 7.0
+    [InlineData(6.96, true, ScoreStep.Plain)] // shown as 6.96
+    [InlineData(7.94, false, ScoreStep.Seven)]
+    [InlineData(8.0, true, ScoreStep.Eight)]
+    [InlineData(9.94, false, ScoreStep.Nine)]
+    [InlineData(9.96, false, ScoreStep.Ten)]
+    [InlineData(12.0, false, ScoreStep.Legendary)]
+    [InlineData(10.0, true, ScoreStep.Nine)]
+    public void Each_whole_number_is_a_step(double score, bool average, ScoreStep step) => Assert.Equal(step, PerformanceScore.Step(score, average));
 
     [Fact]
     public void Compare_shows_the_average_score_in_every_view()

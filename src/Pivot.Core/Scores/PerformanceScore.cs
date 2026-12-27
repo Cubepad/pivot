@@ -6,6 +6,9 @@ namespace Pivot.Core.Scores;
 /// <summary>How a score is shown: on the red-to-blue scale, as a 10, or as the very rare 10+.</summary>
 public enum ScoreTier { Normal, Ten, Legendary }
 
+/// <summary>How much a badge makes of a score as it comes in: more from each whole number to the next.</summary>
+public enum ScoreStep { Plain, Seven, Eight, Nine, Ten, Legendary }
+
 /// <summary>
 /// A rating of one player's game, made to agree with Sofascore's. They don't publish their formula; this is what explains 9,700
 /// of their ratings of 432 players, from the end of 2025-26 and the start of 2026-27: 0.05 apart on average, of which about half
@@ -145,11 +148,24 @@ public static class PerformanceScore
     public static ScoreTier Tier(double score) =>
         Rounded(score) >= Legendary ? ScoreTier.Legendary : Rounded(score) >= Ten ? ScoreTier.Ten : ScoreTier.Normal;
 
-    /// <summary>"7.4", "10.0", "10+", or "–" without a score.</summary>
+    /// <summary>It goes by the number as it is shown. An average is no 10, whatever it is.</summary>
+    public static ScoreStep Step(double score, bool average = false)
+    {
+        if (!average && Tier(score) is var tier && tier != ScoreTier.Normal) return tier == ScoreTier.Ten ? ScoreStep.Ten : ScoreStep.Legendary;
+        return Math.Round(score, average ? 2 : 1, MidpointRounding.AwayFromZero) switch
+        {
+            >= 9 => ScoreStep.Nine,
+            >= 8 => ScoreStep.Eight,
+            >= 7 => ScoreStep.Seven,
+            _ => ScoreStep.Plain,
+        };
+    }
+
+    /// <summary>"7.4", "10", "10+", or "–" without a score.</summary>
     public static string Text(double? score) => score is not { } s || double.IsNaN(s) ? "–" : Tier(s) switch
     {
         ScoreTier.Legendary => "10+",
-        ScoreTier.Ten => "10.0",
+        ScoreTier.Ten => "10",
         _ => Rounded(s).ToString("0.0", CultureInfo.InvariantCulture),
     };
 

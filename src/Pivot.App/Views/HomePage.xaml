@@ -43,10 +43,14 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{x:Bind Rank}" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Right"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <Grid Grid.Column="1" ColumnSpacing="12" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <controls:TeamLogo TeamId="{x:Bind TeamId}" Season="{x:Bind Season}" Abbreviation="{x:Bind Abbreviation}" Size="28" VerticalAlignment="Center" />
-                        <TextBlock Text="{x:Bind Team}" FontSize="16" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Team}" FontSize="16" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                    </Grid>
                     <TextBlock Grid.Column="2" Text="{x:Bind views:HomePage.Record(Wins, Losses)}" FontSize="16" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" />
                 </Grid>
@@ -75,12 +79,16 @@
 
         <!-- Today's date and the headline on one line, then any error. -->
         <StackPanel Spacing="12" Padding="0,0,0,16">
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space8}">
+            <Grid ColumnSpacing="{StaticResource Space8}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <TextBlock x:Name="DateTextBlock" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Bottom" />
-                <TextBlock x:Name="HeadlineText" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Bottom"
+                <TextBlock x:Name="HeadlineText" Grid.Column="1" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Bottom"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"
                            TextWrapping="NoWrap" Margin="0,0,0,2" />
-            </StackPanel>
+            </Grid>
             <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
         </StackPanel>
 

@@ -35,7 +35,7 @@ internal static class SharePicture
     public static FrameworkElement StatLine(SavedPerformance p)
     {
         var numbers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 28 };
-        if (p.Score is { } score) numbers.Children.Add(new ScoreBadge { Score = score, Size = 26 });
+        if (p.Score is { } score) numbers.Children.Add(new ScoreBadge { IsStill = true, Score = score, Size = 26 });
         foreach (var (value, label) in new[] { (p.Pts.ToString(CultureInfo.CurrentCulture), "PTS"), (StatFormat.Count(p.Reb), "REB"), (StatFormat.Count(p.Ast), "AST") })
         {
             var name = Text(label, 14, Secondary);

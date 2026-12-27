@@ -14,7 +14,8 @@ public static class PreviewPlacement
     public static readonly TimeSpan CloseDuration = TimeSpan.FromMilliseconds(380);
 
     public const double WidthFactor = 2;
-    public const double MinWidth = 560;
+    /// <summary>Room for both top scorers side by side with a long name, the stats and the score.</summary>
+    public const double MinWidth = 640;
     public const double MaxWidth = 860;
     /// <summary>Room kept between the panel and the window's edges.</summary>
     public const double Margin = 12;

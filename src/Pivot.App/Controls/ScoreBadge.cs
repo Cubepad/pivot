@@ -11,6 +11,8 @@ namespace Pivot.App.Controls;
 /// <summary>
 /// A performance score: a dark tint of its colour with a clear edge (<see cref="ScoreColors"/>). A 10 blends softly from blue
 /// to purple; a 10+ is purple and, with <see cref="ShowLabel"/>, has the word "Legendary". Without a score (NaN) it is a plain dash.
+/// The first time a score comes into view on a page, its badge fades in while the number rises into place; from 7 on the
+/// badge climbs to it instead, with more to it at every whole number up to 10 (<see cref="ScoreClimb"/>).
 /// </summary>
 public sealed partial class ScoreBadge : UserControl
 {
@@ -30,6 +32,10 @@ public sealed partial class ScoreBadge : UserControl
     };
     private readonly TextBlock _label = new() { Text = "Legendary", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _box;
+    private double _shown = double.NaN; // the score it last moved for, or waits to
+    private bool _waiting; // for its place on screen
+    private ScoreClimb? _climb;
+    private object? _entering; // stands for the small movement that is on
 
     public ScoreBadge()
     {
@@ -38,7 +44,18 @@ public sealed partial class ScoreBadge : UserControl
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_text, Microsoft.UI.Xaml.FontNumeralAlignment.Tabular);
         _box = new Border { Child = _text, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4) };
         Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _box, _label } };
-        ActualThemeChanged += (_, _) => Update(); // the tints follow it
+        ActualThemeChanged += (_, _) =>
+        {
+            // The tints follow it. A climb starts again: a badge that comes into a page of the other theme is told so just as it begins.
+            var climbing = _climb != null;
+            Update();
+            if (climbing) ComeIn();
+        };
+        Unloaded += (_, _) =>
+        {
+            LayoutUpdated -= OnLayoutUpdated;
+            EndMotion();
+        };
         Update();
     }
 
@@ -54,32 +71,160 @@ public sealed partial class ScoreBadge : UserControl
     /// <summary>An average over games: two decimals, and never a 10+.</summary>
     public bool IsAverage { get => (bool)GetValue(IsAverageProperty); set => SetValue(IsAverageProperty, value); }
 
-    private void Update()
+    /// <summary>Whose score it is, where a page builds its badges again or changes their scores while it is open: each moves once. Without it the score itself tells them apart.</summary>
+    public string Key { get; set; } = "";
+
+    /// <summary>Never moves, for a picture.</summary>
+    public bool IsStill { get; set; }
+
+    /// <summary>The scores a page has brought in, how many are being climbed to, and the badges that came in together.</summary>
+    private sealed class PageScores
     {
-        var none = double.IsNaN(Score);
-        var tier = none ? ScoreTier.Normal : PerformanceScore.Tier(IsAverage ? Math.Min(Score, PerformanceScore.Ten) : Score);
-        var dark = ActualTheme != ElementTheme.Light;
+        public readonly HashSet<string> Shown = [];
+        public int Climbing;
+        public long Last;
+        public int Row;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, PageScores> Pages = new();
+    private const int AtOnce = 30; // more than a screen of them; any others just fade in
+
+    private void WaitForView(bool wait)
+    {
+        if (_waiting == wait) return;
+        _waiting = wait;
+        if (wait) EffectiveViewportChanged += OnViewportChanged;
+        else EffectiveViewportChanged -= OnViewportChanged;
+    }
+
+    /// <summary>Comes with the layout, so before the badge is drawn for the first time, and again as the page scrolls.</summary>
+    private void OnViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs e)
+    {
+        var (view, width, height) = (e.EffectiveViewport, _box.ActualWidth, _box.ActualHeight);
+        if (width <= 0 || height <= 0 || view.IsEmpty || view.Width <= 0) return;
+        // A 10 waits until all of it shows. The others start with their first bit: one that already shows may not vanish to come in.
+        var top = !IsAverage && Tier != ScoreTier.Normal;
+        if (top ? view.Top > 0.5 || view.Bottom < height - 0.5 || view.Left > 0.5 || view.Right < width - 0.5
+                : view.Top >= height || view.Bottom <= 0 || view.Left >= width || view.Right <= 0) return;
+        ComeIn();
+    }
+
+    /// <summary>A badge that changes its score where it stands hears of no new place, so it looks for itself once it is laid out.</summary>
+    private void OnLayoutUpdated(object? sender, object e)
+    {
+        LayoutUpdated -= OnLayoutUpdated;
+        if (!_waiting || XamlRoot?.Content is not { } root || _box.ActualWidth <= 0) return;
+        var at = _box.TransformToVisual(root).TransformBounds(new Windows.Foundation.Rect(0, 0, _box.ActualWidth, _box.ActualHeight));
+        if (at.Bottom > 0 && at.Right > 0 && at.Top < XamlRoot.Size.Height && at.Left < XamlRoot.Size.Width) ComeIn();
+    }
+
+    /// <summary>The badge's one movement for this score on this page.</summary>
+    private void ComeIn()
+    {
+        WaitForView(false);
+        if (IsStill || !Motion.Enabled) return;
+        DependencyObject page = this;
+        while (page is not Page && VisualTreeHelper.GetParent(page) is { } parent) page = parent;
+        var scores = Pages.GetOrCreateValue(page);
+        // The same average can stand in a heading and in a table.
+        var key = Key.Length > 0 ? Key : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Score:R} {Size}");
+        if (scores.Shown.Contains(key)) return;
+        // Those that come together follow each other down the page.
+        var now = Environment.TickCount64;
+        scores.Row = now - scores.Last < 60 ? scores.Row + 1 : 0;
+        scores.Last = now;
+        var wait = 80 + 25 * Math.Min(scores.Row, 14);
+        // Counted once it is over: a page can build its badges a second time before the first are even drawn.
+        var step = PerformanceScore.Step(Score, IsAverage);
+        if (step != ScoreStep.Plain && scores.Climbing < AtOnce)
+        {
+            scores.Climbing++;
+            _climb = new ScoreClimb(_box, _text, Score, IsAverage, step, ActualTheme != ElementTheme.Light, step >= ScoreStep.Ten ? 300 : wait, whole =>
+            {
+                scores.Climbing--;
+                _climb = null;
+                SizeBox();
+                if (whole) scores.Shown.Add(key);
+            });
+            return;
+        }
+        var entering = _entering = new object();
+        Motion.Settle(_box, _text, wait, () =>
+        {
+            if (_entering != entering) return; // cut short
+            _entering = null;
+            scores.Shown.Add(key);
+        });
+    }
+
+    private void EndMotion()
+    {
+        _climb?.End();
+        if (_entering == null) return;
+        _entering = null;
+        Motion.EndEnter(_box);
+        Motion.EndEnter(_text);
+    }
+
+    /// <summary>The sizes that follow the number's.</summary>
+    private void SizeBox()
+    {
+        // Close to a square. An average has two decimals, so slightly smaller type.
+        _text.FontSize = IsAverage && !double.IsNaN(Score) ? Size * 0.92 : Size;
+        _box.Height = Math.Round(Size * 1.8);
+        _box.MinWidth = Math.Round(Size * 2.05);
+        _box.Padding = new Thickness(Math.Round(Size * 0.15), 0, Math.Round(Size * 0.15), 0);
+    }
+
+    private ScoreTier Tier => double.IsNaN(Score) ? ScoreTier.Normal : PerformanceScore.Tier(IsAverage ? Math.Min(Score, PerformanceScore.Ten) : Score);
+
+    private ScoreLook Look
+    {
+        get
+        {
+            var dark = ActualTheme != ElementTheme.Light;
+            return Tier switch { ScoreTier.Legendary => ScoreColors.Legendary(dark), ScoreTier.Ten => ScoreColors.Ten(dark), _ => ScoreColors.Look(Score, dark) };
+        }
+    }
+
+    /// <summary>The number and its colours.</summary>
+    private void Paint()
+    {
         _text.Text = IsAverage ? PerformanceScore.AverageText(Score) : PerformanceScore.Text(Score);
-        _text.FontSize = Size;
-        _text.FontWeight = none ? FontWeights.Normal : FontWeights.SemiBold;
-        _box.Height = Math.Round(Size * 1.7);
-        _box.MinWidth = Math.Round(Size * 2.9);
-        _box.Padding = new Thickness(Math.Round(Size * 0.4), 0, Math.Round(Size * 0.4), 0);
-        _box.BorderThickness = new Thickness(none ? 0 : 1);
-        if (none)
+        if (double.IsNaN(Score))
         {
             _box.Background = null;
             _text.ClearValue(TextBlock.ForegroundProperty);
+            return;
         }
-        else
-        {
-            var look = tier switch { ScoreTier.Legendary => ScoreColors.Legendary(dark), ScoreTier.Ten => ScoreColors.Ten(dark), _ => ScoreColors.Look(Score, dark) };
-            _box.Background = tier == ScoreTier.Ten ? Blend(look.Fill, ScoreColors.TenEnd(dark)) : Solid(look.Fill);
-            (_box.BorderBrush, _text.Foreground) = (Solid(look.Edge), Solid(look.Text));
-        }
+        var look = Look;
+        _box.Background = Tier == ScoreTier.Ten ? Blend(look.Fill, ScoreColors.TenEnd(ActualTheme != ElementTheme.Light)) : Solid(look.Fill);
+        (_box.BorderBrush, _text.Foreground) = (Solid(look.Edge), Solid(look.Text));
+    }
+
+    private void Update()
+    {
+        _climb?.End();
+        var none = double.IsNaN(Score);
+        var tier = Tier;
+        var dark = ActualTheme != ElementTheme.Light;
+        Paint();
+        _text.FontWeight = none ? FontWeights.Normal : FontWeights.SemiBold;
+        SizeBox();
+        _box.BorderThickness = new Thickness(none ? 0 : 1);
         _label.Visibility = ShowLabel && tier == ScoreTier.Legendary ? Visibility.Visible : Visibility.Collapsed;
         _label.FontSize = Math.Max(12, Size * 0.6);
         _label.Foreground = Solid(ScoreColors.Legendary(dark).Text);
+
+        // A list hands its badges on as it scrolls: another score comes in again.
+        if (!_shown.Equals(Score))
+        {
+            EndMotion();
+            _shown = Score;
+            WaitForView(!none);
+            LayoutUpdated -= OnLayoutUpdated;
+            if (!none && IsLoaded) LayoutUpdated += OnLayoutUpdated;
+        }
 
         var spoken = IsAverage ? PerformanceScore.SpokenAverage(Score) : PerformanceScore.Spoken(Score);
         AutomationProperties.SetName(this, spoken);

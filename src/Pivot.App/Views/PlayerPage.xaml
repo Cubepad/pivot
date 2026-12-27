@@ -97,8 +97,9 @@
                     <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
 
                     <!-- Header: name, career span and Compare, full width -->
-                    <Border Style="{StaticResource CardStyle}">
-                        <Grid ColumnSpacing="16" RowSpacing="12" SizeChanged="Header_SizeChanged">
+                    <Border Style="{StaticResource CardStyle}" Padding="16">
+                        <!-- No RowSpacing: it would leave room under the photo for the rows only a narrow window uses. -->
+                        <Grid ColumnSpacing="16" SizeChanged="Header_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition x:Name="NameColumn" Width="*" />
@@ -135,7 +136,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <StackPanel x:Name="HeaderButtons" Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel x:Name="HeaderButtons" Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <Button x:Name="StarButton" Width="40" Height="32" Padding="0" VerticalAlignment="Center"
                                         Background="Transparent" BorderThickness="0" Click="StarButton_Click">
                                     <Grid x:Name="StarIcon">
@@ -186,11 +187,11 @@
                                     </Grid>
                                     <TextBlock x:Name="NoSeasonText" Text="No games"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <!-- Tiles wrap: at least 96 wide each (room for "Rebounds" and "61.2%"), at most eight in a row,
-                                         stretched to fill the row. -->
-                                    <ItemsRepeater x:Name="TilesRepeater" AutomationProperties.Name="Season averages">
+                                    <!-- Tiles wrap: at least 96 wide each (room for "Rebounds" and "61.2%"), eight in a row or, without
+                                         room for that, two rows of four (Tiles_SizeChanged), stretched to fill the row. -->
+                                    <ItemsRepeater x:Name="TilesRepeater" SizeChanged="Tiles_SizeChanged" AutomationProperties.Name="Season averages">
                                         <ItemsRepeater.Layout>
-                                            <UniformGridLayout MinItemWidth="96" MinColumnSpacing="8" MinRowSpacing="8"
+                                            <UniformGridLayout x:Name="TilesLayout" MinItemWidth="96" MinColumnSpacing="8" MinRowSpacing="8"
                                                                ItemsStretch="Fill" MaximumRowsOrColumns="8" />
                                         </ItemsRepeater.Layout>
                                         <ItemsRepeater.ItemTemplate>

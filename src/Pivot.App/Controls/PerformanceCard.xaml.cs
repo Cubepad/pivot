@@ -45,6 +45,9 @@ public sealed partial class PerformanceCard : UserControl
         AutomationProperties.SetName(Root, $"{p}, open game");
     }
 
+    /// <summary>"Legendary" fits beside the numbers only on a wider card; the purple 10+ says it on the others.</summary>
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e) => Badge.ShowLabel = e.NewSize.Width >= 430;
+
     private static void Go(string tag, object parameter) =>
         ((App)Application.Current).Services.GetRequiredService<Navigator>().Go(tag, parameter);
 

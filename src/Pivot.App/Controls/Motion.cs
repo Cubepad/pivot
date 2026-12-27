@@ -196,6 +196,28 @@ internal static class Motion
         Enter(now, dy: 16, delayMs: 80, durationMs: 300);
     }
 
+    /// <summary>A score badge coming in: it fades in while its number rises into place.</summary>
+    /// <param name="done">Runs when it is there. Not for a page that left before that: its animations end too.</param>
+    public static void Settle(UIElement box, UIElement number, int delayMs, Action done)
+    {
+        var compositor = ElementCompositionPreview.GetElementVisual(box).Compositor;
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        Enter(box, dy: 0, delayMs: delayMs, durationMs: 380);
+        Enter(number, dy: 10, delayMs: delayMs + 60, durationMs: 420);
+        batch.Completed += (_, _) => done();
+        batch.End();
+    }
+
+    /// <summary>Ends an <see cref="Enter"/> at once, with the element in its place.</summary>
+    public static void EndEnter(UIElement element)
+    {
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.StopAnimation("Translation");
+        visual.StopAnimation("Opacity");
+        visual.Opacity = 1;
+        visual.Properties.InsertVector3("Translation", Vector3.Zero);
+    }
+
     /// <summary>A quick swell and settle, for a toggle that was just pressed.</summary>
     public static void Pop(FrameworkElement element)
     {

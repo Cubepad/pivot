@@ -470,6 +470,9 @@ public sealed partial class PlayerPage : Page, IPageState
         if (e.ClickedItem is GameLogItem { GameId.Length: > 0 } game) _navigator.Go("Game", game.GameId);
     }
 
+    /// <summary>Eight tiles in one row or in two of four: seven and one would leave the last on its own.</summary>
+    private void Tiles_SizeChanged(object sender, SizeChangedEventArgs e) => TilesLayout.MaximumRowsOrColumns = e.NewSize.Width >= 8 * 96 + 7 * 8 ? 8 : 4;
+
     /// <summary>The score sits in the middle of the header while there is room beside the name, and on a line of its own when there isn't.</summary>
     private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -480,12 +483,14 @@ public sealed partial class PlayerPage : Page, IPageState
         Grid.SetRow(ScorePanel, narrow ? 1 : 0);
         Grid.SetColumn(ScorePanel, narrow ? 0 : 2);
         Grid.SetColumnSpan(ScorePanel, narrow ? 4 : 1);
+        ScorePanel.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
         // In the narrowest windows the buttons go below too, so the name has the whole width.
         var tight = e.NewSize.Width < 640;
         Grid.SetColumnSpan(NamePanel, tight ? 3 : 1);
         Grid.SetRow(HeaderButtons, tight ? 2 : 0);
         Grid.SetColumn(HeaderButtons, tight ? 0 : 3);
         Grid.SetColumnSpan(HeaderButtons, tight ? 4 : 1);
+        HeaderButtons.Margin = tight ? new Thickness(0, 12, 0, 0) : new Thickness(0, 0, 12, 0);
     }
 
     private void RenderStar()

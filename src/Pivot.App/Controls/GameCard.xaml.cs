@@ -108,6 +108,7 @@ public sealed partial class GameCard : UserControl
         LabelText.Margin = PopOut.Visibility == Visibility.Visible ? new Thickness(20, 0, 20, 0) : new Thickness(0); // clear of it
         BestPanel.Visibility = g.Best != null ? Visibility.Visible : Visibility.Collapsed;
         BestName.Text = g.Best?.Name ?? "";
+        BestBadge.Key = g.GameId;
         BestBadge.Score = g.Best?.Score ?? double.NaN;
 
         AutomationProperties.SetName(CardRoot, GameRows.AccessibleName(g));

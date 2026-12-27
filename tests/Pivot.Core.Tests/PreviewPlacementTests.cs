@@ -27,7 +27,7 @@ public class PreviewPlacementTests
     }
 
     [Theory]
-    [InlineData(200, 560)]
+    [InlineData(200, 640)]
     [InlineData(360, 720)]
     [InlineData(700, 860)]
     public void The_width_stays_between_its_limits(double card, double width) =>

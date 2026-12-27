@@ -105,6 +105,30 @@ public sealed partial class StandingsPage : Page, IPageState
         _scroll.Request(s.Scroll); // applied on Loaded; clamped when the list is shorter now
     }
 
+    private bool _narrow; // the last ten show as a record
+
+    /// <summary>Where the last ten results no longer fit as badges, the room kept for them goes to the team names.</summary>
+    private void HeaderRow_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 955;
+        if (narrow == _narrow) return;
+        _narrow = narrow;
+        ShareWidth(HeaderRow);
+        for (var i = 0; i < RowsList.Items.Count; i++)
+            if (RowsList.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: Grid row }) ShareWidth(row);
+    }
+
+    private void RowsList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.ItemContainer.ContentTemplateRoot is Grid row) ShareWidth(row);
+    }
+
+    private void ShareWidth(Grid row)
+    {
+        row.ColumnDefinitions[1].Width = _narrow ? new GridLength(6, GridUnitType.Star) : (GridLength)Resources["ColTeam"];
+        row.ColumnDefinitions[8].Width = _narrow ? new GridLength(1.7, GridUnitType.Star) : (GridLength)Resources["ColLast10"];
+    }
+
     public Visibility ShowWhenEmpty(bool isEmpty) => isEmpty ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility ShowWhenLoaded(bool isEmpty) => isEmpty ? Visibility.Collapsed : Visibility.Visible;

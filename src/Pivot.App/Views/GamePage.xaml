@@ -67,16 +67,16 @@
                         <!-- The margin leaves room for the last heading's hover shape. -->
                         <StackPanel HorizontalAlignment="Left" MinWidth="{x:Bind MinWidth}" Margin="8,0">
                             <Border BorderBrush="{x:Bind Accent}" BorderThickness="0,0,0,2" Padding="0,10,0,6">
-                            <controls:StatRowPanel MinName="182">
+                            <controls:StatRowPanel MinName="{x:Bind Look.MinName}" Widths="{x:Bind Look.Widths}">
                                 <TextBlock Text="Player" Style="{StaticResource StatHeaderTextStyle}" HorizontalAlignment="Left" />
                                 <Button Tag="SCORE" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
-                                <Button Tag="MIN" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="MIN" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind Look.Minutes}" />
                                 <Button Tag="PTS" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="REB" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="AST" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
                                 <Button Tag="FG" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
-                                <Button Tag="3PT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
-                                <Button Tag="PM" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" />
+                                <Button Tag="3PT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind Look.Threes}" />
+                                <Button Tag="PM" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind Look.PlusMinus}" />
                                 <Button Tag="FT" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="TS%" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
                                 <Button Tag="STL" Loading="SortHeader_Loading" Click="SortHeader_Click" Style="{StaticResource StatSortHeaderStyle}" Visibility="{x:Bind MoreVisibility}" />
@@ -90,22 +90,36 @@
                                     <DataTemplate x:DataType="views:BoxLineItem">
                                             <Border BorderBrush="{x:Bind RowBorderBrush}" BorderThickness="{x:Bind Border}"
                                                     AutomationProperties.Name="{x:Bind AutomationName}">
-                                            <controls:StatRowPanel MinName="182" MinHeight="38">
-                                                <Grid ColumnSpacing="6">
+                                            <controls:StatRowPanel MinName="{x:Bind Look.MinName}" Widths="{x:Bind Look.Widths}" MinHeight="38">
+                                                <!-- Margins, not ColumnSpacing: a hidden button must leave no gap. -->
+                                                <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <Button Grid.Column="2" Tag="{x:Bind}" Click="PopOut_Click" Visibility="{x:Bind LinkVisibility}"
+                                                    <Button Grid.Column="2" Tag="{x:Bind}" Click="PopOut_Click" Visibility="{x:Bind ButtonsVisibility}" Margin="6,0,0,0"
                                                             Style="{StaticResource SubtleButtonStyle}" Padding="0" Width="26" Height="24" VerticalAlignment="Center"
                                                             ToolTipService.ToolTip="Open in a mini window" AutomationProperties.Name="{x:Bind PopOutLabel}">
                                                         <FontIcon Glyph="&#xE8A7;" FontSize="12" />
                                                     </Button>
-                                                    <controls:SaveToggle Grid.Column="3" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
+                                                    <!-- In a compact table one button stands for the two others. -->
+                                                    <Button Grid.Column="2" Visibility="{x:Bind MenuVisibility}" Margin="4,0,0,0"
+                                                            Style="{StaticResource SubtleButtonStyle}" Padding="0" Width="26" Height="24" VerticalAlignment="Center"
+                                                            ToolTipService.ToolTip="More" AutomationProperties.Name="{x:Bind MenuLabel}">
+                                                        <Button.Flyout>
+                                                            <MenuFlyout>
+                                                                <MenuFlyoutItem Text="Add to Compare" Tag="{x:Bind}" Click="AddToCompare_Click" />
+                                                                <MenuFlyoutItem Text="Open in a mini window" Tag="{x:Bind}" Click="PopOut_Click" />
+                                                                <MenuFlyoutItem Text="Share as image" Tag="{x:Bind}" Click="ShareLine_Click" Visibility="{x:Bind SaveVisibility}" />
+                                                            </MenuFlyout>
+                                                        </Button.Flyout>
+                                                        <FontIcon Glyph="&#xE712;" FontSize="12" />
+                                                    </Button>
+                                                    <controls:SaveToggle Grid.Column="3" Margin="{x:Bind SaveMargin}" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
                                                                          Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
-                                                    <Button Content="+" Tag="{x:Bind}" Click="AddToCompare_Click" Visibility="{x:Bind LinkVisibility}"
+                                                    <Button Content="+" Tag="{x:Bind}" Click="AddToCompare_Click" Visibility="{x:Bind ButtonsVisibility}" Margin="0,0,6,0"
                                                             Padding="0" Width="26" Height="24" VerticalAlignment="Center" ToolTipService.ToolTip="Add to Compare"
                                                             AutomationProperties.Name="{x:Bind AddLabel}" />
                                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind PlayerId}" Click="PlayerLink_Click"
@@ -122,7 +136,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                            <TextBlock Text="{x:Bind ShownName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                             <TextBlock Grid.Column="1" Text="{x:Bind StarterMark}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center"
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                         </Grid>
@@ -131,21 +145,21 @@
                                                                FontSize="{x:Bind PlainNameSize}" FontWeight="{x:Bind Weight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
                                                 <Grid>
-                                                    <controls:ScoreBadge Score="{x:Bind Score}" HorizontalAlignment="Right" Visibility="{x:Bind LinkVisibility}" />
+                                                    <controls:ScoreBadge Score="{x:Bind Score}" Key="{x:Bind ScoreKey}" HorizontalAlignment="Right" Visibility="{x:Bind LinkVisibility}" />
                                                 </Grid>
-                                                <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Pts}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Reb}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Ast}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Fg}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Fg3}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind PlusMinus}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" />
-                                                <TextBlock Text="{x:Bind Ft}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Ts}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
-                                                <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind FoulsVisibility}" />
+                                                <TextBlock Text="{x:Bind Min}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind Look.Minutes}" />
+                                                <TextBlock Text="{x:Bind Pts}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Reb}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Ast}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Fg}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" />
+                                                <TextBlock Text="{x:Bind Fg3}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind Look.Threes}" />
+                                                <TextBlock Text="{x:Bind PlusMinus}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind Look.PlusMinus}" />
+                                                <TextBlock Text="{x:Bind Ft}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Ts}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Stl}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Blk}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Tov}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind MoreVisibility}" />
+                                                <TextBlock Text="{x:Bind Pf}" FontWeight="{x:Bind Weight}" FontSize="{x:Bind Look.NumberSize}" Style="{StaticResource StatNumberTextStyle}" Visibility="{x:Bind FoulsVisibility}" />
                                             </controls:StatRowPanel>
                                             </Border>
                                     </DataTemplate>
@@ -189,7 +203,7 @@
                                 <TextBlock x:Name="LabelTextBlock" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center"
                                            TextAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
                                 <!-- The two team blocks mirror each other around the score, so the score is exactly in the middle. -->
-                                <Grid ColumnSpacing="16">
+                                <Grid x:Name="HeaderTeams" ColumnSpacing="16" SizeChanged="HeaderTeams_SizeChanged">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -204,7 +218,7 @@
                                         </HyperlinkButton>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                        <StackPanel Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
+                                        <StackPanel x:Name="HeaderScores" Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
                                             <TextBlock x:Name="AwayScoreText" Style="{StaticResource HeaderScoreStyle}" />
                                             <TextBlock x:Name="SeparatorText" Style="{StaticResource HeaderScoreStyle}"
                                                        FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -390,7 +404,7 @@
                                                                                 <MenuFlyoutItem Text="Share as image" Tag="{x:Bind}" Click="ShareLine_Click" />
                                                                             </MenuFlyout>
                                                                         </Grid.ContextFlyout>
-                                                                        <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Size="16" Visibility="{x:Bind ScoreVisibility}" />
+                                                                        <controls:ScoreBadge Grid.Column="2" Score="{x:Bind Score}" Key="{x:Bind ScoreKey}" Size="16" Visibility="{x:Bind ScoreVisibility}" />
                                                                         <controls:SaveToggle Grid.Column="6" GameId="{x:Bind GameId}" PlayerId="{x:Bind PlayerId}"
                                                                                              Subject="{x:Bind SaveSubject}" Visibility="{x:Bind SaveVisibility}" VerticalAlignment="Center" />
                                                                         <controls:Headshot PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" Size="44"
@@ -425,15 +439,15 @@
                             </StackPanel>
                         </controls:ResponsiveColumns>
 
-                        <!-- Box score: one card per team, away first; side by side when both fit (the breakpoint is set in code). -->
+                        <!-- Box score: one card per team, away first; side by side when both fit, compact if need be (BoxScoreFit). -->
                         <StackPanel x:Name="BoxPanel" Spacing="12" Visibility="Collapsed">
                             <Grid ColumnSpacing="12">
                                 <TextBlock x:Name="BoxHint" TextWrapping="Wrap" VerticalAlignment="Center"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,0,112,0" />
                                 <ToggleButton x:Name="MoreButton" Content="More stats" HorizontalAlignment="Right" Click="MoreButton_Click"
-                                              ToolTipService.ToolTip="Free throws, steals, blocks, turnovers and fouls" />
+                                              ToolTipService.ToolTip="Every stat, with free throws, steals, blocks, turnovers and fouls" />
                             </Grid>
-                            <controls:ResponsiveColumns x:Name="BoxColumns" ColumnSpacing="16">
+                            <controls:ResponsiveColumns x:Name="BoxColumns" ColumnSpacing="16" SizeChanged="BoxColumns_SizeChanged">
                                 <ContentControl x:Name="AwayBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"
                                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Visibility="Collapsed" />
                                 <ContentControl x:Name="HomeBox" ContentTemplate="{StaticResource BoxTemplate}" IsTabStop="False"

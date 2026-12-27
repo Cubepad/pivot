@@ -51,27 +51,38 @@
                     <Grid MinHeight="92">
                         <controls:LineScoreTable x:Name="Quarters" />
                     </Grid>
+                    <!-- In a narrow panel the names are shortened, never the scores. -->
                     <Grid ColumnSpacing="24" MinHeight="48">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel x:Name="AwayTop" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                        <Grid x:Name="AwayTop" ColumnSpacing="12" HorizontalAlignment="Left" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <controls:Headshot x:Name="AwayShot" Size="44" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="AwayTopName" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="AwayTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="AwayTopName" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock x:Name="AwayTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </StackPanel>
-                            <controls:ScoreBadge x:Name="AwayTopScore" Size="16" />
-                        </StackPanel>
-                        <StackPanel x:Name="HomeTop" Grid.Column="1" Orientation="Horizontal" Spacing="12" Visibility="Collapsed">
+                            <controls:ScoreBadge x:Name="AwayTopScore" Grid.Column="2" Size="16" />
+                        </Grid>
+                        <Grid x:Name="HomeTop" Grid.Column="1" ColumnSpacing="12" HorizontalAlignment="Left" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <controls:Headshot x:Name="HomeShot" Size="44" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="HomeTopName" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock x:Name="HomeTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="HomeTopName" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock x:Name="HomeTopLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </StackPanel>
-                            <controls:ScoreBadge x:Name="HomeTopScore" Size="16" />
-                        </StackPanel>
+                            <controls:ScoreBadge x:Name="HomeTopScore" Grid.Column="2" Size="16" />
+                        </Grid>
                     </Grid>
                 </StackPanel>
             </ScrollViewer>

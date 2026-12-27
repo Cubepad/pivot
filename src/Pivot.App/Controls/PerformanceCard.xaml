@@ -6,7 +6,7 @@
     xmlns:controls="using:Pivot.App.Controls">
 
     <!-- Who (the photo on a tile of the team's colour), the three headline numbers, the shooting, and the game it was in. Filled in by Render. -->
-    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click">
+    <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" SizeChanged="Root_SizeChanged">
         <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -33,7 +33,7 @@
                 <controls:SaveToggle x:Name="Save" />
             </StackPanel>
             <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
-                <controls:ScoreBadge x:Name="Badge" Size="20" ShowLabel="True" />
+                <controls:ScoreBadge x:Name="Badge" Size="20" />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock x:Name="Pts" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
                     <TextBlock Text="PTS" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,5" />

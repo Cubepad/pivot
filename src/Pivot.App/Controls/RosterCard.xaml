@@ -8,7 +8,8 @@
 
     <!-- A player: photo, name and position, then the season's averages. Filled in by Render. -->
     <controls:Card x:Name="Root" IsClickable="True" Click="Root_Click" ToolTipService.ToolTip="Open player page">
-        <Grid ColumnSpacing="{StaticResource Space12}" RowSpacing="{StaticResource Space12}">
+        <!-- No RowSpacing: a player without games has no numbers, and would keep the room for them. -->
+        <Grid ColumnSpacing="{StaticResource Space12}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -35,7 +36,7 @@
                     Background="Transparent" BorderThickness="0" Click="Star_Click" ToolTipService.ToolTip="Remove from favourites">
                 <FontIcon Glyph="&#xE735;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
             </Button>
-            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="18">
+            <StackPanel x:Name="Numbers" Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="18" Margin="0,12,0,0">
                 <controls:ScoreBadge x:Name="Badge" Size="18" IsAverage="True" />
                 <StackPanel Orientation="Horizontal" Spacing="5">
                     <TextBlock x:Name="Pts" FontSize="24" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" />
@@ -50,7 +51,7 @@
                     <TextBlock Text="AST" Style="{StaticResource StatHeaderTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
                 </StackPanel>
             </StackPanel>
-            <TextBlock x:Name="Other" Grid.Row="2" Grid.ColumnSpan="3" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
+            <TextBlock x:Name="Other" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Typography.NumeralAlignment="Tabular" TextWrapping="Wrap"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
     </controls:Card>

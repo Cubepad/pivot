@@ -95,7 +95,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ScoreLabel" Text="Performance score" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                <controls:ScoreBadge x:Name="Badge" Grid.Column="1" Size="18" />
+                <controls:ScoreBadge x:Name="Badge" Grid.Column="1" Size="18" Key="live" />
                 <TextBlock Grid.Column="2" Text="True shooting" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" />
                 <TextBlock x:Name="TrueShooting" Grid.Column="3" Style="{StaticResource StatNumberTextStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </Grid>

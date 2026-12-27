@@ -13,6 +13,7 @@ using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Layout;
 using Pivot.Core.Live;
+using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Shots;
 using Pivot.Core.Stats;
@@ -31,8 +32,20 @@ public sealed record BoxLineItem(
     string Tov, string Pf, string Fg, string Fg3, string Ft, string Ts, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
-    string GameId = "", double Score = double.NaN)
+    string GameId = "", double Score = double.NaN, BoxLook? Look = null, string ShownName = "")
 {
+    public BoxLook Look { get; } = Look ?? BoxLook.Roomy;
+
+    public Visibility ButtonsVisibility => Look.Compact ? Visibility.Collapsed : LinkVisibility;
+
+    public Visibility MenuVisibility => Look.Compact ? LinkVisibility : Visibility.Collapsed;
+
+    public Thickness SaveMargin => new(Look.Compact ? 0 : 6, 0, 0, 0);
+
+    public string MenuLabel => $"More for {Name}";
+
+    public string ScoreKey => $"box {PlayerId}";
+
     public string SaveSubject => $"{Name}'s performance";
 
     public string PopOutLabel => $"Open {Name} in a mini window";
@@ -50,11 +63,35 @@ public sealed record BoxLineItem(
 /// <summary>One team's box score card. <see cref="Accent"/> is the team's game colour; <see cref="Band"/> its tinted header band.</summary>
 public sealed record BoxTeamItem(
     int TeamId, string Season, string Abbr, string Title, string OpenLabel, Brush Accent, Brush Band, IReadOnlyList<BoxLineItem> Lines,
-    Visibility MoreVisibility, double MinWidth, Visibility FoulsVisibility);
+    Visibility MoreVisibility, double MinWidth, Visibility FoulsVisibility, BoxLook Look);
+
+/// <summary>The sizes of a roomy or a compact box score (<see cref="BoxScoreFit"/>). The header and the rows share them.</summary>
+public sealed record BoxLook(BoxScoreFit Fit, bool Saves)
+{
+    public static readonly BoxLook Roomy = new(default, true);
+
+    public bool Compact => Fit.Compact;
+
+    public double MinName => BoxScoreFit.NameOf(Compact, Saves);
+
+    public IReadOnlyList<double> Widths => BoxScoreFit.ColumnsOf(Compact);
+
+    public double NumberSize => Compact ? 14 : 16;
+
+    public Visibility Minutes => Shown(BoxHidden.Minutes);
+
+    public Visibility Threes => Shown(BoxHidden.Threes);
+
+    public Visibility PlusMinus => Shown(BoxHidden.PlusMinus);
+
+    private Visibility Shown(BoxHidden column) => Fit.Hidden.HasFlag(column) ? Visibility.Collapsed : Visibility.Visible;
+}
 
 /// <summary>One of a team's top scorers.</summary>
 public sealed record LeaderItem(int PlayerId, string Name, string Pts, string Reb, string Ast, string OpenLabel, string AutomationName, string GameId, double Score)
 {
+    public string ScoreKey => $"top {PlayerId}";
+
     public string SaveSubject => $"{Name}'s performance";
 
     public string PopOutLabel => $"Open {Name} in a mini window";
@@ -83,12 +120,6 @@ public sealed record LeadersItem(int TeamId, string Season, string Abbr, string 
 
 public sealed partial class GamePage : Page, IPageState
 {
-    private const int MainCells = 8;
-    private const int AllCells = 14;
-    // A box score card's own padding and border around its columns.
-    private const double BoxPadding = 34;
-    // The name shares its column with three buttons. The template has the same number.
-    private const double BoxName = 182;
     // Everything on the overview except the chart: header, tabs, quarter scores, the chart card's text and the gaps.
     private const double OverviewWithoutChart = 535;
     private const double LabelHeight = 40;
@@ -122,7 +153,6 @@ public sealed partial class GamePage : Page, IPageState
         PlaysKind.SelectedItem = AllPlays;
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
-        SetBoxBreakpoint();
         _follow = DispatcherQueue.CreateTimer();
         _follow.Interval = LiveBoxFeed.Interval;
         // The shell and the live scores outlive this page: listen to them only while loaded.
@@ -155,7 +185,6 @@ public sealed partial class GamePage : Page, IPageState
             _note.Stop();
         };
         MoreButton.IsChecked = services.GetRequiredService<AppSettings>().FullBoxScores;
-        SetBoxBreakpoint();
         // The bands and accents are built for one theme: build them again when it changes.
         ActualThemeChanged += (_, _) => RenderBox();
     }
@@ -192,7 +221,6 @@ public sealed partial class GamePage : Page, IPageState
         PlaysKind.SelectedItem = _playFilter.ScoringOnly ? ScoringPlays : AllPlays;
         RenderPlays();
         MoreButton.IsChecked = s.More;
-        SetBoxBreakpoint();
         RenderBox();
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         _scroll.Request(s.Scroll);
@@ -289,6 +317,20 @@ public sealed partial class GamePage : Page, IPageState
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>In a narrow window the score and the logos are smaller, so the teams' names keep room beside them.</summary>
+    private void HeaderTeams_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 480;
+        HeaderTeams.ColumnSpacing = HeaderScores.Spacing = narrow ? 8 : 16;
+        AwayLogo.Size = HomeLogo.Size = narrow ? 48 : 64;
+        SaveGameToggle.ShowLabel = !narrow;
+        foreach (var text in new[] { AwayScoreText, SeparatorText, HomeScoreText })
+        {
+            if (narrow) text.FontSize = 36;
+            else text.ClearValue(TextBlock.FontSizeProperty);
+        }
+    }
 
     private void RenderHeader()
     {
@@ -435,10 +477,14 @@ public sealed partial class GamePage : Page, IPageState
     {
         var game = ViewModel.Game;
         var theme = ActualTheme;
-        var more = Visible(MoreButton.IsChecked == true);
-        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, Sorted)).ToList();
+        var more = MoreButton.IsChecked == true;
+        var saves = SaveId(game).Length > 0;
+        BoxColumns.Breakpoint = BoxScoreFit.Breakpoint(more, fouls: !saves, saves);
+        _boxFit = FitBox();
+        var names = _boxFit.ShortNames ? ShortNames.Of(ViewModel.Teams.SelectMany(t => t.Starters.Concat(t.Bench)).Select(r => r.Name)) : null;
+        var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, Sorted, _boxFit, names)).ToList();
         BoxHint.Text = ViewModel.Teams.Any(t => t.StartersKnown) ? "G, F and C mark the starters. Click a heading to sort." : "Click a heading to sort.";
-        if (teams.Count > 0 && SaveId(game).Length == 0) BoxHint.Text += " Performance scores are for the game so far and settle once it is over.";
+        if (teams.Count > 0 && !saves) BoxHint.Text += " Performance scores are for the game so far and settle once it is over.";
         foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
         {
             place.Content = i < teams.Count ? teams[i] : null;
@@ -447,7 +493,8 @@ public sealed partial class GamePage : Page, IPageState
         foreach (var heading in _headings) FillHeading(heading);
     }
 
-    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, Visibility more, PlayerSort sort)
+    private static BoxTeamItem TeamItem(BoxTeam team, GameSummary? game, ElementTheme theme, bool more, PlayerSort sort, BoxScoreFit fit,
+        IReadOnlyDictionary<string, string>? names)
     {
         var season = game?.Season ?? "";
         // The game's colours, so the two teams stay distinct; a team that isn't in the game keeps its own.
@@ -466,16 +513,18 @@ public sealed partial class GamePage : Page, IPageState
         var bandBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, fill.R, fill.G, fill.B));
 
         var gameId = SaveId(game);
+        var saves = gameId.Length > 0;
+        var look = new BoxLook(fit, saves);
         var starters = team.StartersKnown ? team.Starters.Select(p => p.PlayerId).ToHashSet() : [];
         var lines = sort.Order(team.Starters.Concat(team.Bench))
-            .Select(r => Line(r, totals: false, accentBrush, more, gameId, starters.Contains(r.PlayerId))).ToList();
-        lines.Add(Line(team.Totals, totals: true, accentBrush, more, gameId));
+            .Select(r => Line(r, totals: false, accentBrush, Visible(more), gameId, look, names?.GetValueOrDefault(r.Name) ?? r.Name, starters.Contains(r.PlayerId))).ToList();
+        lines.Add(Line(team.Totals, totals: true, accentBrush, Visible(more), gameId, look, team.Totals.Name));
         var title = string.IsNullOrEmpty(team.Name) ? team.Abbr : team.Name;
-        return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, more,
-            StatRowMath.MinWidth(more == Visibility.Visible ? AllCells : gameId.Length > 0 ? MainCells : MainCells + 1, BoxName), gameId.Length > 0 ? more : Visibility.Visible);
+        return new BoxTeamItem(team.TeamId, season, team.Abbr, title, $"{title}, team page", accentBrush, bandBrush, lines, Visible(more),
+            fit.MinWidth(more, fouls: !saves, saves), Visible(more || !saves), look);
     }
 
-    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, bool starter = false)
+    private static BoxLineItem Line(BoxRow r, bool totals, Brush accent, Visibility more, string gameId, BoxLook look, string shownName, bool starter = false)
     {
         static string N(int? v) => StatFormat.Count(v);
         var ts = r.Ts is { } share ? (100 * share).ToString("0.0", CultureInfo.InvariantCulture) : "\u2014";
@@ -490,7 +539,7 @@ public sealed partial class GamePage : Page, IPageState
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
-            starter ? $"{r.Name}, started at {Place(r.Position)}" : r.Name, more, gameId, r.Score ?? double.NaN);
+            starter ? $"{r.Name}, started at {Place(r.Position)}" : r.Name, more, gameId, r.Score ?? double.NaN, look, shownName);
     }
 
     private static string Place(string position) => position.Length == 0 ? "tip-off" : char.ToUpperInvariant(position[0]) switch
@@ -770,17 +819,21 @@ public sealed partial class GamePage : Page, IPageState
         ShowShots();
     }
 
-    private void MoreButton_Click(object sender, RoutedEventArgs e)
+    private void MoreButton_Click(object sender, RoutedEventArgs e) => RenderBox();
+
+    private BoxScoreFit _boxFit;
+
+    /// <summary>Roomy until the page has a width; <see cref="BoxColumns_SizeChanged"/> then sees to it before anything is drawn.</summary>
+    private BoxScoreFit FitBox()
     {
-        SetBoxBreakpoint();
-        RenderBox();
+        var saves = SaveId(ViewModel.Game).Length > 0;
+        return BoxColumns.ActualWidth <= 0 ? default : BoxScoreFit.For(BoxColumns.ActualWidth, MoreButton.IsChecked == true, fouls: !saves, saves, Sorted.Key);
     }
 
-    private int CellCount => MoreButton.IsChecked == true ? AllCells : MainCells;
-
-    /// <summary>The two box scores go side by side from the width at which both show every column.</summary>
-    private void SetBoxBreakpoint() =>
-        BoxColumns.Breakpoint = 2 * (StatRowMath.MinWidth(CellCount, BoxName) + BoxPadding) + BoxColumns.ColumnSpacing;
+    private void BoxColumns_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width && FitBox() != _boxFit) RenderBox();
+    }
 
     /// <summary>The columns fill the card, and scroll sideways only below their minimum width.</summary>
     private void BoxScroll_SizeChanged(object sender, SizeChangedEventArgs e)
