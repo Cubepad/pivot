@@ -4,7 +4,7 @@ Every play of a game, in a list on the Overview.
 
 ## Behaviour
 
-- The plays are on the left. The quarter scores, the game flow and, under it, the leaders are on the right. The list is as tall as the right side and scrolls by itself. In a narrow window it comes last.
+- The plays are on the left. The quarter scores, the leaders and, under them, the game flow are on the right. The list is as tall as the right side and scrolls by itself. In a narrow window it comes last.
 - All plays or only the scoring ones, of everyone or one player, of the game or one quarter or overtime. The filters go together. A player's plays are all they had a part in: also their assists, and coming on and off.
 - The latest first, from the end of the game back to the tip-off. While a game is on, new plays come in without moving a reader who has scrolled.
 - Back brings the filters back.

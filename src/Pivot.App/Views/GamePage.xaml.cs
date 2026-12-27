@@ -596,7 +596,7 @@ public sealed partial class GamePage : Page, IPageState
         var plays = ViewModel.Plays;
         var show = plays.Count > 0 || ViewModel.PlaysLoading || ViewModel.PlaysMessage is not null;
         PlaysCard.Visibility = Visible(show);
-        // Beside the plays there is no room for the leaders next to the chart: they go under it.
+        // Beside the plays there is no room for the leaders next to the chart: they go above it.
         FlowColumns.Breakpoint = show ? double.PositiveInfinity : 960;
         PlaysBusy.IsActive = ViewModel.PlaysLoading && plays.Count == 0;
         PlaysKind.Visibility = PlaysPickers.Visibility = PlaysList.Visibility = Visible(plays.Count > 0);
@@ -844,10 +844,14 @@ public sealed partial class GamePage : Page, IPageState
 
     private void ContentScroll_SizeChanged(object sender, SizeChangedEventArgs e) => FitChart();
 
+    private void LeadersCard_SizeChanged(object sender, SizeChangedEventArgs e) => FitChart();
+
     private void FitChart()
     {
         var rest = OverviewWithoutChart + (LabelTextBlock.Visibility == Visibility.Visible ? LabelHeight : 0)
             + (ArenaPanel.Visibility == Visibility.Visible ? ArenaHeight : 0);
+        // Above the chart, not beside it, the leaders take from its height.
+        if (LeadersCard.Visibility == Visibility.Visible && LeadersCard.ActualWidth > FlowColumns.ActualWidth - 1) rest += LeadersCard.ActualHeight + FlowColumns.RowSpacing;
         if (ContentScroll.ActualHeight > 0) FlowArea.Height = Math.Clamp(ContentScroll.ActualHeight - rest, 280, 560);
     }
 
