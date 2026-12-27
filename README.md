@@ -10,7 +10,7 @@ A native Windows app. Free, with no account and no ads.
 
 </div>
 
-![Pivot in dark mode: a live Thunder and Pelicans game with a chart of the lead, a mini window following Jared McCain's shots and stats, and Stephen Curry's page behind them](docs/images/hero.png)
+![Pivot in dark mode: a live Grizzlies and Clippers game with its plays, best players and a chart of the lead, a mini window following Cam Spencer's shots and stats, and Stephen Curry's page behind them](docs/images/hero.png)
 
 The numbers have always been out there, but often in pages that feel like spreadsheets. Pivot keeps every season on your own PC, so pages open right away, comparing players takes a couple of clicks, and it still works when you're offline.
 
@@ -20,7 +20,7 @@ The numbers have always been out there, but often in pages that feel like spread
 
 Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings. Milestone watch lists who is about to reach a round number, such as *"12 points from 25,000"*.
 
-![Home, with live scores for two favourite teams and the latest lines from four favourite players](docs/images/home.png)
+![Home, with the latest and next game of two favourite teams, the latest lines from four favourite players and the milestone watch](docs/images/home.png)
 
 ### Follow games live
 
@@ -30,7 +30,7 @@ Any player in a box score opens in a mini window that stays on top of your other
 
 The button in the corner of a game's card, today's or live, keeps its score in a small window, with each team's top scorer, and lights up the team that scores, with who did it. It opens where you left it, or in the corner picked in Settings. Close Pivot and it stays; close it too and Pivot stops running. When another game gets close in its last minutes, or once this one is over, a line in it names a game to switch to with a click; each can be switched off in Settings. Left open after the final, it closes itself after half an hour.
 
-![A live Pacers and Suns game with both teams' shots, and a mini window on top with Devin Booker's shots and stats](docs/images/live.png)
+![A live Grizzlies and Clippers game with both teams' shots, and on top of it a mini window with Brandon Ingram's shots and stats and the small score window](docs/images/live.png)
 
 ### Compare players
 
@@ -48,13 +48,13 @@ Type a question like *"40 point games with 10 rebounds this season"* and get a t
 
 Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time. The box score puts both teams side by side where they fit, and in a smaller window shows fewer stats rather than squeezing them; **More stats** brings back the rest.
 
-![A Mavericks win over the Warriors, with the score by quarter, a chart of the lead and each team's best players](docs/images/game.png)
+![A Mavericks win over the Kings, with every play, the score by quarter, each team's best players and a chart of the lead](docs/images/game.png)
 
 ### Follow a whole season
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/player.png" alt="Luka Dončić's player page, with season averages, league ranks and a bar for every game"></td>
+    <td width="50%"><img src="docs/images/player.png" alt="Luka Dončić's player page, with season averages, league ranks, awards and a bar for every game"></td>
     <td width="50%"><img src="docs/images/shots.png" alt="Stephen Curry's shot chart for the season, coloured by how he shoots from each spot compared with the league"></td>
   </tr>
   <tr>
@@ -83,7 +83,7 @@ There are also team pages with rosters and splits, saved games and comparisons, 
 
 ## The performance score
 
-Pivot gives each player's game a mark out of 10, built to agree with Sofascore's ratings. Checked against more than 9,000 of them, 97 in 100 are within 0.1. Everyone starts at 6, and everything in the box score moves it: baskets, assists, rebounds, steals and blocks up, missed shots, turnovers and fouls down.
+Pivot gives each player's game a mark out of 10. Everyone starts at 6, and everything in the box score moves it: baskets, assists, rebounds, steals and blocks up, missed shots, turnovers and fouls down.
 
 The same numbers in fewer minutes are worth more, and so are those in a game where nobody else did much. Plus-minus counts a little. A big night, like 40 points or 12 assists, gets a little on top, and very bad shooting costs extra.
 
