@@ -28,7 +28,7 @@ While a game is on, its page keeps up with it: the score, every player's stats a
 
 Any player in a box score opens in a mini window that stays on top of your other windows, with their shots by quarter, stats, true shooting and performance score. Open one for each player you're watching.
 
-The button in the corner of a game's card, today's or live, keeps its score in a small window, with each team's top scorer, and lights up the team that scores, with who did it. It opens where you left it, or in the corner picked in Settings. Close Pivot and it stays; close it too and Pivot stops running. Left open after the final, it closes itself after half an hour.
+The button in the corner of a game's card, today's or live, keeps its score in a small window, with each team's top scorer, and lights up the team that scores, with who did it. It opens where you left it, or in the corner picked in Settings. Close Pivot and it stays; close it too and Pivot stops running. When another game gets close in its last minutes, or once this one is over, a line in it names a game to switch to with a click; each can be switched off in Settings. Left open after the final, it closes itself after half an hour.
 
 ![A live Pacers and Suns game with both teams' shots, and a mini window on top with Devin Booker's shots and stats](docs/images/live.png)
 
@@ -46,7 +46,7 @@ Type a question like *"40 point games with 10 rebounds this season"* and get a t
 
 ### See how a game went
 
-Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time.
+Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time. The box score puts both teams side by side where they fit, and in a smaller window shows fewer stats rather than squeezing them; **More stats** brings back the rest.
 
 ![A Mavericks win over the Warriors, with the score by quarter, a chart of the lead and each team's best players](docs/images/game.png)
 
@@ -79,7 +79,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
   </tr>
 </table>
 
-There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes. A stat line, shot chart or comparison can be copied or saved as a picture to share.
+There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes, with a colour of your choice for buttons, links and windows. A stat line, shot chart or comparison can be copied or saved as a picture to share.
 
 ## The performance score
 
@@ -87,7 +87,7 @@ Pivot gives each player's game a mark out of 10, built to agree with Sofascore's
 
 The same numbers in fewer minutes are worth more, and so are those in a game where nobody else did much. Plus-minus counts a little. A big night, like 40 points or 12 assists, gets a little on top, and very bad shooting costs extra.
 
-An ordinary game is about 6.9, the best player of a season averages around 8.5, and a 10 is rare: about 20 in a regular season.
+An ordinary game is about 6.9, the best player of a season averages around 8.5, and a 10 is rare: about 20 in a regular season. The badges show it too: the higher the score, the more there is to see as its number counts up, and a 10 has an ending of its own.
 
 Scores start in 1983-84. Before that, too much of the box score went unrecorded to be fair. Anything that wasn't recorded shows as a dash, never as a zero.
 
@@ -113,7 +113,7 @@ Your stats, favourites and searches stay on your PC. Pivot goes online only to f
 |---|---|
 | App | C#, .NET 10, WinUI 3 (Windows App SDK) |
 | Storage | SQLite, on your PC |
-| Tests | xUnit, more than 1,600 of them |
+| Tests | xUnit, more than 1,700 of them |
 
 ```
 src/Pivot.App      the windows, pages and controls
