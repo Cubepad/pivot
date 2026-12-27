@@ -135,6 +135,15 @@
                         <controls:SettingCard Glyph="&#xE8A7;" Title="Score popup" Description="Where it opens on the screen. You can always drag it elsewhere">
                             <ComboBox x:Name="PopupBox" Style="{StaticResource Choice}" SelectionChanged="PopupBox_SelectionChanged" />
                         </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xEA8F;" Title="Close games in the popup"
+                                              Description="Mention another game that is within 5 points in its last 5 minutes">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.CloseGames, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind Settings.LiveScores, Mode=OneWay}" />
+                        </controls:SettingCard>
+                        <controls:SettingCard Glyph="&#xE893;" Title="Next game in the popup"
+                                              Description="After the final, offer a game that is on or still to come today">
+                            <ToggleSwitch Style="{StaticResource Switch}" IsOn="{x:Bind Settings.NextGame, Mode=TwoWay}" />
+                        </controls:SettingCard>
                     </StackPanel>
 
                     <StackPanel Style="{StaticResource Section}">

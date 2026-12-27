@@ -245,4 +245,95 @@ public class PopupTests
         Assert.False(Ask(rule, 10));
         Assert.True(rule.IsDue(_now, true));
     }
+
+    // ---- Mentioning another game ----
+
+    private HintGame On(string id, string text, int away, int home, bool favourite = false) =>
+        new(new(id, $"{id} {away}-{home}", text), new(id, text.StartsWith("Final", StringComparison.Ordinal), away, home, text), null, favourite);
+
+    private HintGame ToCome(string id, double hours, bool favourite = false) => new(new(id, id, "20:00"), null, _now.AddHours(hours), favourite);
+
+    private string Look(PopupHints hints, bool isOver, params HintGame[] games) =>
+        hints.Look(games, "Mine", isOver, _now) is { } h ? $"{h.Label} {h.GameId}" : "";
+
+    [Theory]
+    [InlineData("Q4 5:00", true)]
+    [InlineData("Q4 0:07", true)]
+    [InlineData("End of Q4", true)]
+    [InlineData("OT1 5:00", true)]
+    [InlineData("End of OT2", true)]
+    [InlineData("Q4 5:01", false)]
+    [InlineData("Q4 12:00", false)]
+    [InlineData("Q3 1:00", false)]
+    [InlineData("End of Q3", false)]
+    [InlineData("Half-time", false)]
+    [InlineData("Q4", false)]
+    [InlineData("Final", false)]
+    public void The_last_minutes(string text, bool late) => Assert.Equal(late, PopupHints.IsLate(text));
+
+    [Fact]
+    public void A_close_game_is_mentioned_until_it_is_decided()
+    {
+        var hints = new PopupHints();
+        Assert.Equal("", Look(hints, false, On("Mine", "Q4 1:00", 90, 90), On("A", "Q3 1:00", 80, 80), On("B", "Q4 3:00", 90, 96), ToCome("C", 1)));
+        Assert.Equal("Close game B", Look(hints, false, On("B", "Q4 2:40", 91, 96)));
+        Assert.Equal("Close game B", Look(hints, false, On("B", "Q4 2:10", 91, 99))); // not away and back with every basket
+        Assert.Equal("", Look(hints, false, On("B", "Q4 1:50", 91, 100)));
+        Assert.Equal("", Look(hints, false, On("B", "Q4 1:30", 92, 100)));
+        Assert.Equal("Close game B", Look(hints, false, On("B", "Q4 0:50", 97, 100)));
+        Assert.Equal("", Look(hints, false, On("B", "Final", 99, 100)));
+    }
+
+    [Fact]
+    public void Of_several_close_games_the_favourites_go_first_and_the_one_mentioned_stays()
+    {
+        HintGame a = On("A", "Q4 3:00", 90, 94), b = On("B", "Q4 3:00", 90, 91), mine = On("C", "Q4 3:00", 90, 95, favourite: true);
+        Assert.Equal("Close game B", Look(new(), false, a, b));
+        Assert.Equal("Close game C", Look(new(), false, a, b, mine));
+        var hints = new PopupHints();
+        Assert.Equal("Close game A", Look(hints, false, a));
+        Assert.Equal("Close game A", Look(hints, false, a, b, mine));
+        hints.Hide("A");
+        Assert.Equal("Close game C", Look(hints, false, a, b, mine));
+    }
+
+    [Fact]
+    public void After_the_final_it_offers_a_game_that_is_on_and_then_one_to_come()
+    {
+        HintGame far = On("A", "Q2 3:00", 50, 70), near = On("B", "Q1 3:00", 20, 22), later = ToCome("C", 2), soon = ToCome("D", 1), mine = ToCome("E", 3, favourite: true);
+        Assert.Equal("", Look(new(), false, far, near, later));
+        Assert.Equal("On now B", Look(new(), true, far, near, later));
+        Assert.Equal("On now A", Look(new(), true, far with { IsFavourite = true }, near));
+        Assert.Equal("Next D", Look(new(), true, later, soon));
+        Assert.Equal("Next E", Look(new(), true, later, soon, mine));
+        Assert.Equal("Close game F", Look(new(), true, near, On("F", "OT1 2:00", 110, 111)));
+        Assert.Equal("", Look(new(), true, On("Mine", "Final", 99, 90), On("G", "Final", 80, 90), ToCome("H", -1)));
+    }
+
+    [Fact]
+    public void Either_can_be_switched_off()
+    {
+        HintGame close = On("A", "Q4 3:00", 90, 91), later = ToCome("B", 1);
+        HintKind? Kind(bool isOver, bool closeOn, bool nextOn, params HintGame[] games) => new PopupHints().Look(games, "Mine", isOver, _now, closeOn, nextOn)?.Kind;
+        Assert.Null(Kind(false, false, true, close));
+        Assert.Equal(HintKind.On, Kind(true, false, true, close, later)); // still a game that is on
+        Assert.Equal(HintKind.Close, Kind(true, true, false, close, later));
+        Assert.Null(Kind(true, true, false, later));
+        Assert.Null(Kind(true, false, false, close, later));
+    }
+
+    [Fact]
+    public void Another_copy_of_Pivot_mentions_the_same_game_and_keeps_quiet_about_the_same_ones()
+    {
+        HintGame a = On("A", "Q4 3:00", 90, 97), b = On("B", "Q4 3:00", 90, 91), c = On("C", "Q4 3:00", 90, 90);
+        var hints = new PopupHints();
+        hints.Hide("C");
+        Look(hints, false, On("A", "Q4 3:20", 90, 95), c);
+        var next = new PopupHints();
+        next.GoOn(hints.State);
+        Assert.Equal("Close game A", Look(next, false, a, b, c));
+        next = new();
+        next.GoOn(new PopupHints().State);
+        Assert.Equal("Close game C", Look(next, false, a, b, c));
+    }
 }

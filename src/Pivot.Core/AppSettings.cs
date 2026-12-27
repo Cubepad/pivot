@@ -52,6 +52,8 @@ public sealed partial class AppSettings : ObservableObject
                 LiveScores = db.GetSetting("live.scores") != "false";
                 FetchResults = db.GetSetting("live.fetch_results") != "false";
                 PopupPlace = OneOf(PopupPlaces.All, db.GetSetting("live.popup_place"));
+                CloseGames = db.GetSetting("live.close_games") != "false";
+                NextGame = db.GetSetting("live.next_game") != "false";
                 PopupLeftAt = PopupSpot.Parse(db.GetSetting("live.popup_left_at"));
                 FullBoxScores = db.GetSetting("app.full_box_scores") == "true";
                 StandingsView = OneOf(StandingsViews, db.GetSetting("app.standings_view"));
@@ -113,6 +115,12 @@ public sealed partial class AppSettings : ObservableObject
     /// <summary>Where the score popup was last dragged to; null until then. Remembered whatever <see cref="PopupPlace"/> is.</summary>
     [ObservableProperty] public partial PopupSpot? PopupLeftAt { get; set; }
 
+    /// <summary>Whether the score popup mentions another game that is close near its end.</summary>
+    [ObservableProperty] public partial bool CloseGames { get; set; } = true;
+
+    /// <summary>Whether the score popup offers another game once its own is over.</summary>
+    [ObservableProperty] public partial bool NextGame { get; set; } = true;
+
     /// <summary>Whether box scores open with every column, as if More stats had been clicked.</summary>
     [ObservableProperty] public partial bool FullBoxScores { get; set; }
 
@@ -134,7 +142,7 @@ public sealed partial class AppSettings : ObservableObject
     public void Reset()
     {
         (Theme, Colour, StartPage, StandingsView, RosterView, SyncEveryMinutes) = (Themes[0], Colours[0], StartPages[0], StandingsViews[0], RosterViews[0], 0);
-        TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = true;
+        TeamColours = Animations = GamePreviews = OnDeviceAi = LiveScores = FetchResults = CloseGames = NextGame = true;
         PlayersRegularsOnly = FullBoxScores = false;
         Era = SeasonEra.All;
         PopupLeftAt = null; // first: the place may move an open popup there
@@ -154,6 +162,8 @@ public sealed partial class AppSettings : ObservableObject
     partial void OnFetchResultsChanged(bool value) => Save("live.fetch_results", value ? "true" : "false");
     partial void OnPopupPlaceChanged(string value) => Save("live.popup_place", value);
     partial void OnPopupLeftAtChanged(PopupSpot? value) => Save("live.popup_left_at", value?.Text ?? "");
+    partial void OnCloseGamesChanged(bool value) => Save("live.close_games", value ? "true" : "false");
+    partial void OnNextGameChanged(bool value) => Save("live.next_game", value ? "true" : "false");
     partial void OnFullBoxScoresChanged(bool value) => Save("app.full_box_scores", value ? "true" : "false");
     partial void OnStandingsViewChanged(string value) => Save("app.standings_view", value);
     partial void OnRosterViewChanged(string value) => Save("app.roster_view", value);

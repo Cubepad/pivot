@@ -8,7 +8,8 @@ namespace Pivot.App;
 /// <summary>The score popup as one copy of Pivot hands it to the next.</summary>
 /// <param name="OverSince">Since when it has been left alone after its game, see <see cref="Pivot.Core.Live.PopupRest"/>.</param>
 /// <param name="IsLive">The game has a live score, which the next copy must have too before it shows itself.</param>
-internal sealed record PopupState(string GameId, Place At, DateTimeOffset? OverSince, bool IsLive);
+/// <param name="Hints">What it knows of the other games it mentions, see <see cref="Pivot.Core.Live.PopupHints.State"/>.</param>
+internal sealed record PopupState(string GameId, Place At, DateTimeOffset? OverSince, bool IsLive, string Hints);
 
 /// <summary>
 /// Pivot starting itself again as the score popup alone. The new copy prepares its popup and says so; told to go on, it shows it over
@@ -22,9 +23,9 @@ internal sealed record LightRestart(PopupState Popup, string Name)
     /// <summary>What this copy was started for; null for an ordinary start.</summary>
     public static LightRestart? From(string[] args)
     {
-        if (args is not [_, Flag, var game, var x, var y, var w, var h, var over, var live, var name]) return null;
+        if (args is not [_, Flag, var game, var x, var y, var w, var h, var over, var live, var hints, var name]) return null;
         return Number(x) is { } px && Number(y) is { } py && Number(w) is { } pw && Number(h) is { } ph
-            ? new(new(game, new(px, py, pw, ph), long.TryParse(over, CultureInfo.InvariantCulture, out var s) ? DateTimeOffset.FromUnixTimeSeconds(s) : null, live == "live"), name)
+            ? new(new(game, new(px, py, pw, ph), long.TryParse(over, CultureInfo.InvariantCulture, out var s) ? DateTimeOffset.FromUnixTimeSeconds(s) : null, live == "live", hints), name)
             : null;
 
         static int? Number(string s) => int.TryParse(s, CultureInfo.InvariantCulture, out var n) ? n : null;
@@ -43,7 +44,7 @@ internal sealed record LightRestart(PopupState Popup, string Name)
         foreach (var arg in new[]
         {
             Flag, popup.GameId, Text(at.X), Text(at.Y), Text(at.Width), Text(at.Height),
-            popup.OverSince is { } over ? Text(over.ToUnixTimeSeconds()) : "-", popup.IsLive ? "live" : "-", name,
+            popup.OverSince is { } over ? Text(over.ToUnixTimeSeconds()) : "-", popup.IsLive ? "live" : "-", popup.Hints, name,
         }) start.ArgumentList.Add(arg);
         using var process = Process.Start(start);
         if (process is null) return false;

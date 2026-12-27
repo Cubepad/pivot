@@ -50,13 +50,19 @@ public sealed class SettingsTests : IDisposable
     {
         var s = new AppSettings(Open);
         Assert.Equal(("Last", null), (s.PopupPlace, s.PopupLeftAt));
+        Assert.True(s.CloseGames && s.NextGame);
+        s.CloseGames = false;
+        Assert.Equal((false, true), (new AppSettings(Open).CloseGames, new AppSettings(Open).NextGame));
+        s.NextGame = false;
         var spot = new Pivot.Core.Layout.PopupSpot(0.25, 1, 960, 520);
         (s.PopupPlace, s.PopupLeftAt) = ("TopLeft", spot);
         var again = new AppSettings(Open);
         Assert.Equal(("TopLeft", spot), (again.PopupPlace, again.PopupLeftAt));
+        Assert.False(again.CloseGames || again.NextGame);
         again.Reset();
         var reset = new AppSettings(Open);
         Assert.Equal(("Last", null), (reset.PopupPlace, reset.PopupLeftAt));
+        Assert.True(reset.CloseGames && reset.NextGame);
     }
 
     [Fact]

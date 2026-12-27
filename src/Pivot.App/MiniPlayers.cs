@@ -27,8 +27,9 @@ public interface IGameWindow
 /// once however many are open. They go on while the main window is minimised or closed; the app ends with the last of them.
 /// </summary>
 /// <param name="choices">The games the popup's menu offers.</param>
+/// <param name="today">The day's games, for the one the popup mentions.</param>
 public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService shots, ShellViewModel shell, LiveScores live, AppSettings settings,
-    Func<IReadOnlyList<ScoreChoice>> choices)
+    Func<IReadOnlyList<ScoreChoice>> choices, Func<IReadOnlyList<HintGame>> today)
 {
     private static readonly TimeSpan AskAgain = TimeSpan.FromMinutes(2);
 
@@ -46,6 +47,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     private DispatcherQueueTimer? _timer;
     private (ScoreWindow Window, string GameId)? _score;
     private readonly PopupRest _rest = new();
+    private readonly PopupHints _hints = new();
 
     /// <summary>The score popup was clicked: its game's page is wanted.</summary>
     public event Action<string>? GameWanted;
@@ -98,6 +100,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         var (window, followed) = NewScore(gameId);
         _rest.Touch();
         Render(followed);
+        Mention();
         window.ShowNear(near);
         Tick();
     }
@@ -111,8 +114,15 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         _score = (window, gameId);
         window.OpenWanted += id => GameWanted?.Invoke(id);
         window.SwitchWanted += SwitchScore;
+        window.HintHidden += id =>
+        {
+            _hints.Hide(id);
+            Mention();
+        };
+        settings.PropertyChanged += OnSettingChanged;
         window.Closed += (_, _) =>
         {
+            settings.PropertyChanged -= OnSettingChanged;
             if (_score is not { } score) return;
             _score = null;
             Leave(score.GameId, _games[score.GameId], window);
@@ -124,15 +134,17 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     /// <summary>The popup as another copy of Pivot could take it over: only when it is the one small window, and nobody is using it.</summary>
     internal PopupState? OnlyScore() =>
         _score is { } score && score.Window.Visible && !score.Window.InUse && _games.Values.Sum(f => f.Windows.Count) == 1
-            ? new(score.GameId, score.Window.At, _rest.Since, live.Games.ContainsKey(score.GameId)) : null;
+            ? new(score.GameId, score.Window.At, _rest.Since, live.Games.ContainsKey(score.GameId), _hints.State) : null;
 
     /// <summary>Makes the popup of another copy of Pivot, not shown yet. False when it couldn't show what that one does.</summary>
     internal async Task<bool> PrepareAsync(PopupState popup)
     {
         var (_, followed) = NewScore(popup.GameId);
         _rest.GoOn(popup.OverSince);
+        _hints.GoOn(popup.Hints);
         await Task.WhenAny(FillAsync(), Task.Delay(TimeSpan.FromSeconds(6)));
         Render(followed);
+        Mention();
         return !popup.IsLive || live.Games.ContainsKey(popup.GameId);
 
         async Task FillAsync()
@@ -155,6 +167,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         _score = (score.Window, gameId);
         Leave(score.GameId, _games[score.GameId], score.Window); // after the new game is there, or it would be the last one
         Render(followed);
+        Mention();
         Tick();
     }
 
@@ -183,6 +196,7 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
             _timer.Tick += (_, _) =>
             {
                 Tick();
+                Mention();
                 CloseForgotten();
             };
             _timer.Start();
@@ -201,6 +215,19 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
         _timer?.Stop();
         _timer = null;
         AllClosed?.Invoke();
+    }
+
+    private void OnSettingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AppSettings.CloseGames) or nameof(AppSettings.NextGame)) Mention();
+    }
+
+    /// <summary>Has the popup mention another game worth switching to, if there is one now.</summary>
+    private void Mention()
+    {
+        if (_score is not { } score) return;
+        try { score.Window.ShowHint(_hints.Look(today(), score.GameId, score.Window.IsOver, DateTimeOffset.UtcNow, settings.CloseGames, settings.NextGame)); }
+        catch (Exception ex) { App.Log(ex, "Looking for another game for the score popup failed"); }
     }
 
     /// <summary>A popup left open long after its game would keep Pivot running all night. A sync finishes first.</summary>
@@ -229,7 +256,11 @@ public sealed class MiniPlayers(Func<GameViewModel> newGame, ShotChartService sh
     /// <summary>A game that was live may have its result now.</summary>
     private void OnSyncCompleted(object? sender, EventArgs e) => ForEach(g => g.Refresh());
 
-    private void OnLiveChanged(object? sender, EventArgs e) => ForEach(g => g.ShowLive());
+    private void OnLiveChanged(object? sender, EventArgs e)
+    {
+        ForEach(g => g.ShowLive());
+        Mention();
+    }
 
     private void ForEach(Action<GameViewModel> act)
     {

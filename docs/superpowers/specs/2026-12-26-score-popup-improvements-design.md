@@ -1,6 +1,6 @@
 # Score popup: place, scoring, closing and memory
 
-All four parts are built. It follows `2026-12-25-score-popup-design.md`.
+All five parts are built. It follows `2026-12-25-score-popup-design.md`.
 
 ## 1. Where it opens
 
@@ -105,6 +105,21 @@ Run on 26 December as a separate installed app with a copy of the data, and as t
 - In the new copy the popup often wasn't on top of other windows although `IsAlwaysOnTop` said so. The first trial missed it, as nothing lay under the popup. Switching it off and on once the window is shown repairs it; checked with a green window underneath.
 - A `DispatcherQueueTimer` that nothing holds on to can stop. Both timers are fields.
 
+## 5. Another game
+
+A slim line in the popup names one other game: a label, the teams with their score, and the time. A click puts that game in the popup, and the small cross stops this game from being mentioned again until Pivot is closed.
+
+- **Close game**: another game is within 5 points in the last 5 minutes of the fourth quarter, or in overtime. It lights up once when it appears. It stays until the game is 9 points apart or over, so it doesn't come and go with every basket.
+- **On now**, only when the popup's own game is over: a game that is being played, the closest one first.
+- **Next**, only when none is on: the next game today. One that should have started over half an hour ago is left out.
+- A favourite team's game goes first in each. A game that is mentioned stays while it qualifies.
+- Two switches in Settings, under Live scores, both on by default: **Close games in the popup** and **Next game in the popup** (On now and Next). They work at once on an open popup.
+- The score never moves. In the lower half of the screen the line is above it and the window grows upwards; in the upper half it is below. The remembered place is that of the score alone.
+- The restart as the popup alone takes along which game is mentioned and which were dismissed.
+- No extra traffic: the scoreboard that is fetched anyway has every game.
+
+Code: `PopupHints` in the core decides, with tests. `MiniPlayers` asks it every 15 seconds and when scores or the two settings (`live.close_games`, `live.next_game`) change. `ScoreWindow.ShowHint` shows it.
+
 ## Order
 
 1. Commit what exists. The popup and today's plays and performance score work are both uncommitted and share `App.xaml.cs`, `AppServices.cs`, `GamePage` and `README.md`.
@@ -119,4 +134,4 @@ Run on 26 December as a separate installed app with a copy of the data, and as t
 
 ## Not included
 
-A helper program, player alerts, several popups, opening by itself for a favourite team. A setting for the 30 minutes.
+A helper program, player alerts, several popups, more stats in the popup, opening by itself for a favourite team. A setting for the 30 minutes.

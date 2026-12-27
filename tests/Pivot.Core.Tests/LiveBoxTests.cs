@@ -5,6 +5,7 @@ using Pivot.Core.Charts;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
 using Pivot.Core.Live;
+using Pivot.Core.Teams;
 using Pivot.Core.Shots;
 using Pivot.Core.Tests.Fakes;
 using Pivot.Core.ViewModels;
@@ -404,6 +405,15 @@ public sealed class LiveBoxTests : IDisposable
 
         Assert.Equal([new ScoreChoice("G1", "LAL 5 \u2013 BOS 2", "Q3 4:21"), new ScoreChoice("G0", "BOS \u2013 LAL", "02:30")],
             Choices(new LiveGame("G1", false, 5, 2, "Q3 4:21")));
+        IReadOnlyList<HintGame> Hints(params LiveGame[] live) =>
+            PopupHints.Games(db, live.ToDictionary(g => g.GameId), Tip, TimeZoneInfo.Utc, CultureInfo.InvariantCulture);
+        var on = new LiveGame("G1", false, 5, 2, "Q3 4:21");
+        Assert.Equal([on, null], Hints(on).Select(g => g.Live));
+        Assert.Equal(Tip.AddHours(2), Hints(on)[1].TipOff);
+        Assert.False(Hints(on)[1].IsFavourite);
+        FavouriteTeams.Set(db, Lal, true);
+        Assert.True(Hints(on)[1].IsFavourite);
+
         db.UpsertGames([new Game("G1", "2024-25", "Regular Season", day, Bos, Lal, 100, 110)]);
         Assert.Equal(new ScoreChoice("G1", "LAL 110 \u2013 BOS 100", "Final"), Choices()[0]);
     }

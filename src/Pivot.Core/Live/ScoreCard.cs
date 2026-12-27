@@ -66,12 +66,17 @@ public static class ScorePopups
 
     /// <summary>The day's games by tip-off, with their scores so far.</summary>
     public static IReadOnlyList<ScoreChoice> Choices(PivotDb db, IReadOnlyDictionary<string, LiveGame> live, DateTimeOffset now, TimeZoneInfo zone, CultureInfo culture) =>
-        db.GetGamesOn(Day(now)).OrderBy(g => g.StartUtc ?? DateTimeOffset.MaxValue).ThenBy(g => g.GameId, StringComparer.Ordinal).Select(g =>
-        {
-            var played = GameStatusText.Played(g);
-            var on = played ? null : live.GetValueOrDefault(g.GameId);
-            var (away, home) = (g.AwayPts ?? on?.AwayPts, g.HomePts ?? on?.HomePts);
-            var teams = away is null || home is null ? $"{g.AwayAbbr} \u2013 {g.HomeAbbr}" : $"{g.AwayAbbr} {away} \u2013 {g.HomeAbbr} {home}";
-            return new ScoreChoice(g.GameId, teams, played ? "Final" : on?.Text ?? GameStatusText.Unplayed(g, zone, culture));
-        }).ToList();
+        Day(db, now).Select(g => Choice(g, live, zone, culture)).ToList();
+
+    internal static IEnumerable<GameSummary> Day(PivotDb db, DateTimeOffset now) =>
+        db.GetGamesOn(Day(now)).OrderBy(g => g.StartUtc ?? DateTimeOffset.MaxValue).ThenBy(g => g.GameId, StringComparer.Ordinal);
+
+    internal static ScoreChoice Choice(GameSummary g, IReadOnlyDictionary<string, LiveGame> live, TimeZoneInfo zone, CultureInfo culture)
+    {
+        var played = GameStatusText.Played(g);
+        var on = played ? null : live.GetValueOrDefault(g.GameId);
+        var (away, home) = (g.AwayPts ?? on?.AwayPts, g.HomePts ?? on?.HomePts);
+        var teams = away is null || home is null ? $"{g.AwayAbbr} \u2013 {g.HomeAbbr}" : $"{g.AwayAbbr} {away} \u2013 {g.HomeAbbr} {home}";
+        return new ScoreChoice(g.GameId, teams, played ? "Final" : on?.Text ?? GameStatusText.Unplayed(g, zone, culture));
+    }
 }

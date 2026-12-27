@@ -32,11 +32,17 @@
                 <Setter Property="Background" Value="Transparent" />
             </Style>
         </Grid.Resources>
+        <!-- The line about another game goes into the first row or the last, on the side where the window has room to grow. -->
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-        <controls:TeamSurfaceLayer x:Name="Surface" />
+        <controls:TeamSurfaceLayer x:Name="Surface" Grid.RowSpan="3" />
 
         <!-- The whole window is one button, which also drags it. -->
-        <Button x:Name="OpenButton" Click="OpenButton_Click" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+        <Button x:Name="OpenButton" Grid.Row="1" Click="OpenButton_Click" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Stretch" Padding="14,8,14,10" BorderThickness="0" CornerRadius="0">
             <Button.Resources>
                 <StaticResource x:Key="ButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
@@ -98,7 +104,7 @@
         </Button>
 
         <!-- Seen while the window is pointed at, or has the keyboard. -->
-        <StackPanel x:Name="Tools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" Opacity="0"
+        <StackPanel x:Name="Tools" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,4,0" Opacity="0"
                     GotFocus="Tools_FocusChanged" LostFocus="Tools_FocusChanged">
             <Button x:Name="MenuButton" Style="{StaticResource ToolStyle}" Click="MenuButton_Click" AutomationProperties.Name="Other games" ToolTipService.ToolTip="Other games">
                 <FontIcon Glyph="&#xE712;" FontSize="12" />
@@ -107,5 +113,36 @@
                 <FontIcon Glyph="&#xE711;" FontSize="10" />
             </Button>
         </StackPanel>
+
+        <!-- Another game that is close, or the next one once this one is over. A click puts it in the popup. -->
+        <Grid x:Name="Hint" Grid.Row="2" Height="32" Visibility="Collapsed" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="HintGlow" Grid.ColumnSpan="2" Background="{ThemeResource TextFillColorPrimaryBrush}" Opacity="0" IsHitTestVisible="False" />
+            <Button x:Name="HintButton" Click="HintButton_Click" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                    Padding="14,0,8,0" BorderThickness="0" CornerRadius="0" AutomationProperties.LiveSetting="Polite" ToolTipService.ToolTip="Show this game here">
+                <Button.Resources>
+                    <StaticResource x:Key="ButtonBackground" ResourceKey="SubtleFillColorTransparentBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleFillColorSecondaryBrush" />
+                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+                </Button.Resources>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="HintLabel" Style="{StaticResource SmallStyle}" FontWeight="SemiBold" />
+                    <TextBlock x:Name="HintTeams" Grid.Column="1" Style="{StaticResource SmallStyle}" />
+                    <TextBlock x:Name="HintStatus" Grid.Column="2" Style="{StaticResource SmallStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </Button>
+            <Button x:Name="HideHintButton" Grid.Column="1" Margin="0,0,4,0" Style="{StaticResource ToolStyle}" Click="HideHintButton_Click"
+                    AutomationProperties.Name="Don't mention this game" ToolTipService.ToolTip="Don't mention this game">
+                <FontIcon Glyph="&#xE711;" FontSize="10" />
+            </Button>
+        </Grid>
     </Grid>
 </Window>

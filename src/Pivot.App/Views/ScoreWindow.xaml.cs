@@ -22,7 +22,7 @@ namespace Pivot.App.Views;
 /// </summary>
 public sealed partial class ScoreWindow : Window, IGameWindow
 {
-    private const double Wide = 320, High = 136;
+    private const double Wide = 320, High = 136, HintHigh = 32;
     private const int DragAfter = 5; // pixels: less is a click with an unsteady hand
 
     private readonly AppSettings _settings;
@@ -37,6 +37,8 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     private ScoreCard? _card;
     private DateTimeOffset _gameSince; // when the game it shows was put in it
     private AppWindow? _near;
+    private PopupHint? _hint; // the other game it mentions
+    private bool _hintAbove;
 
     /// <param name="choices">The games the menu offers.</param>
     /// <param name="others">Where the other small windows are.</param>
@@ -80,7 +82,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
             {
                 if (root.RasterizationScale == _scale) return; // dragged to a screen with another scaling
                 _scale = root.RasterizationScale;
-                AppWindow.Resize(new(Pixels(Wide), Pixels(High)));
+                AppWindow.Resize(new(Pixels(Wide), Pixels(High) + HintPixels));
             };
         };
     }
@@ -90,7 +92,10 @@ public sealed partial class ScoreWindow : Window, IGameWindow
     /// <summary>The game was clicked.</summary>
     public event Action<string>? OpenWanted;
 
-    /// <summary>Another game was picked in the menu.</summary>
+    /// <summary>The other game it mentions shouldn't be mentioned again.</summary>
+    public event Action<string>? HintHidden;
+
+    /// <summary>Another game was picked in the menu, or the one it mentions was clicked.</summary>
     public event Action<string>? SwitchWanted;
 
     /// <summary>Somebody pointed at it, moved it or opened its menu.</summary>
@@ -122,8 +127,21 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         StayOnTop();
     }
 
-    /// <summary>Where it is now.</summary>
-    public Place At => new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+    /// <summary>Where the score is now: the window without the line about another game.</summary>
+    public Place At => new(AppWindow.Position.X, AppWindow.Position.Y + (_hintAbove ? HintPixels : 0), AppWindow.Size.Width, AppWindow.Size.Height - HintPixels);
+
+    private int HintPixels => _hint is null ? 0 : Pixels(HintHigh);
+
+    /// <summary>Puts the score here. The line about another game goes above it in the lower half of the screen and below it in the upper
+    /// one, so there is always room and the score itself stays where it is when the line comes or goes.</summary>
+    private void Lay(Place at)
+    {
+        var area = Area(DisplayArea.GetFromPoint(new(at.X + at.Width / 2, at.Y + at.Height / 2), DisplayAreaFallback.Nearest));
+        _hintAbove = _hint is not null && at.Y + at.Height / 2 > area.Y + area.Height / 2;
+        Grid.SetRow(Hint, _hintAbove ? 0 : 2);
+        Hint.BorderThickness = _hintAbove ? new(0, 0, 0, 1) : new(0, 1, 0, 0);
+        AppWindow.MoveAndResize(new(at.X, at.Y - (_hintAbove ? HintPixels : 0), at.Width, at.Height + HintPixels));
+    }
 
     /// <summary>Pointed at, being moved or with its menu open: not the moment to replace it.</summary>
     public bool InUse => _pointerOver || _menuOpen || _pressed is not null;
@@ -159,7 +177,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         var window = WinRT.Interop.WindowNative.GetWindowHandle(this);
         _near = AppWindow;
         AppWindow.Move(new(at.X, at.Y)); // onto that screen first, so its scaling counts
-        AppWindow.MoveAndResize(new(at.X, at.Y, at.Width, at.Height));
+        Lay(at);
         Set(NoTransitions, 1);
         Set(Cloak, 1);
         AppWindow.Show(activateWindow: false);
@@ -183,7 +201,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         AppWindow.Move(new(area.X, area.Y)); // onto that screen first, so its scaling counts
         var place = left is { } spot ? spot.On(area, Pixels(Wide), Pixels(High))
             : PopupPlaces.Next(last ? PopupPlaces.BottomRight : _settings.PopupPlace, area, Pixels(Wide), Pixels(High), Pixels(8), _others());
-        AppWindow.MoveAndResize(new(place.X, place.Y, place.Width, place.Height));
+        Lay(place);
     }
 
     private static Place Area(DisplayArea screen) => new(screen.WorkArea.X, screen.WorkArea.Y, screen.WorkArea.Width, screen.WorkArea.Height);
@@ -248,7 +266,7 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         _moved = false;
         Used?.Invoke();
         var area = Area(DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest));
-        _settings.PopupLeftAt = PopupSpot.Of(area, new(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height));
+        _settings.PopupLeftAt = PopupSpot.Of(area, At);
     }
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
@@ -340,6 +358,37 @@ public sealed partial class ScoreWindow : Window, IGameWindow
         ShowTeam(card.Away, card.Season, AwayLogo, AwayAbbr, AwayScore, AwayLeader, AwayLine);
         ShowTeam(card.Home, card.Season, HomeLogo, HomeAbbr, HomeScore, HomeLeader, HomeLine);
         AutomationProperties.SetName(OpenButton, $"{Spoken(card.Away)} at {Spoken(card.Home)}, {card.Status}, open in Pivot");
+    }
+
+    /// <summary>Mentions another game, or none. One that has just become close lights up, unless the popup is only opening.</summary>
+    public void ShowHint(PopupHint? hint)
+    {
+        if (hint == _hint || _pressed is not null) return; // while it is dragged its size stays; this is asked again soon
+        var (at, before) = (At, _hint);
+        _hint = hint;
+        if (hint is not null)
+        {
+            (HintLabel.Text, HintTeams.Text, HintStatus.Text) = (hint.Label, hint.Teams, hint.Status);
+            AutomationProperties.SetName(HintButton, $"{hint.Label}: {hint.Teams}, {hint.Status}, show this game here");
+        }
+        if ((hint is null) != (before is null))
+        {
+            Hint.Visibility = hint is null ? Visibility.Collapsed : Visibility.Visible;
+            Lay(at);
+        }
+        if (hint is null) Controls.Motion.EndGlow(HintGlow, 0);
+        else if (AppWindow.IsVisible && hint.Kind == HintKind.Close && (before?.Kind, before?.GameId) != (hint.Kind, hint.GameId)) Controls.Motion.Glow(HintGlow, 0.16);
+    }
+
+    private void HintButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hint is { } hint) SwitchWanted?.Invoke(hint.GameId);
+    }
+
+    private void HideHintButton_Click(object sender, RoutedEventArgs e)
+    {
+        Used?.Invoke();
+        if (_hint is { } hint) HintHidden?.Invoke(hint.GameId);
     }
 
     /// <summary>The team's row lights up, its new score, set right after this, pushes the old one out, and for as long as the light is on
