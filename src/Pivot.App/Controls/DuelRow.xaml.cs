@@ -37,6 +37,14 @@ public sealed partial class DuelRow : UserControl
         Show(item.Sides[1], RightMark, RightValue, RightNote, RightTrack, RightBar, RightLength, RightRest);
     }
 
+    /// <summary>In a narrow window the numbers give room to the notes beside them.</summary>
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 420;
+        LeftColumn.Width = RightColumn.Width = new GridLength(narrow ? 58 : 72);
+        Root.ColumnSpacing = narrow ? 6 : 12;
+    }
+
     private void Show(CompareSide side, Border mark, TextBlock value, TextBlock note, Grid track, Border bar, ColumnDefinition length, ColumnDefinition rest)
     {
         mark.Background = side.Brush;

@@ -83,5 +83,8 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
     <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!-- Profiling the code as it runs, to compile it better later, suits programs that work for hours. Here it only cost processor time:
+         about 30% of what a first round of pages takes. -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 </Project>

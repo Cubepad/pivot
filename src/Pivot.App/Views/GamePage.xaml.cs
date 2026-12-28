@@ -32,9 +32,14 @@ public sealed record BoxLineItem(
     string Tov, string Pf, string Fg, string Fg3, string Ft, string Ts, string PlusMinus,
     Visibility LinkVisibility, Visibility PlainNameVisibility, FontWeight Weight, Thickness Border, Brush RowBorderBrush,
     string OpenLabel, string AddLabel, string AutomationName, string NameTip = "", Visibility MoreVisibility = Visibility.Collapsed,
-    string GameId = "", double Score = double.NaN, BoxLook? Look = null, string ShownName = "")
+    string GameId = "", double Score = double.NaN, BoxLook? Look = null, string ShownName = "", bool OnCourt = false)
 {
     public BoxLook Look { get; } = Look ?? BoxLook.Roomy;
+
+    public Visibility OnCourtVisibility => OnCourt ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>For a player who isn't a link.</summary>
+    public Visibility PlainOnCourtVisibility => OnCourt ? PlainNameVisibility : Visibility.Collapsed;
 
     public Visibility ButtonsVisibility => Look.Compact ? Visibility.Collapsed : LinkVisibility;
 
@@ -132,6 +137,7 @@ public sealed partial class GamePage : Page, IPageState
     private readonly CompareNote _note;
     private readonly MiniPlayers _minis;
     private readonly ScrollRestore _scroll;
+    private readonly SlimHeader _slim;
     private PlayerSort _sort = PlayerSort.Default; // both teams' tables
 
     public GameViewModel ViewModel { get; }
@@ -151,6 +157,7 @@ public sealed partial class GamePage : Page, IPageState
         (AwayShare.Make, HomeShare.Make) = (() => ShotsPicture(home: false), () => ShotsPicture(home: true));
         _scroll = new ScrollRestore(() => ContentScroll);
         PlaysKind.SelectedItem = AllPlays;
+        _slim = new SlimHeader(ContentScroll, ContentColumn, HeaderCard, Tabs, SlimBar, SlimTabs); // before a tab is picked, which uses it
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         _note = new CompareNote(CompareBar);
         _follow = DispatcherQueue.CreateTimer();
@@ -173,6 +180,7 @@ public sealed partial class GamePage : Page, IPageState
                 Motion.Enter(ContentScroll, durationMs: 280);
             }
             _entered = true;
+            _shownSince ??= DateTimeOffset.UtcNow;
             if (!ViewModel.FlowLoading) _scroll.TryApply();
         };
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -186,7 +194,11 @@ public sealed partial class GamePage : Page, IPageState
         };
         MoreButton.IsChecked = services.GetRequiredService<AppSettings>().FullBoxScores;
         // The bands and accents are built for one theme: build them again when it changes.
-        ActualThemeChanged += (_, _) => RenderBox();
+        ActualThemeChanged += (_, _) =>
+        {
+            RenderBox();
+            RenderTeamStats();
+        };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -296,6 +308,9 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.TopPlayers):
                 RenderLeaders();
                 break;
+            case nameof(GameViewModel.TeamStats):
+                RenderTeamStats();
+                break;
             case nameof(GameViewModel.Teams):
                 RenderBox();
                 RenderPlays(); // the players to pick from
@@ -311,6 +326,7 @@ public sealed partial class GamePage : Page, IPageState
         RenderLineScore();
         RenderFlow();
         RenderLeaders();
+        RenderTeamStats();
         RenderPlays();
         RenderBox();
         RenderTabs();
@@ -325,10 +341,46 @@ public sealed partial class GamePage : Page, IPageState
         HeaderTeams.ColumnSpacing = HeaderScores.Spacing = narrow ? 8 : 16;
         AwayLogo.Size = HomeLogo.Size = narrow ? 48 : 64;
         SaveGameToggle.ShowLabel = !narrow;
+        AwayPlus.Margin = HomePlus.Margin = new Thickness(0, 0, 0, narrow ? -14 : -6); // under the digits, whose line is lower when they are small
         foreach (var text in new[] { AwayScoreText, SeparatorText, HomeScoreText })
         {
             if (narrow) text.FontSize = 36;
             else text.ClearValue(TextBlock.FontSizeProperty);
+        }
+    }
+
+    private ScoreCard? _seen; // the score as last shown
+    private DateTimeOffset? _shownSince;
+
+    /// <summary>A basket: the new score takes the old one's place, as on a scoreboard, with what was scored under it for a moment.</summary>
+    private void ShowGained(string awayWas, string homeWas)
+    {
+        var card = ScoreCard.From(ViewModel);
+        var (away, home) = card?.Gained(_seen) ?? default;
+        _seen = card;
+        // Just opened, the box score may be a basket ahead of the scoreboard: that isn't news.
+        if (_shownSince is not { } since || DateTimeOffset.UtcNow - since < TimeSpan.FromSeconds(5)) return;
+        Tell(away, awayWas, AwayScoreBefore, AwayScoreText, AwayPlus, SlimAwayBefore, SlimAwayScore);
+        Tell(home, homeWas, HomeScoreBefore, HomeScoreText, HomePlus, SlimHomeBefore, SlimHomeScore);
+
+        static void Tell(int gained, string was, TextBlock before, TextBlock score, TextBlock plus, TextBlock slimBefore, TextBlock slimScore)
+        {
+            if (gained == 0) return;
+            (before.Text, before.Style, before.FontSize) = (was, score.Style, score.FontSize);
+            Motion.Roll(before, score, (float)score.FontSize * 0.8f);
+            if (slimScore.Opacity == 1) // the loser's is paler, which the animation would undo
+            {
+                (slimBefore.Text, slimBefore.FontWeight) = (was, slimScore.FontWeight);
+                Motion.Roll(slimBefore, slimScore, 18);
+            }
+            if (gained < 0) // a correction
+            {
+                Motion.EndGlow(plus, 0);
+                return;
+            }
+            plus.Text = $"+{gained}";
+            Motion.Glow(plus, 1, delayMs: 220); // once the new score has passed there
+            Motion.Rise(plus, delayMs: 220);
         }
     }
 
@@ -341,27 +393,26 @@ public sealed partial class GamePage : Page, IPageState
         {
             Surface.Clear();
             HeaderSurface.Clear();
+            SlimSurface.Clear();
             if (game == null) return;
         }
         else
         {
             Surface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
             HeaderSurface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
+            SlimSurface.SetGame(game.HomeTeamId, game.AwayTeamId, game.Season);
         }
 
+        var (awayWas, homeWas) = (AwayScoreText.Text, HomeScoreText.Text);
         SaveGameToggle.GameId = game.GameId;
         var live = ViewModel.Live; // only for a game without a result
         PopOut.GameId = game.GameId;
         PopOut.Visibility = Visible(ScorePopups.CanFollow(game, live, DateTimeOffset.UtcNow));
         var (awayPts, homePts) = (game.AwayPts ?? live?.AwayPts, game.HomePts ?? live?.HomePts);
         var final = game.HomePts != null && game.AwayPts != null || live is { IsFinal: true };
-        LiveDot.Visibility = Visible(live is { IsFinal: false } && !ViewModel.LiveIsStale);
-        AwayLogo.TeamId = game.AwayTeamId;
-        AwayLogo.Season = game.Season;
-        AwayLogo.Abbreviation = game.AwayAbbr;
-        HomeLogo.TeamId = game.HomeTeamId;
-        HomeLogo.Season = game.Season;
-        HomeLogo.Abbreviation = game.HomeAbbr;
+        SlimLiveDot.Visibility = LiveDot.Visibility = Visible(live is { IsFinal: false } && !ViewModel.LiveIsStale);
+        foreach (var logo in new[] { AwayLogo, SlimAwayLogo, AwayStatsLogo }) (logo.TeamId, logo.Season, logo.Abbreviation) = (game.AwayTeamId, game.Season, game.AwayAbbr);
+        foreach (var logo in new[] { HomeLogo, SlimHomeLogo, HomeStatsLogo }) (logo.TeamId, logo.Season, logo.Abbreviation) = (game.HomeTeamId, game.Season, game.HomeAbbr);
         AwayNameText.Text = game.AwayName;
         AwayScoreText.Text = awayPts?.ToString(CultureInfo.InvariantCulture) ?? "";
         HomeNameText.Text = game.HomeName;
@@ -375,6 +426,14 @@ public sealed partial class GamePage : Page, IPageState
         HomeScoreText.Style = (Style)Resources[winner == GameSide.Away ? "HeaderLoserScoreStyle" : "HeaderScoreStyle"];
         AwayNameText.Style = (Style)Resources[winner == GameSide.Home ? "LoserNameStyle" : "WinnerNameStyle"];
         HomeNameText.Style = (Style)Resources[winner == GameSide.Away ? "LoserNameStyle" : "WinnerNameStyle"];
+        (SlimAwayAbbr.Text, SlimAwayScore.Text, SlimHomeScore.Text, SlimHomeAbbr.Text) = (game.AwayAbbr, AwayScoreText.Text, HomeScoreText.Text, game.HomeAbbr);
+        foreach (var (text, lost) in new[] { (SlimAwayScore, winner == GameSide.Home), (SlimHomeScore, winner == GameSide.Away) })
+        {
+            text.FontWeight = lost ? FontWeights.Normal : FontWeights.SemiBold;
+            text.Opacity = lost ? 0.7 : 1;
+        }
+        ShowGained(awayWas, homeWas);
+        SlimStatus.Text = ViewModel.Status;
         SubTextBlock.Text = ViewModel.SubText;
         ArenaTextBlock.Text = ViewModel.Arena;
         ArenaPanel.Visibility = Visible(ViewModel.Arena.Length > 0);
@@ -392,6 +451,29 @@ public sealed partial class GamePage : Page, IPageState
         if (show) // the plays of a game that is on can be a basket behind its score: the total is the quarters'
             LineScore.Show(new LineScoreTeam(game!.AwayTeamId, game.AwayAbbr, game.AwayName, game.AwayPts ?? line!.Away.Sum()),
                 new LineScoreTeam(game.HomeTeamId, game.HomeAbbr, game.HomeName, game.HomePts ?? line!.Home.Sum()), game.Season, line!);
+    }
+
+    private void RenderTeamStats()
+    {
+        var stats = ViewModel.TeamStats;
+        TeamStatsCard.Visibility = Visible(ViewModel.Game != null && stats.Count > 0);
+        if (ViewModel.Game is not { } game || stats.Count == 0) return;
+        (AwayStatsText.Text, HomeStatsText.Text) = (game.AwayAbbr, game.HomeAbbr);
+        var (home, away) = TeamBrushes.ForGame(game.HomeTeamId, game.AwayTeamId, game.Season, ActualTheme);
+        CompareSide Side(GameTeamStat s, GameSide side)
+        {
+            var (team, text, note, bar, brush) = side == GameSide.Away ? (game.AwayName, s.Away, s.AwayNote, s.AwayBar, away) : (game.HomeName, s.Home, s.HomeNote, s.HomeBar, home);
+            var spoken = $"{team} {s.Label.ToLowerInvariant()}: {text}{(note.Length > 0 ? $", {note}" : "")}{(s.Better == side ? ", better" : "")}";
+            return new CompareSide(text, spoken, brush, s.Better == side, s.Better is null, note, note.Length > 0 ? null : bar);
+        }
+        TeamStatsRepeater.ItemsSource = stats.Select(s => new CompareRowItem(s.Label, new[] { Side(s, GameSide.Away), Side(s, GameSide.Home) })).ToList();
+    }
+
+    /// <summary>The narrower the window, the less there is beside the score and the tabs.</summary>
+    private void SlimBar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SlimStatusPanel.Visibility = Visible(e.NewSize.Width >= 720);
+        SlimAwayAbbr.Visibility = SlimHomeAbbr.Visibility = Visible(e.NewSize.Width >= 600);
     }
 
     private void RenderLeaders()
@@ -430,6 +512,7 @@ public sealed partial class GamePage : Page, IPageState
         ShotsPanel.Visibility = Visible(shots);
         if (shots) _ = LoadShots();
         else _shotPlay = null;
+        _slim.Update();
     }
 
     private void RenderFlow()
@@ -485,6 +568,7 @@ public sealed partial class GamePage : Page, IPageState
         var teams = ViewModel.Teams.Select(t => TeamItem(t, game, theme, more, Sorted, _boxFit, names)).ToList();
         BoxHint.Text = ViewModel.Teams.Any(t => t.StartersKnown) ? "G, F and C mark the starters. Click a heading to sort." : "Click a heading to sort.";
         if (teams.Count > 0 && !saves) BoxHint.Text += " Performance scores are for the game so far and settle once it is over.";
+        if (ViewModel.Teams.Any(t => t.Starters.Concat(t.Bench).Any(r => r.OnCourt))) BoxHint.Text = "A green dot marks who is on the court. " + BoxHint.Text;
         foreach (var (place, i) in new[] { (AwayBox, 0), (HomeBox, 1) })
         {
             place.Content = i < teams.Count ? teams[i] : null;
@@ -528,7 +612,7 @@ public sealed partial class GamePage : Page, IPageState
     {
         static string N(int? v) => StatFormat.Count(v);
         var ts = r.Ts is { } share ? (100 * share).ToString("0.0", CultureInfo.InvariantCulture) : "\u2014";
-        var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{(r.Min is StatFormat.Missing or "" ? "" : $"{r.Min} minutes, ")}{r.Pts} points" +
+        var automation = $"{r.Name}{(starter ? $", started at {Place(r.Position)}" : "")}{(r.OnCourt ? ", on the court now" : "")}: {(totals ? "" : PerformanceScore.Spoken(r.Score) + ", ")}{(r.Min is StatFormat.Missing or "" ? "" : $"{r.Min} minutes, ")}{r.Pts} points" +
             StatFormat.Spoken(r.Reb, "rebounds") + StatFormat.Spoken(r.Ast, "assists") + StatFormat.Spoken(r.Stl, "steals") + StatFormat.Spoken(r.Blk, "blocks") +
             StatFormat.Spoken(r.Tov, "turnovers") + StatFormat.Spoken(r.Pf, "fouls") +
             $", field goals {r.Fg}, threes {r.Fg3}, free throws {r.Ft}, {(r.Ts is null ? "" : $"true shooting {ts} percent, ")}plus-minus {r.PlusMinus}";
@@ -539,7 +623,7 @@ public sealed partial class GamePage : Page, IPageState
             Visible(link), Visible(!link), totals ? FontWeights.SemiBold : FontWeights.Normal,
             totals ? new Thickness(0, 1, 0, 0) : new Thickness(0), accent,
             $"Open {r.Name}", $"Add {r.Name} to Compare", automation,
-            starter ? $"{r.Name}, started at {Place(r.Position)}" : r.Name, more, gameId, r.Score ?? double.NaN, look, shownName);
+            (starter ? $"{r.Name}, started at {Place(r.Position)}" : r.Name) + (r.OnCourt ? " (on the court now)" : ""), more, gameId, r.Score ?? double.NaN, look, shownName, r.OnCourt);
     }
 
     private static string Place(string position) => position.Length == 0 ? "tip-off" : char.ToUpperInvariant(position[0]) switch
@@ -577,7 +661,9 @@ public sealed partial class GamePage : Page, IPageState
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         RenderTabs();
-        if (IsLoaded) Motion.Enter(new FrameworkElement[] { BoxPanel, ShotsPanel, OverviewPanel }.First(p => p.Visibility == Visibility.Visible));
+        if (!IsLoaded) return;
+        _slim.ToContent();
+        Motion.Enter(new FrameworkElement[] { BoxPanel, ShotsPanel, OverviewPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     // ---- Plays ----

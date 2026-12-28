@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
+using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
@@ -12,7 +13,7 @@ public record StandingRowVm(
 {
     /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
     public override string ToString() =>
-        $"{Rank}, {Team}, {Wins}-{Losses}" + (Results is null ? "" : $", last 10 {Last10}");
+        $"{Rank}, {Team}, {WinLoss.Text(Wins, Losses)}" + (Results is null ? "" : $", last 10 {Last10}");
 }
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
@@ -43,7 +44,7 @@ public static class StandingsFormat
     /// <summary>One table row for a standings entry. <paramref name="view"/> is "East", "West" or "League".</summary>
     public static StandingRowVm Row(StandingRow s, TeamSeason? team, int rank, double gamesBack, string view, string season) =>
         new(rank, team?.Name ?? $"Team {s.TeamId}", team?.Abbreviation ?? "", s.Wins, s.Losses, s.WinPct, gamesBack,
-            s.Home, s.Road, s.Last10, s.Streak, Zone(rank, view, season), s.TeamId, season);
+            WinLoss.Text(s.Home), WinLoss.Text(s.Road), WinLoss.Text(s.Last10), s.Streak, Zone(rank, view, season), s.TeamId, season);
 
     /// <summary>NBA-style win percentage: ".750", "1.000".</summary>
     public static string Pct(double v)
@@ -241,10 +242,10 @@ public partial class StandingsViewModel : ObservableObject
         _ => r.Rank,
     };
 
-    /// <summary>"31-10" → more wins first, then fewer losses. Unparseable sorts lowest.</summary>
+    /// <summary>"31–10" → more wins first, then fewer losses. Unparseable sorts lowest.</summary>
     private static double RecordKey(string s)
     {
-        var parts = s.Split('-');
+        var parts = s.Split('–');
         if (parts.Length == 2 && int.TryParse(parts[0], out var w) && int.TryParse(parts[1], out var l))
             return w * 1000.0 - l;
         return double.MinValue;

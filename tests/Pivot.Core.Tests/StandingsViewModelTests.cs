@@ -311,6 +311,6 @@ public sealed class StandingsViewModelTests : IDisposable
         vm.SelectedSeason = "2025-26";
         Assert.Equal(new[] { true, false }, vm.Rows[0].Results);
         Assert.Empty(vm.Rows[1].Results!);
-        Assert.Equal("1, Boston Celtics, 50-32, last 10 5-5", vm.Rows[0].ToString());
+        Assert.Equal("1, Boston Celtics, 50–32, last 10 5–5", vm.Rows[0].ToString());
     }
 }

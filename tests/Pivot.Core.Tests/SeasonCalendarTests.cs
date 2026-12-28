@@ -15,9 +15,9 @@ public class SeasonCalendarTests
     public void A_game_reads_from_the_teams_side()
     {
         var home = G(new(2026, 12, 1), true, 108, 99);
-        Assert.Equal(("vs BKN", "108-99", true, Bkn), (home.Matchup, home.Score, home.Won, home.OppTeamId));
+        Assert.Equal(("vs BKN", "108–99", true, Bkn), (home.Matchup, home.Score, home.Won, home.OppTeamId));
         var away = G(new(2026, 12, 2), false, 90, 101);
-        Assert.Equal(("at BKN", "90-101", false, Bkn), (away.Matchup, away.Score, away.Won, away.OppTeamId));
+        Assert.Equal(("at BKN", "90–101", false, Bkn), (away.Matchup, away.Score, away.Won, away.OppTeamId));
         var next = G(new(2026, 12, 3), true);
         Assert.Equal(("", null), (next.Score, next.Won));
     }
@@ -55,7 +55,7 @@ public class SeasonCalendarTests
     [Fact]
     public void Record_counts_decided_games_only()
     {
-        Assert.Equal("1-1", SeasonCalendar.Record([G(new(2026, 12, 1), true, 2, 1), G(new(2026, 12, 2), false, 1, 2), G(new(2026, 12, 3), true)]));
+        Assert.Equal("1–1", SeasonCalendar.Record([G(new(2026, 12, 1), true, 2, 1), G(new(2026, 12, 2), false, 1, 2), G(new(2026, 12, 3), true)]));
         Assert.Equal("", SeasonCalendar.Record([G(new(2026, 12, 3), true)]));
     }
 }

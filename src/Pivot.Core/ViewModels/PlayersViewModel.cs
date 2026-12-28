@@ -1,11 +1,25 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.StatSearch;
+using Pivot.Core.Teams;
 
 namespace Pivot.Core.ViewModels;
 
 /// <summary>A stat the Players page can rank by.</summary>
 public sealed record PlayerRanking(string Stat, string Label);
+
+/// <summary>A position the Players page can be narrowed to.</summary>
+/// <param name="Letter">"G", "F" or "C"; null for all of them.</param>
+public sealed record PositionChoice(string? Letter, string Label)
+{
+    public override string ToString() => Label; // what a drop-down shows
+}
+
+/// <summary>A team the Players page can be narrowed to; <see cref="PlayersViewModel.AllTeams"/> for all of them.</summary>
+public sealed record TeamChoice(int TeamId, string Name)
+{
+    public override string ToString() => Name;
+}
 
 /// <summary>The league's leaders in one season, by any stat. Starts at the top 20 and grows on request.</summary>
 public partial class PlayersViewModel : ObservableObject
@@ -24,6 +38,10 @@ public partial class PlayersViewModel : ObservableObject
 
     public static IReadOnlyList<string> GameTypes { get; } = [AllGames, SeasonTypes.Playoffs];
 
+    public static IReadOnlyList<PositionChoice> Positions { get; } = [new(null, "All positions"), new("G", "Guards"), new("F", "Forwards"), new("C", "Centers")];
+
+    public static TeamChoice AllTeams { get; } = new(0, "All teams");
+
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
     private readonly AppSettings _settings;
@@ -41,6 +59,10 @@ public partial class PlayersViewModel : ObservableObject
     [ObservableProperty] private string _season;
     [ObservableProperty] private string _gameType = AllGames;
     [ObservableProperty] private PlayerRanking _ranking = Rankings[0];
+    [ObservableProperty] private PositionChoice _position = Positions[0];
+    [ObservableProperty] private TeamChoice _team = AllTeams;
+    /// <summary>The teams of the season last read, by name, after <see cref="AllTeams"/>.</summary>
+    [ObservableProperty] private IReadOnlyList<TeamChoice> _teams = [AllTeams];
     [ObservableProperty] private bool _totals;
     [ObservableProperty] private int _count = FirstCount;
     [ObservableProperty] private bool _loading;
@@ -92,6 +114,7 @@ public partial class PlayersViewModel : ObservableObject
     {
         (Season, GameType, Ranking) = (SeasonOptions[0], AllGames, Rankings[0]);
         (Totals, Count) = (false, FirstCount);
+        (Position, Team) = (Positions[0], AllTeams);
     }
 
     /// <summary>Runs the ranking off the calling thread; the newest request wins. Never faults: failures land in <see cref="Error"/>.</summary>
@@ -104,15 +127,23 @@ public partial class PlayersViewModel : ObservableObject
         {
             Show = Totals && CanTotal ? StatShow.Totals : StatShow.Averages, Period = StatPeriod.Season(Season),
             SeasonType = GameType == AllGames ? SeasonTypes.Regular : SeasonTypes.Playoffs, Sort = Shown.Stat, Limit = Count, MinGamesShare = 0.5,
-            TeamGamesShare = RegularsOnly ? RegularShare : null,
+            TeamGamesShare = RegularsOnly ? RegularShare : null, Position = Position.Letter,
         });
+        var wanted = Team;
+        var players = Position.Letter is null ? null : Position.Label.ToLowerInvariant();
         return Task.Run(() =>
         {
             StatResult? result = null;
             string? error = null;
+            IReadOnlyList<TeamChoice> teams = [AllTeams];
+            var team = AllTeams;
             try
             {
                 using var db = _openDb();
+                teams = [AllTeams, .. db.GetTeamsInSeason(query.Period.FirstSeason!).Select(t => new TeamChoice(t.TeamId, TeamNames.Display(t))).OrderBy(t => t.Name, StringComparer.Ordinal)];
+                // A team keeps its id under another name; one that wasn't there that season gives way to all of them.
+                team = teams.FirstOrDefault(t => t.TeamId == wanted.TeamId) ?? AllTeams;
+                if (team.TeamId != 0) query = query with { Team = new NamedId(team.TeamId, team.Name) };
                 result = StatQueryRunner.Run(db, query);
             }
             catch (Exception ex) { error = ex.Message; }
@@ -121,8 +152,10 @@ public partial class PlayersViewModel : ObservableObject
                 if (version != Volatile.Read(ref _version)) return;
                 if (result is not null)
                 {
+                    if (!teams.SequenceEqual(Teams)) Teams = teams;
+                    Team = team;
                     Query = query;
-                    Note = Describe(query, result);
+                    Note = Describe(query, result, players ?? "players");
                     Result = result; // after the query: the page draws the table on this
                 }
                 Error = error;
@@ -131,10 +164,10 @@ public partial class PlayersViewModel : ObservableObject
         });
     }
 
-    private static string Describe(StatQuery query, StatResult result)
+    private static string Describe(StatQuery query, StatResult result, string players)
     {
         if (result.Rows.Count == 0) return "";
-        var top = result.Rows.Count < result.Total ? $"Top {result.Rows.Count} of {result.Total} players" : result.Total == 1 ? "1 player" : $"{result.Total} players";
+        var top = result.Rows.Count < result.Total ? $"Top {result.Rows.Count} of {result.Total} {players}" : result.Total == 1 ? $"1 {players[..^1]}" : $"{result.Total} {players}";
         var limits = query.Conditions.Select(c => $"{StatNames.Number(c.Stat, c.Value)} {StatNames.Plural(c.Stat)} a game").ToList();
         if (query.TeamGamesShare is { } share) limits.Insert(0, $"{share * 100:0}% of their team's games");
         else if (result.MinGames > 1) limits.Insert(0, $"{result.MinGames} games");

@@ -58,7 +58,8 @@
             </InfoBar>
         </StackPanel>
 
-        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
+        <!-- Shown once the lists have been read, or its hints would flash by. -->
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" Margin="-32,0" Padding="32,0" Opacity="0">
             <StackPanel Spacing="{StaticResource Space32}" Padding="0,0,0,32">
                 <StackPanel Spacing="{StaticResource Space12}">
                     <StackPanel Orientation="Horizontal" Spacing="8">

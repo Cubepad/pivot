@@ -19,7 +19,7 @@ public sealed record CalendarGame(int TeamId, GameListItem Game)
 
     /// <summary>The team's points first ("108-99"); empty until the game has a score.</summary>
     public string Score => Game is { Played: true, HomePts: { } home, AwayPts: { } away }
-        ? IsHome ? $"{home}-{away}" : $"{away}-{home}" : "";
+        ? IsHome ? $"{home}–{away}" : $"{away}–{home}" : "";
 }
 
 /// <summary>Lays a team's season out month by month.</summary>
@@ -56,11 +56,11 @@ public static class SeasonCalendar
         return days;
     }
 
-    /// <summary>"8-3" over the decided games; empty when there are none.</summary>
+    /// <summary>"8–3" over the decided games; empty when there are none.</summary>
     public static string Record(IEnumerable<CalendarGame> games)
     {
         var decided = games.Where(g => g.Won != null).ToList();
         var wins = decided.Count(g => g.Won == true);
-        return decided.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"{wins}-{decided.Count - wins}");
+        return decided.Count == 0 ? "" : WinLoss.Text(wins, decided.Count - wins);
     }
 }

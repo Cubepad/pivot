@@ -207,6 +207,8 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="Alt + Left, or the mouse's back button" />
                                 <TextBlock Grid.Column="1" Text="Back" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -219,6 +221,11 @@
                                 <TextBlock Grid.Row="4" Text="Esc" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="Close a preview, or leave advanced search" TextWrapping="Wrap"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="5" Text="Ctrl + 1 to Ctrl + 8" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="The pages on the left, from Home to Saved" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Grid.Row="6" Text="Ctrl + ," />
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="Settings" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </Grid>
                         </Expander>
                         <controls:SettingCard Glyph="&#xE777;" Title="Reset settings" Description="Favourite teams, saved items and stats stay">

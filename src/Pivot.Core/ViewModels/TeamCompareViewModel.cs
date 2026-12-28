@@ -122,16 +122,16 @@ public partial class TeamCompareViewModel : ObservableObject
         var h2h = gamesA.Where(g => g.OppTeamId == pair.TeamB).OrderBy(g => g.Date).ThenBy(g => g.GameId, StringComparer.Ordinal).ToList();
         var items = h2h.Select(g => new HeadToHeadItem(g.GameId, g.Date, g.SeasonType,
             g.IsHome ? $"{abbrA} vs {abbrB}" : $"{abbrA} @ {abbrB}",
-            g.Pts is not null && g.OppPts is not null ? $"{g.Pts}-{g.OppPts}" : "Not final",
+            g.Pts is not null && g.OppPts is not null ? $"{g.Pts}–{g.OppPts}" : "Not final",
             g.Pts is not null && g.OppPts is not null ? g.Pts > g.OppPts ? pair.TeamA : pair.TeamB : 0)).ToList();
 
         var finals = h2h.Where(g => g.SeasonType != SeasonTypes.Cup && g.Pts is not null && g.OppPts is not null).ToList();
         var winsA = finals.Count(g => g.Pts > g.OppPts);
         var winsB = finals.Count - winsA;
         var text = finals.Count == 0 ? "No games this season"
-            : winsA == winsB ? $"Series tied {winsA}-{winsB}"
-            : winsA > winsB ? $"Series {winsA}-{winsB} {abbrA}"
-            : $"Series {winsB}-{winsA} {abbrB}";
+            : winsA == winsB ? $"Series tied {winsA}–{winsB}"
+            : winsA > winsB ? $"Series {winsA}–{winsB} {abbrA}"
+            : $"Series {winsB}–{winsA} {abbrB}";
 
         return new Data(TeamStatText.Title(a, pair.TeamA), TeamStatText.Title(b, pair.TeamB), rows, trend, items, text,
             Record(gamesA, pair.TeamA), Record(gamesB, pair.TeamB), finals.Count == 0 ? null : (winsA, winsB));

@@ -117,6 +117,42 @@ public sealed class LiveBoxTests : IDisposable
         Assert.Equal(Clock.Elapsed(3, 261), box.Flow.Until);
     }
 
+    /// <summary>The Lakers with five or so more players, of whom these many are marked as on the court.</summary>
+    private static string OnCourt(int active, string status = InPlay) => Summary(status).Replace("""{"athlete":{"displayName":"Brand New"}""",
+        string.Concat(Enumerable.Range(1, 6).Select(i => $$$"""{"active":{{{(i <= active - 1 ? "true" : "false")}}},"athlete":{"id":"{{{i}}}","displayName":"Extra {{{"ABCDEF"[i - 1]}}}"},"starter":false,"didNotPlay":false,"stats":["1","0","0-0","0-0","0-0","0","0","0","0","0","0","0","0","0"]},""")) +
+        """{"active":false,"athlete":{"displayName":"Brand New"}""").Replace("""{"athlete":{"id":"900",""", """{"active":true,"athlete":{"id":"900",""");
+
+    [Fact]
+    public void The_five_on_the_court_are_marked_while_the_game_is_on()
+    {
+        Assert.Equal(["Luka Doncic Jr.", "Extra A", "Extra B", "Extra C", "Extra D"], Parse(OnCourt(5))!.Players.Where(p => p.OnCourt).Select(p => p.Name));
+        Assert.DoesNotContain(Parse(OnCourt(4))!.Players, p => p.OnCourt); // not five: not known
+        Assert.DoesNotContain(Parse(OnCourt(6))!.Players, p => p.OnCourt);
+        Assert.DoesNotContain(Parse(OnCourt(5, Over))!.Players, p => p.OnCourt); // the last five of a finished game
+        Assert.DoesNotContain(Parse(Summary())!.Players, p => p.OnCourt);
+    }
+
+    [Fact]
+    public async Task The_box_score_follows_who_comes_on_and_goes_off()
+    {
+        _json = OnCourt(5);
+        var (vm, _) = await Follow();
+        await vm.FollowAsync();
+        string[] On() => vm.Teams.SelectMany(t => t.Starters.Concat(t.Bench)).Where(r => r.OnCourt).Select(r => r.Name).Order().ToArray();
+        Assert.Equal(["Extra A", "Extra B", "Extra C", "Extra D", "Luka Dončić"], On());
+
+        _json = OnCourt(5).Replace("""{"active":true,"athlete":{"id":"900",""", """{"active":false,"athlete":{"id":"900",""")
+            .Replace("""{"active":false,"athlete":{"id":"5",""", """{"active":true,"athlete":{"id":"5",""");
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await vm.FollowAsync();
+        Assert.Equal(["Extra A", "Extra B", "Extra C", "Extra D", "Extra E"], On());
+
+        _json = OnCourt(5, Over);
+        _clock.Now += TimeSpan.FromMinutes(1);
+        await vm.FollowAsync();
+        Assert.Empty(On());
+    }
+
     [Fact]
     public void A_finished_game_takes_its_period_from_the_plays_and_an_unstarted_one_is_nothing()
     {
@@ -187,6 +223,19 @@ public sealed class LiveBoxTests : IDisposable
     [InlineData(-70, 100, false, ShotZone.Paint)]
     [InlineData(120, 60, false, ShotZone.MidRange)]
     public void A_place_has_a_zone(int x, int y, bool three, ShotZone zone) => Assert.Equal(zone, ShotZones.At(x, y, three));
+
+    [Fact]
+    public async Task The_players_come_last_so_the_page_can_go_back_to_where_it_was_scrolled()
+    {
+        var (vm, _) = await Follow();
+        var ready = new List<bool>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.Teams)) ready.Add(vm.TeamStats.Count > 0 && vm.TopPlayers.Count > 0 && vm.Flow != null && vm.Summary != null);
+        };
+        await vm.FollowAsync();
+        Assert.Equal([true], ready);
+    }
 
     [Fact]
     public async Task The_page_shows_the_box_score_of_a_game_that_is_on()

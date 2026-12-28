@@ -135,12 +135,17 @@
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Text="{x:Bind ShownName}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                                             <TextBlock Grid.Column="1" Text="{x:Bind StarterMark}" FontSize="12" TextWrapping="NoWrap" VerticalAlignment="Center"
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                            <Ellipse Grid.Column="2" Width="7" Height="7" Margin="7,1,0,0" VerticalAlignment="Center" Visibility="{x:Bind OnCourtVisibility}"
+                                                                     Fill="{ThemeResource SystemFillColorSuccessBrush}" AutomationProperties.AccessibilityView="Raw" />
                                                         </Grid>
                                                     </HyperlinkButton>
+                                                    <Ellipse Grid.Column="3" Width="7" Height="7" VerticalAlignment="Center" Visibility="{x:Bind PlainOnCourtVisibility}"
+                                                             Fill="{ThemeResource SystemFillColorSuccessBrush}" ToolTipService.ToolTip="On the court now" />
                                                     <TextBlock Grid.ColumnSpan="4" Text="{x:Bind Name}" Visibility="{x:Bind PlainNameVisibility}"
                                                                FontSize="{x:Bind PlainNameSize}" FontWeight="{x:Bind Weight}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                 </Grid>
@@ -185,7 +190,7 @@
         </controls:PageColumn>
 
         <ScrollViewer x:Name="ContentScroll" Margin="-32,0" Padding="32,0" SizeChanged="ContentScroll_SizeChanged">
-            <controls:PageColumn>
+            <controls:PageColumn x:Name="ContentColumn">
                 <StackPanel Spacing="16" Padding="0,0,0,32">
                     <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
                     <!-- Short note after "+": closes itself after a few seconds. -->
@@ -194,7 +199,7 @@
                     <StackPanel x:Name="ContentPanel" Spacing="16">
 
                         <!-- Header: the game card's arrangement, bigger and shorter. Not clickable. -->
-                        <controls:Card Padding="20,16">
+                        <controls:Card x:Name="HeaderCard" Padding="20,16">
                             <controls:Card.Surface>
                                 <controls:TeamSurfaceLayer x:Name="HeaderSurface" Radius="7" />
                             </controls:Card.Surface>
@@ -219,10 +224,22 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                         <StackPanel x:Name="HeaderScores" Orientation="Horizontal" Spacing="16" HorizontalAlignment="Center">
-                                            <TextBlock x:Name="AwayScoreText" Style="{StaticResource HeaderScoreStyle}" />
+                                            <!-- The score before this one is seen only while it leaves; what the team has just scored, for a moment under it. -->
+                                            <Grid>
+                                                <TextBlock x:Name="AwayScoreBefore" HorizontalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                                                <TextBlock x:Name="AwayScoreText" HorizontalAlignment="Center" Style="{StaticResource HeaderScoreStyle}" />
+                                                <TextBlock x:Name="AwayPlus" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-6" Opacity="0" IsHitTestVisible="False"
+                                                           Style="{StaticResource BodyStrongTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AccessibilityView="Raw" />
+                                            </Grid>
                                             <TextBlock x:Name="SeparatorText" Style="{StaticResource HeaderScoreStyle}"
                                                        FontWeight="Normal" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock x:Name="HomeScoreText" Style="{StaticResource HeaderScoreStyle}" />
+                                            <!-- The score before this one is seen only while it leaves; what the team has just scored, for a moment under it. -->
+                                            <Grid>
+                                                <TextBlock x:Name="HomeScoreBefore" HorizontalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                                                <TextBlock x:Name="HomeScoreText" HorizontalAlignment="Center" Style="{StaticResource HeaderScoreStyle}" />
+                                                <TextBlock x:Name="HomePlus" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-6" Opacity="0" IsHitTestVisible="False"
+                                                           Style="{StaticResource BodyStrongTextBlockStyle}" Typography.NumeralAlignment="Tabular" AutomationProperties.AccessibilityView="Raw" />
+                                            </Grid>
                                         </StackPanel>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Center" Spacing="4">
@@ -436,6 +453,36 @@
                                         </StackPanel>
                                     </Border>
                                 </controls:ResponsiveColumns>
+
+                                <!-- How the teams compare, away on the left. Filled in by RenderTeamStats. -->
+                                <Border x:Name="TeamStatsCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                                    <!-- No wider than an eye follows from one side to the other. -->
+                                    <StackPanel MaxWidth="760">
+                                        <Grid ColumnSpacing="12" Padding="0,0,0,8" Margin="0,0,0,4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <controls:TeamLogo x:Name="AwayStatsLogo" Size="24" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="AwayStatsText" Style="{StaticResource SectionTitleStyle}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="Team stats" Style="{StaticResource SectionTitleStyle}" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                                <TextBlock x:Name="HomeStatsText" Style="{StaticResource SectionTitleStyle}" />
+                                                <controls:TeamLogo x:Name="HomeStatsLogo" Size="24" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <ItemsRepeater x:Name="TeamStatsRepeater" AutomationProperties.Name="Team stats">
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate x:DataType="controls:CompareRowItem">
+                                                    <controls:DuelRow Item="{x:Bind}" />
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </controls:ResponsiveColumns>
 
@@ -501,5 +548,37 @@
                 </StackPanel>
             </controls:PageColumn>
         </ScrollViewer>
+
+        <!-- The score and the tabs, once the header has scrolled away (SlimHeader). -->
+        <Grid x:Name="SlimBar" Height="56" Margin="-32,-24,-32,0" VerticalAlignment="Top" Visibility="Collapsed" SizeChanged="SlimBar_SizeChanged"
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+            <controls:TeamSurfaceLayer x:Name="SlimSurface" />
+            <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" />
+            <StackPanel Orientation="Horizontal" Margin="32,0" Spacing="24">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <controls:TeamLogo x:Name="SlimAwayLogo" Size="32" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SlimAwayAbbr" Style="{StaticResource SectionTitleStyle}" />
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="SlimAwayBefore" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular"
+                                   Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="SlimAwayScore" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+                    <TextBlock Text="–" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock x:Name="SlimHomeBefore" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular"
+                                   Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="SlimHomeScore" HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+                    <TextBlock x:Name="SlimHomeAbbr" Style="{StaticResource SectionTitleStyle}" />
+                    <controls:TeamLogo x:Name="SlimHomeLogo" Size="32" VerticalAlignment="Center" />
+                    <StackPanel x:Name="SlimStatusPanel" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Ellipse x:Name="SlimLiveDot" Width="8" Height="8" VerticalAlignment="Center" Visibility="Collapsed"
+                                 Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="SlimStatus" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </StackPanel>
+                <SelectorBar x:Name="SlimTabs" VerticalAlignment="Center" AutomationProperties.Name="Game sections" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Page>

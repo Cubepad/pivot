@@ -47,6 +47,7 @@ public partial class SavedViewModel : ObservableObject
     private readonly Func<DateOnly> _today;
     private readonly GameDetailsService? _details;
     private readonly Action<Action> _dispatch;
+    private int _loadVersion;
 
     /// <summary>The season the favourite teams' records are from.</summary>
     public string Season { get; private set; } = "";
@@ -74,6 +75,28 @@ public partial class SavedViewModel : ObservableObject
 
     public void Load()
     {
+        _loadVersion++;
+        Apply(Read());
+    }
+
+    /// <summary>The same, with the reading off the calling thread. False when a newer load took over. Database errors propagate.</summary>
+    public async Task<bool> LoadAsync()
+    {
+        var version = ++_loadVersion;
+        SavedData data;
+        try { data = await Task.Run(Read); }
+        catch (Exception) when (version != _loadVersion) { return false; }
+        if (version != _loadVersion) return false;
+        Apply(data);
+        return true;
+    }
+
+    private sealed record SavedData(string Season, IReadOnlyList<TeamListItem> Teams, IReadOnlyList<FavouritePlayer> Players,
+        IReadOnlyList<GameListItem> Games, IReadOnlyList<SavedPerformance> Performances, IReadOnlyList<SavedItem> Items);
+
+    /// <summary>Touches nothing of the view model, so it can run on any thread.</summary>
+    private SavedData Read()
+    {
         using var db = _openDb();
         var items = ReadItems(db);
         var (season, groups) = TeamsViewModel.Build(db, _today());
@@ -81,15 +104,19 @@ public partial class SavedViewModel : ObservableObject
         var games = db.GetSavedGames().Select(db.GetGame).OfType<GameSummary>()
             .Select(g => Dated(GameRows.Build(db, g, TimeZoneInfo.Local, CultureInfo.CurrentCulture, DateTimeOffset.UtcNow))).ToList();
         var performances = db.GetSavedPerformances().Select(p => ReadPerformance(db, p.GameId, p.PlayerId)).OfType<SavedPerformance>().ToList();
-        var players = ReadFavouritePlayers(db);
+        var teams = groups.SelectMany(g => g.Teams).Where(t => t.IsFavourite).OrderBy(t => order.IndexOf(t.TeamId)).ToList();
+        return new SavedData(season, teams, ReadFavouritePlayers(db), games, performances, items);
+    }
 
-        Season = season;
-        Players = players;
-        Teams = groups.SelectMany(g => g.Teams).Where(t => t.IsFavourite).OrderBy(t => order.IndexOf(t.TeamId)).ToList();
-        Games = games;
-        Performances = performances;
+    private void Apply(SavedData data)
+    {
+        Season = data.Season;
+        Players = data.Players;
+        Teams = data.Teams;
+        Games = data.Games;
+        Performances = data.Performances;
         Items.Clear();
-        foreach (var i in items) Items.Add(i);
+        foreach (var i in data.Items) Items.Add(i);
     }
 
     /// <summary>Saved games come from any season, so each says its day: "Final · 14 Dec 2026".</summary>
@@ -137,17 +164,17 @@ public partial class SavedViewModel : ObservableObject
     }
 
     /// <summary>Stars or unstars a team, and reads the lists again.</summary>
-    public void SetFavourite(int teamId, bool favourite)
+    public Task<bool> SetFavourite(int teamId, bool favourite)
     {
         using (var db = _openDb()) FavouriteTeams.Set(db, teamId, favourite);
-        Load();
+        return LoadAsync();
     }
 
     /// <summary>Stars or unstars a player, and reads the lists again.</summary>
-    public void SetFavouritePlayer(int playerId, bool favourite)
+    public Task<bool> SetFavouritePlayer(int playerId, bool favourite)
     {
         using (var db = _openDb()) FavouritePlayers.Set(db, playerId, favourite);
-        Load();
+        return LoadAsync();
     }
 
     /// <summary>Fetches a saved game's flow for its hover preview; true when the game now has one.</summary>
@@ -184,9 +211,9 @@ public partial class SavedViewModel : ObservableObject
             : new SavedFace(playerId, player.Name, a.TeamId, a.Season, a.Pts, a.Reb, a.Ast);
     }
 
-    public void Delete(long id)
+    public Task<bool> Delete(long id)
     {
         using (var db = _openDb()) db.DeleteSavedComparison(id);
-        Load();
+        return LoadAsync();
     }
 }

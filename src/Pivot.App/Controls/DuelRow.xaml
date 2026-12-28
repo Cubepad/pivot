@@ -28,13 +28,13 @@
     </UserControl.Resources>
 
     <!-- The stat in the middle; each side's number at its own edge, with a note or a bar in between. Filled in by Render. -->
-    <Grid MinHeight="40" ColumnSpacing="12">
+    <Grid x:Name="Root" MinHeight="40" ColumnSpacing="12" SizeChanged="Root_SizeChanged">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="72" />
+            <ColumnDefinition x:Name="LeftColumn" Width="72" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="132" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="72" />
+            <ColumnDefinition x:Name="RightColumn" Width="72" />
         </Grid.ColumnDefinitions>
         <Border x:Name="LeftMark" Height="30" CornerRadius="6" Opacity="0.3" />
         <TextBlock x:Name="LeftValue" />

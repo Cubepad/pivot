@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core;
 using Pivot.Core.Data;
 using Pivot.Core.Search;
 using Pivot.Core.Teams;
@@ -110,12 +111,12 @@ public sealed record SearchPlayerRow(Player Player) : SearchRow
 {
     public int PlayerId => Player.PlayerId;
     public string Text => Player.Name;
-    public string Detail => $"{Player.FromYear}–{Player.ToYear + 1}";
+    public string Detail => Seasons.Career(Player.FromYear, Player.ToYear, DateOnly.FromDateTime(DateTime.Now));
     public override string Label => $"{Player.Name}, player";
     public override void Open(Navigator navigator) => navigator.Go("Player", Player.PlayerId);
 
     public override RecentSearch ToRecent() =>
-        new(RecentKind.Player, Player.PlayerId.ToString(CultureInfo.InvariantCulture), "", Text, Detail);
+        new(RecentKind.Player, Player.PlayerId.ToString(CultureInfo.InvariantCulture), "", Text, $"{Player.FromYear}–{Player.ToYear + 1}"); // the years: "present" would grow old
 }
 
 /// <summary>
@@ -125,7 +126,8 @@ public sealed record SearchPlayerRow(Player Player) : SearchRow
 public sealed record SearchRecentRow(RecentSearch Recent) : SearchRow
 {
     public string Text => Recent.Text ?? "";
-    public string Detail => Recent.Detail ?? "";
+    public string Detail => Recent is { Kind: RecentKind.Player, Detail: { } years } && years.Split('–') is [var first, var last]
+        && int.TryParse(first, out var from) && int.TryParse(last, out var to) ? Seasons.Career(from, to - 1, DateOnly.FromDateTime(DateTime.Now)) : Recent.Detail ?? "";
     public override string Label => Detail.Length == 0 ? $"{Text}, recent" : $"{Text}, {Detail}, recent";
 
     public override RecentSearch ToRecent() => Recent; // opening it again moves it to the front

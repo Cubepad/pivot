@@ -96,7 +96,7 @@
         <ScrollViewer x:Name="HomeScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
             <StackPanel Spacing="{StaticResource Space24}" Margin="0,0,0,32">
 
-                <!-- Your teams -->
+                <!-- Your teams: each favourite's game today, or else its next or latest one. -->
                 <StackPanel x:Name="YourTeamsSection" Spacing="8" Visibility="Collapsed">
                     <TextBlock Text="Your teams" Style="{StaticResource SectionTitleStyle}" />
                     <controls:Card x:Name="FavouritesPrompt" HorizontalAlignment="Left" Visibility="Collapsed"
@@ -107,6 +107,23 @@
                         </StackPanel>
                     </controls:Card>
                     <ItemsRepeater x:Name="YourTeamsList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Your teams' games">
+                        <ItemsRepeater.Layout>
+                            <controls:CardGridLayout />
+                        </ItemsRepeater.Layout>
+                    </ItemsRepeater>
+                </StackPanel>
+
+                <!-- Today: the games being played, then those to come, then the finished ones. -->
+                <StackPanel x:Name="TodaySection" Spacing="8" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Today" Style="{StaticResource SectionTitleStyle}" />
+                        <HyperlinkButton x:Name="TodayMore" Margin="0,0,-12,0" Grid.Column="1" Click="TodayMore_Click" Visibility="Collapsed" />
+                    </Grid>
+                    <ItemsRepeater x:Name="TodayList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Today's games">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>
@@ -169,13 +186,18 @@
                     </ItemsRepeater>
                 </StackPanel>
 
-                <!-- Today -->
-                <StackPanel x:Name="TodaySection" Spacing="8" Visibility="Collapsed">
-                    <TextBlock Text="Today" Style="{StaticResource SectionTitleStyle}" />
-                    <ItemsRepeater x:Name="TodayList" ItemTemplate="{StaticResource GameCardTemplate}" AutomationProperties.Name="Today's games">
+                <!-- On this day: the best performances of the same day in earlier years. Hidden on a day without any. -->
+                <StackPanel x:Name="OnThisDaySection" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="On this day" Style="{StaticResource SectionTitleStyle}" />
+                    <ItemsRepeater x:Name="OnThisDayList" AutomationProperties.Name="The best performances on this day in earlier years">
                         <ItemsRepeater.Layout>
                             <controls:CardGridLayout />
                         </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SavedPerformance">
+                                <controls:PerformanceCard Performance="{x:Bind}" />
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
                 </StackPanel>
 

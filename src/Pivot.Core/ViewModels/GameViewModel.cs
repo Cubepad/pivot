@@ -10,8 +10,9 @@ using Pivot.Core.Stats;
 namespace Pivot.Core.ViewModels;
 
 /// <summary>One player (or the totals) in a box score. Min reads like "34" and is empty for the totals, Fg like "9-17", PlusMinus like "+7" or "−3".</summary>
+/// <param name="OnCourt">Playing right now, in a game that is on.</param>
 public record BoxRow(int PlayerId, string Name, string Position, string Min, int Pts, int? Reb, int? Ast, int? Stl, int? Blk,
-    int? Tov, int? Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null);
+    int? Tov, int? Pf, string Fg, string Fg3, string Ft, string PlusMinus, double? Score = null, PlayerGameLine? Line = null, double? Ts = null, bool OnCourt = false);
 
 /// <summary>One team's box score. Without known starters everyone is in <see cref="Starters"/>, by minutes.</summary>
 public record BoxTeam(int TeamId, string Abbr, string Name, bool IsHome, IReadOnlyList<BoxRow> Starters,
@@ -42,6 +43,7 @@ public partial class GameViewModel : ObservableObject
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
     private IReadOnlyList<BoxLine> _box = [];
+    private readonly HashSet<int> _onCourt = [];
     private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
     private readonly LiveScores? _live;
     private readonly LiveBoxFeed? _feed;
@@ -75,6 +77,10 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial string SubText { get; set; } = "";
 
+    /// <summary>Only where the game stands, the last part of <see cref="SubText"/>: "Final/OT", "Q3 4:21" or the tip-off time. Set before it.</summary>
+    [ObservableProperty]
+    public partial string Status { get; set; } = "";
+
     /// <summary>What makes the game special ("First Round · Game 3 · BOS leads 2–1"); empty for an ordinary game.</summary>
     [ObservableProperty]
     public partial string LabelText { get; set; } = "";
@@ -86,6 +92,10 @@ public partial class GameViewModel : ObservableObject
     /// <summary>Away first, then home.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
+
+    /// <summary>How the teams compare in shooting, rebounds and so on; empty until there is something to compare.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<GameTeamStat> TeamStats { get; set; } = [];
 
     /// <summary>Each team's top three scorers, away first; empty until the game is played.</summary>
     [ObservableProperty]
@@ -138,6 +148,7 @@ public partial class GameViewModel : ObservableObject
         var version = ++_loadVersion;
         if (gameId != Game?.GameId) _feed?.Clear();
         _shown = null;
+        _onCourt.Clear();
         LiveShots = null;
         Flow = null;
         Summary = null;
@@ -175,8 +186,9 @@ public partial class GameViewModel : ObservableObject
             _box = [];
             _teamLines = teamLines;
             Teams = [];
+            TeamStats = [];
             HeaderText = "";
-            SubText = "";
+            (Status, SubText) = ("", "");
             FlowLoading = false;
             LastLoad = Task.CompletedTask;
             return;
@@ -185,7 +197,7 @@ public partial class GameViewModel : ObservableObject
         _box = box;
         _teamLines = teamLines;
         HeaderText = Header(game);
-        SubText = Sub(game, null);
+        ShowStatus(game, null);
         if (!IsFinal(game))
         {
             // Nothing to fetch yet: a box score or play-by-play request now would only find nothing.
@@ -195,6 +207,7 @@ public partial class GameViewModel : ObservableObject
         }
         (LiveNote, LiveIsStale) = ("", false);
         Teams = BuildTeams(game, []);
+        TeamStats = CompareTeams(game);
         FlowLoading = true;
         PlaysLoading = Seasons.HasPlayByPlay(game.Season);
         LastLoad = LoadDetailsAsync(game, version);
@@ -228,6 +241,7 @@ public partial class GameViewModel : ObservableObject
             _box = [];
             LiveShots = null;
             Teams = [];
+            TeamStats = [];
             TopPlayers = [];
             Summary = null;
             Flow = null;
@@ -251,6 +265,7 @@ public partial class GameViewModel : ObservableObject
             : $"Live from ESPN, updated {at}";
         if (ReferenceEquals(box, _shown) && Teams.Count > 0) return;
         _shown = box;
+        _onCourt.Clear();
 
         var stranger = 0;
         var lines = new List<BoxLine>();
@@ -262,6 +277,7 @@ public partial class GameViewModel : ObservableObject
             var (id, name) = Who(game, p) ?? (--stranger, p.Name);
             lines.Add(new BoxLine(p.Line with { GameId = game.GameId, PlayerId = id }, name));
             ids[p.Id] = id;
+            if (p.OnCourt) _onCourt.Add(id);
             starters.Add(new StarterInfo(id, p.Line.TeamId, p.Starter, p.Position));
         }
         // Their performance scores so far; the stored ones, worked out from NBA.com's box score, replace them after the game.
@@ -272,7 +288,7 @@ public partial class GameViewModel : ObservableObject
         // Someone who has only just come on is in the plays before the box score: their shot waits for it.
         var shots = box.Shots.Where(s => ids.ContainsKey(s.PlayerId)).Select(s => s.Shot with { PlayerId = ids[s.PlayerId] }).ToList();
         if (LiveShots is null || !LiveShots.Shots.SequenceEqual(shots)) LiveShots = new ShotChart(shots, new Dictionary<ShotZone, ZoneCount>());
-        Teams = BuildTeams(game, starters);
+        if (CompareTeams(game) is var stats && !stats.SequenceEqual(TeamStats)) TeamStats = stats;
         TopPlayers = [GameLeaders.Top(lines, game.AwayTeamId, TopCount), GameLeaders.Top(lines, game.HomeTeamId, TopCount)];
         var flow = box.Flow;
         var swapped = box.Score.HomeTeamId != game.HomeTeamId;
@@ -288,6 +304,8 @@ public partial class GameViewModel : ObservableObject
         Summary = flow == null ? null : GameAnalysis.Summarize(flow);
         FlowMessage = flow == null ? "The game flow starts with the first basket" : null;
         RunLabels = flow == null ? [] : Summary!.Runs.Select(r => RunLabel(game, flow, r)).ToList();
+        // Last, as in LoadDetailsAsync: the page takes it as the sign that all of it is there, and goes back to where it was scrolled.
+        Teams = BuildTeams(game, starters);
     }
 
     private LiveBox? _shown;
@@ -311,7 +329,7 @@ public partial class GameViewModel : ObservableObject
         if (Game is not { } game || IsFinal(game)) return;
         Live = FindLive(game);
         HeaderText = Header(game);
-        SubText = Sub(game, null);
+        ShowStatus(game, null);
         ShowBox(game);
     }
 
@@ -363,7 +381,7 @@ public partial class GameViewModel : ObservableObject
             : OfflineMessage;
         RunLabels = details.Flow == null || Summary == null ? [] : Summary.Runs.Select(r => RunLabel(game, details.Flow, r)).ToList();
         Teams = BuildTeams(game, details.Starters);
-        SubText = Sub(game, details.Flow);
+        ShowStatus(game, details.Flow);
     }
 
     private static string RunLabel(GameSummary game, GameFlow flow, Run run)
@@ -381,14 +399,20 @@ public partial class GameViewModel : ObservableObject
         IsFinal(g) ? $"{g.AwayAbbr} {g.AwayPts} \u2013 {g.HomeAbbr} {g.HomePts}"
         : Live is { } live ? $"{g.AwayAbbr} {live.AwayPts} \u2013 {g.HomeAbbr} {live.HomePts}" : $"{g.AwayAbbr} \u2013 {g.HomeAbbr}";
 
-    private string Sub(GameSummary g, GameFlow? flow)
+    private void ShowStatus(GameSummary g, GameFlow? flow)
     {
+        Status = !IsFinal(g) ? Live?.Text ?? GameStatusText.Unplayed(g, _zone, _culture)
+            : flow is not { Periods: > 4 } ? "Final" : flow.Periods == 5 ? "Final/OT" : $"Final/{flow.Periods - 4}OT";
         var text = $"{g.Date.ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)}";
         if (g.SeasonType != SeasonTypes.Cup) text += $" \u00b7 {g.SeasonType}"; // the label above already names the Cup
-        if (!IsFinal(g)) return text + " \u00b7 " + (Live?.Text ?? GameStatusText.Unplayed(g, _zone, _culture));
-        if (flow is { Periods: > 4 })
-            return text + (flow.Periods == 5 ? " \u00b7 Final/OT" : $" \u00b7 Final/{flow.Periods - 4}OT");
-        return text + " \u00b7 Final";
+        SubText = $"{text} \u00b7 {Status}";
+    }
+
+    private IReadOnlyList<GameTeamStat> CompareTeams(GameSummary game)
+    {
+        TeamGameLine Of(int teamId, bool isHome) => _teamLines.GetValueOrDefault(teamId)
+            ?? GameTeamStats.Sum(game.GameId, teamId, isHome, _box.Where(b => b.Line.TeamId == teamId).Select(b => b.Line).ToList());
+        return GameTeamStats.Compare(Of(game.AwayTeamId, false), Of(game.HomeTeamId, true));
     }
 
     private IReadOnlyList<BoxTeam> BuildTeams(GameSummary game, IReadOnlyList<StarterInfo> starters)
@@ -461,7 +485,7 @@ public partial class GameViewModel : ObservableObject
         var l = b.Line;
         return new BoxRow(l.PlayerId, b.Name, position, StatFormat.Minutes(l.Min), l.Pts, l.Reb, l.Ast, l.Stl, l.Blk, l.Tov, l.Pf,
             Shots(l.Fgm, l.Fga), Shots(l.Fg3m, l.Fg3a), Shots(l.Ftm, l.Fta), PlusMinus(l.PlusMinus), b.Score, l,
-            StatTotals.Ts(l.Pts, l.Fga, l.Fta));
+            StatTotals.Ts(l.Pts, l.Fga, l.Fta), _onCourt.Contains(l.PlayerId));
     }
 
     /// <summary>"8-15", or only "8" when the tries weren't recorded.</summary>

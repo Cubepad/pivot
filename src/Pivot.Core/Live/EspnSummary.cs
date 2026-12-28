@@ -11,7 +11,8 @@ namespace Pivot.Core.Live;
 /// <summary>A player's line in a game that is on. Minutes are whole ones; the ids of the game and player are left empty.</summary>
 /// <param name="Position">"G", "F" or "C"; empty when unknown.</param>
 /// <param name="Id">ESPN's id, which <see cref="LiveShot"/> goes by.</param>
-public sealed record LivePlayer(string Name, bool Starter, string Position, PlayerGameLine Line, string Id = "");
+/// <param name="OnCourt">One of the five playing right now; false for everyone once the game is over.</param>
+public sealed record LivePlayer(string Name, bool Starter, string Position, PlayerGameLine Line, string Id = "", bool OnCourt = false);
 
 /// <summary>A shot in a game that is on, by ESPN's id of the player; the one in <see cref="Shot"/> is left empty.</summary>
 public sealed record LiveShot(string PlayerId, Shot Shot);
@@ -53,7 +54,7 @@ public static partial class EspnSummary
         var players = new List<LivePlayer>();
         if (EspnScoreboard.Property(root, "boxscore") is { } box)
             foreach (var team in EspnScoreboard.Items(box, "players"))
-                players.AddRange(Players(team));
+                players.AddRange(Players(team, !score.IsFinal));
         return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default), plays.Select(Shot).OfType<LiveShot>().ToList(),
             plays.Select(Play).OfType<LivePlay>().ToList());
     }
@@ -134,12 +135,16 @@ public static partial class EspnSummary
         return flow is null || now.IsFinal ? flow : flow with { Until = scores.Max(s => Clock.Elapsed(s.Period, s.Remaining)) };
     }
 
-    private static IEnumerable<LivePlayer> Players(JsonElement team)
+    private static IEnumerable<LivePlayer> Players(JsonElement team, bool isOn)
     {
         if (EspnScoreboard.Property(team, "team") is not { } t || EspnScoreboard.TeamId(EspnScoreboard.Text(t, "id")) is not { } teamId) yield break;
         var table = EspnScoreboard.Items(team, "statistics").FirstOrDefault();
         var names = EspnScoreboard.Items(table, "names").Select(n => n.ValueKind == JsonValueKind.String ? n.GetString()! : "").ToList();
-        foreach (var a in EspnScoreboard.Items(table, "athletes"))
+        // ESPN's "active" is who is on the court, and stays with the last five after the final. Anything but five means it isn't known.
+        static bool Active(JsonElement a) => EspnScoreboard.Property(a, "active") is { ValueKind: JsonValueKind.True };
+        var athletes = EspnScoreboard.Items(table, "athletes").ToList();
+        var knows = isOn && athletes.Count(Active) == 5;
+        foreach (var a in athletes)
         {
             var stats = EspnScoreboard.Items(a, "stats").Select(s => s.ValueKind == JsonValueKind.String ? s.GetString()! : "").ToList();
             if (stats.Count == 0 || EspnScoreboard.Property(a, "didNotPlay") is { ValueKind: JsonValueKind.True }
@@ -152,7 +157,7 @@ public static partial class EspnSummary
             yield return new LivePlayer(name, EspnScoreboard.Property(a, "starter") is { ValueKind: JsonValueKind.True },
                 position.Length > 0 ? position[^1..] : "", // "PG" is a G too
                 new PlayerGameLine("", 0, teamId, Count("MIN"), Count("PTS") ?? 0, Count("REB"), Count("OREB"), Count("DREB"), Count("AST"), Count("STL"),
-                    Count("BLK"), Count("TO"), Count("PF"), fg.Made ?? 0, fg.Tried, threes.Made, threes.Tried, ft.Made ?? 0, ft.Tried, Count("+/-")), EspnScoreboard.Text(athlete, "id") ?? "");
+                    Count("BLK"), Count("TO"), Count("PF"), fg.Made ?? 0, fg.Tried, threes.Made, threes.Tried, ft.Made ?? 0, ft.Tried, Count("+/-")), EspnScoreboard.Text(athlete, "id") ?? "", knows && Active(a));
         }
     }
 

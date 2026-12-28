@@ -106,7 +106,7 @@ public sealed partial class ComparePage : Page
 
     // ---- x:Bind helpers ----
 
-    public static string Years(int fromYear, int toYear) => $"{fromYear}–{toYear + 1}";
+    public static string Years(int fromYear, int toYear) => Pivot.Core.Seasons.Career(fromYear, toYear, DateOnly.FromDateTime(DateTime.Now));
 
     public static string OpenLabel(string name) => $"Open {name}";
 

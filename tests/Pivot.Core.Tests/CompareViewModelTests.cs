@@ -118,7 +118,7 @@ public sealed class CompareViewModelTests : IDisposable
         Assert.True(vm.AddPlayer(900004));
         Assert.False(vm.AddPlayer(900005));
         Assert.Equal(new[] { A, B, C, 900004 }, vm.Players.Select(p => p.PlayerId));
-        Assert.Equal("2003–2026", vm.Players[0].Years);
+        Assert.Equal("2003–present", vm.Players[0].Years);
     }
 
     [Fact]

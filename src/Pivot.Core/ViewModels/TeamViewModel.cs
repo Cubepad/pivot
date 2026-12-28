@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
 
@@ -61,6 +62,11 @@ public partial class TeamViewModel : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<CalendarGame> Calendar { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<SplitRow> Splits { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<RosterRow> Roster { get; set; } = [];
+    /// <summary>The roster's players as one performance score; null for a season without scores.</summary>
+    [ObservableProperty] public partial TeamScore? Score { get; set; }
+    /// <summary>The players of the season's playoffs, and their score; empty and null for a team that wasn't in them.</summary>
+    [ObservableProperty] public partial IReadOnlyList<RosterRow> PlayoffRoster { get; set; } = [];
+    [ObservableProperty] public partial TeamScore? PlayoffScore { get; set; }
     [ObservableProperty] public partial IReadOnlyList<TeamSeason> OtherTeams { get; set; } = [];
 
     /// <summary>The most recent load's background work; lets tests wait for it. Never faults.</summary>
@@ -110,7 +116,8 @@ public partial class TeamViewModel : ObservableObject
         string Title, string Abbr, string RecordText, IReadOnlyList<FranchiseSpan> History, TeamRecord? Record,
         IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
         IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams,
-        IReadOnlyList<UpcomingItem> Upcoming, IReadOnlyList<CalendarGame> Calendar, bool IsFavourite = false);
+        IReadOnlyList<UpcomingItem> Upcoming, IReadOnlyList<CalendarGame> Calendar, bool IsFavourite = false, TeamScore? Score = null,
+        IReadOnlyList<RosterRow>? PlayoffRoster = null, TeamScore? PlayoffScore = null);
 
     private void Apply(TeamRef team, TeamData? d)
     {
@@ -136,7 +143,8 @@ public partial class TeamViewModel : ObservableObject
             Upcoming = [];
             Calendar = [];
             Splits = [];
-            Roster = [];
+            (Score, PlayoffScore) = (null, null);
+            (Roster, PlayoffRoster) = ([], []);
             OtherTeams = [];
             Message = FailedMessage;
             return;
@@ -158,7 +166,8 @@ public partial class TeamViewModel : ObservableObject
         Upcoming = d.Upcoming;
         Calendar = d.Calendar;
         Splits = d.Splits;
-        Roster = d.Roster;
+        (Score, PlayoffScore) = (d.Score, d.PlayoffScore);
+        (Roster, PlayoffRoster) = (d.Roster, d.PlayoffRoster ?? []);
         OtherTeams = d.OtherTeams;
     }
 
@@ -208,7 +217,7 @@ public partial class TeamViewModel : ObservableObject
         var abbr = ts?.Abbreviation ?? "";
 
         if (!hasGames)
-            return new TeamData(false, $"No games for this team in {season}", season, seasons, title, abbr, "0-0", history,
+            return new TeamData(false, $"No games for this team in {season}", season, seasons, title, abbr, WinLoss.Text(0, 0), history,
                 null, [], [], [], [], [], [], [], []);
 
         var games = db.GetTeamGames(team.TeamId, season);
@@ -227,18 +236,23 @@ public partial class TeamViewModel : ObservableObject
         var calendar = db.GetTeamSeasonGames(team.TeamId, season)
             .Select(g => new CalendarGame(team.TeamId, GameRows.Build(db, g, zone, culture, now))).ToList();
         var roster = db.GetRoster(team.TeamId, season).Select(RosterOf).ToList();
+        TeamScore? ScoreIn(string type, IReadOnlyList<TeamGameRow> played) => TeamScore.Table(db.GetTeamScoreLines(season, type),
+            played.GroupBy(g => g.TeamId).ToDictionary(g => g.Key, g => g.Count())).GetValueOrDefault(team.TeamId);
+        var score = ScoreIn(Regular, seasonGames);
+        var playoffRoster = db.GetRoster(team.TeamId, season, SeasonTypes.Playoffs).Select(RosterOf).ToList();
+        var playoffScore = playoffRoster.Count == 0 ? null : ScoreIn(SeasonTypes.Playoffs, db.GetSeasonTeamGames(season, SeasonTypes.Playoffs));
         var others = db.GetTeamsInSeason(season).Where(t => t.TeamId != team.TeamId).ToList();
 
         return new TeamData(false, null, season, seasons, title, abbr, recordText, history, record,
-            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming, calendar);
+            TeamStats.WinPctTrend(games), stats, schedule, TeamSplits.Compute(games, seasonGames), roster, others, upcoming, calendar, Score: score, PlayoffRoster: playoffRoster, PlayoffScore: playoffScore);
     }
 
-    /// <summary>"19-10 · 3rd in East"; the record alone without standings.</summary>
+    /// <summary>"19–10 · 3rd in the East"; the record alone without standings.</summary>
     internal static string RecordLine(PivotDb db, TeamRecord record, int teamId, string season)
     {
-        var text = $"{record.Wins}-{record.Losses}";
+        var text = WinLoss.Text(record.Wins, record.Losses);
         return db.GetStandings(season).FirstOrDefault(s => s.TeamId == teamId) is { } standing && TeamStatText.Conference(standing.Conference) is { } conf
-            ? $"{text} · {TeamStatText.Ordinal(standing.ConfRank)} in {conf}" : text;
+            ? $"{text} · {TeamStatText.Ordinal(standing.ConfRank)} in the {conf}" : text;
     }
 
     internal static IReadOnlyList<TeamStatRow> StatRows(IReadOnlyList<StatValue> values)
@@ -261,7 +275,7 @@ public partial class TeamViewModel : ObservableObject
             spark = GameAnalysis.Sparkline(flow, 24);
         return new ScheduleItem(g.GameId, g.Date, g.SeasonType, g.IsHome, g.OppTeamId, g.OppAbbr,
             final ? (g.Pts > g.OppPts ? "W" : "L") : "Not final",
-            final ? $"{g.Pts}-{g.OppPts}" : "",
+            final ? $"{g.Pts}–{g.OppPts}" : "",
             spark,
             g.IsHome ? teamId : g.OppTeamId, g.IsHome ? g.OppTeamId : teamId);
     }

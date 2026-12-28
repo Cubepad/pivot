@@ -91,15 +91,15 @@ public sealed class TeamCompareViewModelTests : IDisposable
     {
         var vm = await Loaded(new TeamPair(Bos, Lal, "2024-25"));
         Assert.Equal(new[] { "G1", "G2", "G3" }, vm.Games.Select(g => g.GameId)); // G4 has no score yet
-        Assert.Equal(("BOS vs LAL", "110-100", "Regular Season"), (vm.Games[0].Matchup, vm.Games[0].Score, vm.Games[0].SeasonType));
-        Assert.Equal(("BOS @ LAL", "99-105"), (vm.Games[1].Matchup, vm.Games[1].Score));
-        Assert.Equal("Series 2-1 BOS", vm.HeadToHeadText);
+        Assert.Equal(("BOS vs LAL", "110–100", "Regular Season"), (vm.Games[0].Matchup, vm.Games[0].Score, vm.Games[0].SeasonType));
+        Assert.Equal(("BOS @ LAL", "99–105"), (vm.Games[1].Matchup, vm.Games[1].Score));
+        Assert.Equal("Series 2–1 BOS", vm.HeadToHeadText);
         Assert.Equal((2, 1), vm.Series);
-        Assert.Equal(("2-1", "1-2"), (vm.RecordA, vm.RecordB));
+        Assert.Equal(("2–1", "1–2"), (vm.RecordA, vm.RecordB));
         Assert.Equal(new[] { Bos, Lal, Bos }, vm.Games.Select(g => g.WinnerId));
 
         var b = await Loaded(new TeamPair(Lal, Bos, "2024-25"));
-        Assert.Equal("Series 2-1 BOS", b.HeadToHeadText);
+        Assert.Equal("Series 2–1 BOS", b.HeadToHeadText);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class TeamCompareViewModelTests : IDisposable
         using (var db = Open())
             db.UpsertGames(new[] { new Game("G5", "2024-25", "Playoffs", new DateOnly(2025, 4, 22), Bos, Lal, 90, 100) });
         var tied = await Loaded(new TeamPair(Bos, Lal, "2024-25"));
-        Assert.Equal("Series tied 2-2", tied.HeadToHeadText);
+        Assert.Equal("Series tied 2–2", tied.HeadToHeadText);
 
         var none = await Loaded(new TeamPair(Bos, Lal, "2019-20"));
         Assert.Equal("No games this season", none.HeadToHeadText);

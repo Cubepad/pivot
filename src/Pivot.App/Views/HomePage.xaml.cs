@@ -28,6 +28,7 @@ public sealed partial class HomePage : Page
     private List<GameListItem> _results = [];
     private List<GameListItem> _today = [];
     private bool _stopped;
+    private bool _allToday; // asked for more than the first few
 
     public HomeViewModel ViewModel { get; }
 
@@ -82,7 +83,7 @@ public sealed partial class HomePage : Page
 
     private void StartLoad() => _ = ViewModel.Load(); // never faults: failures land in ErrorMessage
 
-    public static string Record(int wins, int losses) => $"{wins}-{losses}";
+    public static string Record(int wins, int losses) => WinLoss.Text(wins, losses);
 
     public static string StandingsName(string conference) => conference + " standings";
 
@@ -115,6 +116,9 @@ public sealed partial class HomePage : Page
             case nameof(HomeViewModel.YourPlayers):
                 RenderYourPlayers();
                 break;
+            case nameof(HomeViewModel.OnThisDay):
+                RenderOnThisDay();
+                break;
             case nameof(HomeViewModel.Milestones):
                 RenderMilestones();
                 break;
@@ -139,6 +143,7 @@ public sealed partial class HomePage : Page
         RenderStandings();
         RenderYourPlayers();
         RenderMilestones();
+        RenderOnThisDay();
         RenderError();
     }
 
@@ -171,7 +176,12 @@ public sealed partial class HomePage : Page
 
     private void RenderToday()
     {
-        ShowCards(TodayList, ref _today, ViewModel.Today);
+        var all = ViewModel.Today;
+        var first = HomeViewModel.First(all);
+        ShowCards(TodayList, ref _today, _allToday ? all : first);
+        TodayMore.Visibility = first.Count < all.Count ? Visibility.Visible : Visibility.Collapsed;
+        TodayMore.Content = _allToday ? "Show fewer" : $"Show all {all.Count}";
+        AutomationProperties.SetName(TodayMore, _allToday ? "Show fewer of today's games" : $"Show all {all.Count} of today's games");
         TodaySection.Visibility = _today.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -231,6 +241,13 @@ public sealed partial class HomePage : Page
         YourPlayersSection.Visibility = ViewModel.IsLoaded && (players.Count > 0 || !ViewModel.HasFavouritePlayers) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void RenderOnThisDay()
+    {
+        var best = ViewModel.OnThisDay;
+        if (OnThisDayList.ItemsSource is not IReadOnlyList<SavedPerformance> shown || !shown.SequenceEqual(best)) OnThisDayList.ItemsSource = best;
+        OnThisDaySection.Visibility = best.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RenderMilestones()
     {
         var milestones = ViewModel.Milestones;
@@ -287,6 +304,12 @@ public sealed partial class HomePage : Page
             ErrorBar.IsOpen = true;
         }
         else ErrorBar.IsOpen = false;
+    }
+
+    private void TodayMore_Click(object sender, RoutedEventArgs e)
+    {
+        _allToday = !_allToday;
+        RenderToday();
     }
 
     // ---- UI → navigation ----

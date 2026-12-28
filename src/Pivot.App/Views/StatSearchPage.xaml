@@ -139,8 +139,8 @@
                 </SelectorBar>
                 <InfoBar x:Name="RecordsError" Grid.Row="1" Visibility="{x:Bind RecordsError.IsOpen, Mode=OneWay}" Severity="Error" IsOpen="False"
                          Title="Couldn't read the records" />
-                <ScrollViewer x:Name="RecordsScroll" Grid.Row="2">
-                    <StackPanel x:Name="RecordGroups" Spacing="24" Padding="0,0,16,32" />
+                <ScrollViewer x:Name="RecordsScroll" Grid.Row="2" Margin="-32,0" Padding="32,0">
+                    <StackPanel x:Name="RecordGroups" Spacing="24" Padding="0,0,0,32" />
                 </ScrollViewer>
             </Grid>
 

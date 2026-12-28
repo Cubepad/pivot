@@ -27,7 +27,7 @@ public static class TeamStats
     {
         int w = 0, l = 0;
         foreach (var g in games) if (g.Pts > g.OppPts) w++; else l++;
-        return $"{w}-{l}";
+        return WinLoss.Text(w, l);
     }
 
     public static TeamRecord Record(IReadOnlyList<TeamGameRow> games)

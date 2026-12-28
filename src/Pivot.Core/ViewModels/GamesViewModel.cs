@@ -16,7 +16,7 @@ namespace Pivot.Core.ViewModels;
 /// <paramref name="LabelDetail"/> are the game's <see cref="GameLabel"/>, empty for an ordinary game.
 /// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown. <paramref name="Best"/> is a played game's highest performance score.
 /// <paramref name="TipOff"/> is the local start time of a game still to come, empty otherwise. <paramref name="Day"/>, <paramref name="AwayRecord"/>
-/// and <paramref name="HomeRecord"/> ("18-11 · 5th in East") are filled in for the cards of your teams only.
+/// and <paramref name="HomeRecord"/> ("18–11 · 5th in the East") are filled in on Home for games with a favourite team, the day only for one that isn't today.
 /// <paramref name="Live"/> is the scoreboard's word on a game without a result yet; the Shown members and
 /// <see cref="Winner"/> take it into account, AwayPts, HomePts and Played never do.
 /// </summary>

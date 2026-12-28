@@ -93,6 +93,39 @@ public class PlayersViewModelTests : IDisposable
         Assert.True(Vm().RegularsOnly); // remembered
     }
 
+    [Fact]
+    public async Task Can_be_narrowed_to_a_position_and_a_team()
+    {
+        using (var db = Open())
+        {
+            db.SetPlayerPositions([(10, "G"), (11, "F-C"), (12, "C"), (13, "G-F")]);
+            db.Scalar("UPDATE player_game_lines SET team_id = 2 WHERE player_id = 12 RETURNING 1");
+        }
+        var vm = Vm();
+        int[] Shown() => [.. vm.Result!.Rows.Select(r => r.PlayerId).Order()];
+        await vm.Load();
+        Assert.Equal(["All teams", "Boston Celtics", "San Antonio Spurs"], vm.Teams.Select(t => t.Name));
+
+        vm.Position = PlayersViewModel.Positions.Single(p => p.Letter == "C");
+        await vm.Load();
+        Assert.Equal([11, 12], Shown());
+        Assert.StartsWith("2 centers with", vm.Note);
+        vm.Team = vm.Teams[1];
+        await vm.Load();
+        Assert.Equal([12], Shown());
+        Assert.StartsWith("1 center with", vm.Note);
+        vm.Position = PlayersViewModel.Positions[0];
+        await vm.Load();
+        Assert.Equal([12], Shown());
+
+        vm.Season = "2025-26"; // nobody played: that team wasn't there
+        await vm.Load();
+        Assert.Same(PlayersViewModel.AllTeams, vm.Team);
+        vm.Position = PlayersViewModel.Positions[1];
+        vm.Reset();
+        Assert.Equal((null, 0), (vm.Position.Letter, vm.Team.TeamId));
+    }
+
     private static TeamGameLine Line(string game, int team) => new(game, team, true, true, 110, 40, 10, 30, 25, 8, 5, 12, 20, 45, 90, 12, 35, 18, 24, 0);
 
     [Fact]

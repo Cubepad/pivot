@@ -111,7 +111,7 @@ public partial class TeamsViewModel : ObservableObject
         TeamListItem Item(TeamSeason t)
         {
             var r = records.GetValueOrDefault(t.TeamId);
-            return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, $"{r?.Wins ?? 0}-{r?.Losses ?? 0}",
+            return new TeamListItem(t.TeamId, TeamNames.Display(t), t.Abbreviation, WinLoss.Text(r?.Wins ?? 0, r?.Losses ?? 0),
                 favourites.Contains(t.TeamId),
                 standings.TryGetValue(t.TeamId, out var s) && ConferenceOf(t) is { } conference ? $"{TeamStatText.Ordinal(s.ConfRank)} in the {conference}" : "",
                 s?.Streak ?? "");

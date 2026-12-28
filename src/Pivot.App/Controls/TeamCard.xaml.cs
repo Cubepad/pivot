@@ -33,7 +33,7 @@ public sealed partial class TeamCard : UserControl
         Tile.SetTeam(team.TeamId, item.Season);
         (Logo.Abbreviation, Logo.Season, Logo.TeamId) = (team.Abbr, item.Season, team.TeamId);
         NameText.Text = team.Name;
-        RecordText.Text = team.RecordText.Replace('-', '\u2013');
+        RecordText.Text = team.RecordText;
         PlaceText.Text = team.PlaceText;
         PlaceText.Visibility = team.PlaceText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Streak.Streak = team.Streak;

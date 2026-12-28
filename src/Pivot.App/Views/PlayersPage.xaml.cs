@@ -34,6 +34,7 @@ public sealed partial class PlayersPage : Page, IPageState
         foreach (var r in PlayersViewModel.Rankings) RankingBox.Items.Add(r.Label);
         foreach (var s in ViewModel.SeasonOptions) SeasonBox.Items.Add(s);
         foreach (var t in PlayersViewModel.GameTypes) TypeBox.Items.Add(t);
+        foreach (var p in PlayersViewModel.Positions) PositionBox.Items.Add(p.Label);
         FillBoxes();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         Loaded += (_, _) =>
@@ -64,16 +65,17 @@ public sealed partial class PlayersPage : Page, IPageState
         if (!_shell.IsSyncing || ViewModel.Result is not { Rows.Count: > 0 }) _ = ViewModel.Load();
     }
 
-    private sealed record State(PlayerRanking Ranking, string Season, string GameType, bool Totals, int Count, double Scroll);
+    private sealed record State(PlayerRanking Ranking, string Season, string GameType, TeamChoice Team, PositionChoice Position, bool Totals, int Count, double Scroll);
 
     public object? SaveState() =>
-        new State(ViewModel.Ranking, ViewModel.Season, ViewModel.GameType, ViewModel.Totals, ViewModel.Count, _scroll.Offset);
+        new State(ViewModel.Ranking, ViewModel.Season, ViewModel.GameType, ViewModel.Team, ViewModel.Position, ViewModel.Totals, ViewModel.Count, _scroll.Offset);
 
     public void RestoreState(object state)
     {
         if (state is not State s) return;
         _restored = true;
         (ViewModel.Ranking, ViewModel.Season, ViewModel.GameType) = (s.Ranking, s.Season, s.GameType);
+        (ViewModel.Team, ViewModel.Position) = (s.Team, s.Position);
         (ViewModel.Totals, ViewModel.Count) = (s.Totals, s.Count);
         FillBoxes();
         _scroll.Request(s.Scroll);
@@ -88,10 +90,22 @@ public sealed partial class PlayersPage : Page, IPageState
         RankingBox.SelectedItem = ViewModel.Shown.Label; // points in a season without the stat
         SeasonBox.SelectedItem = ViewModel.Season;
         TypeBox.SelectedItem = ViewModel.GameType;
+        PositionBox.SelectedItem = ViewModel.Position.Label;
+        FillTeams();
         TotalsItem.IsEnabled = ViewModel.CanTotal;
         RegularsBox.IsChecked = ViewModel.RegularsOnly;
         ModeBar.SelectedItem = ViewModel.Totals && ViewModel.CanTotal ? TotalsItem : PerGameItem;
         _filling = false;
+    }
+
+    /// <summary>The teams are the season's, so they come with its table.</summary>
+    private void FillTeams()
+    {
+        var was = _filling;
+        _filling = true;
+        if (!ReferenceEquals(TeamBox.ItemsSource, ViewModel.Teams)) TeamBox.ItemsSource = ViewModel.Teams;
+        TeamBox.SelectedIndex = ViewModel.Teams.ToList().IndexOf(ViewModel.Team);
+        _filling = was;
     }
 
     /// <summary>A load sets several properties in one go; render once after the batch.</summary>
@@ -116,6 +130,10 @@ public sealed partial class PlayersPage : Page, IPageState
         TablePanel.Visibility = Visible(found);
         LoadingRing.IsActive = vm.Loading && !found;
         EmptyPanel.Visibility = Visible(!vm.Loading && !found && !ErrorBar.IsOpen);
+        FillTeams();
+        var narrowed = vm.Team != PlayersViewModel.AllTeams || vm.Position.Letter is not null;
+        EmptyText.Text = narrowed ? "Nobody to rank here" : "No games to rank yet";
+        EmptyHint.Text = narrowed ? "Pick another team, position or season." : "Pick another season or game type.";
         NoteText.Text = vm.Note;
         MoreButton.Visibility = Visible(vm.CanShowMore);
         FewerButton.Visibility = Visible(vm.CanShowFewer);
@@ -171,6 +189,20 @@ public sealed partial class PlayersPage : Page, IPageState
     {
         if (_filling || TypeBox.SelectedItem is not string type) return;
         ViewModel.GameType = type;
+        _ = ViewModel.Load();
+    }
+
+    private void TeamBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || TeamBox.SelectedItem is not TeamChoice team) return;
+        ViewModel.Team = team;
+        _ = ViewModel.Load();
+    }
+
+    private void PositionBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || PositionBox.SelectedIndex < 0) return;
+        ViewModel.Position = PlayersViewModel.Positions[PositionBox.SelectedIndex];
         _ = ViewModel.Load();
     }
 

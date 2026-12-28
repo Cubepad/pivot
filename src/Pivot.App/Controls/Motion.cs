@@ -125,7 +125,8 @@ internal static class Motion
     /// <param name="rest">The element's own opacity.</param>
     /// <param name="back">When it starts going back and when it is there, in milliseconds. All within 3150, so that things that change
     /// together end together.</param>
-    public static void Glow(UIElement element, double peak, double rest = 0, (int From, int To)? back = null)
+    /// <param name="delayMs">Waits this long first; all the times count from then.</param>
+    public static void Glow(UIElement element, double peak, double rest = 0, (int From, int To)? back = null, int delayMs = 0)
     {
         if (Glowing.TryGetValue(element, out var stop)) stop();
         if (!Enabled)
@@ -145,7 +146,7 @@ internal static class Motion
         glow.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(to), Value = rest });
         Storyboard.SetTarget(glow, element);
         Storyboard.SetTargetProperty(glow, "Opacity");
-        var story = new Storyboard { Children = { glow } };
+        var story = new Storyboard { Children = { glow }, BeginTime = TimeSpan.FromMilliseconds(delayMs) };
         Glowing.AddOrUpdate(element, story.Stop);
         story.Begin();
     }
@@ -158,7 +159,7 @@ internal static class Motion
     }
 
     /// <summary>Slides an element up into its place, without fading.</summary>
-    public static void Rise(UIElement element)
+    public static void Rise(UIElement element, int delayMs = 0)
     {
         if (!Enabled) return;
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
@@ -167,6 +168,8 @@ internal static class Motion
         slide.InsertKeyFrame(0, new Vector3(0, 12, 0));
         slide.InsertKeyFrame(1, Vector3.Zero, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0.1f, 0.9f), new Vector2(0.2f, 1)));
         slide.Duration = TimeSpan.FromMilliseconds(300);
+        slide.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+        slide.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
         visual.StartAnimation("Translation", slide);
     }
 
@@ -194,6 +197,37 @@ internal static class Motion
         batch.Completed += (_, _) => before.Visibility = Visibility.Collapsed;
         batch.End();
         Enter(now, dy: 16, delayMs: 80, durationMs: 300);
+    }
+
+    /// <summary>A number takes another's place as on a scoreboard's wheel: both move up together, so that they never cover each other,
+    /// however big they are. <paramref name="before"/> is collapsed but for that moment.</summary>
+    /// <param name="by">How far they move: at least the height of the digits.</param>
+    public static void Roll(UIElement before, UIElement now, float by)
+    {
+        if (!Enabled) return;
+        before.Visibility = Visibility.Visible;
+        var compositor = ElementCompositionPreview.GetElementVisual(now).Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0.6f), new Vector2(0.2f, 1));
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        Move(before, 0, -by, 1, 0);
+        Move(now, by, 0, 0, 1);
+        batch.Completed += (_, _) => before.Visibility = Visibility.Collapsed;
+        batch.End();
+
+        void Move(UIElement element, float from, float to, float seen, float then)
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var slide = compositor.CreateVector3KeyFrameAnimation();
+            slide.InsertKeyFrame(0, new Vector3(0, from, 0));
+            slide.InsertKeyFrame(1, new Vector3(0, to, 0), ease);
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0, seen);
+            fade.InsertKeyFrame(1, then, ease);
+            slide.Duration = fade.Duration = TimeSpan.FromMilliseconds(450);
+            visual.StartAnimation("Translation", slide);
+            visual.StartAnimation("Opacity", fade);
+        }
     }
 
     /// <summary>A score badge coming in: it fades in while its number rises into place.</summary>

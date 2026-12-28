@@ -59,6 +59,11 @@ public static class Seasons
     /// <summary>True from 2023-24, the first season with an NBA Cup.</summary>
     public static bool HasCup(string season) => StartYear(season) >= 2023;
 
+    /// <summary>A career, "2003–2010"; "2018–present" for someone who is still in the league.</summary>
+    /// <param name="toYear">The year the last season began, as NBA.com lists it.</param>
+    public static string Career(int fromYear, int toYear, DateOnly today) =>
+        toYear >= StartYear(Current(today)) ? $"{fromYear}–present" : $"{fromYear}–{toYear + 1}";
+
     internal static int StartYear(string season) => int.Parse(season[..4]);
 
     internal static string Format(int startYear) =>

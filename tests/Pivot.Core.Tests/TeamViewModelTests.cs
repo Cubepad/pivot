@@ -100,7 +100,7 @@ public sealed class TeamViewModelTests : IDisposable
         var vm = await Loaded(new TeamRef(Sea, "2005-06"));
         Assert.Equal(["G1", "G2", "G3", "G4"], vm.Calendar.Select(g => g.Game.GameId));
         Assert.Equal(["vs LAL", "at LAL", "at LAL", "vs LAL"], vm.Calendar.Select(g => g.Matchup));
-        Assert.Equal(["100-98", "95-90", "", "95-101"], vm.Calendar.Select(g => g.Score));
+        Assert.Equal(["100–98", "95–90", "", "95–101"], vm.Calendar.Select(g => g.Score));
         Assert.Equal([true, true, null, false], vm.Calendar.Select(g => g.Won));
         Assert.NotNull(vm.Calendar[0].Game.Sparkline);
         Assert.False(await vm.RequestFlow("G2")); // no details service
@@ -141,7 +141,7 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal("2005-06", vm.Season);
         Assert.Equal("Seattle SuperSonics", vm.Title);
         Assert.Equal("SEA", vm.Abbr);
-        Assert.Equal("2-0 · 3rd in West · W2", vm.RecordText);
+        Assert.Equal("2–0 · 3rd in the West · W2", vm.RecordText);
         Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
         Assert.Equal(2, vm.Record!.Wins);
         Assert.Equal(2, vm.Trend.Count);
@@ -161,6 +161,24 @@ public sealed class TeamViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task The_playoffs_have_a_roster_and_a_score_of_their_own()
+    {
+        using (var db = new PivotDb(_cs)) db.UpsertPlayerGameLines([Pl("G4", 2, Sea, 41)]);
+        var vm = await Loaded(new TeamRef(Sea, "2005-06"));
+        var lewis = Assert.Single(vm.PlayoffRoster);
+        Assert.Equal(("Rashard Lewis", 1, "41.0"), (lewis.Name, lewis.Games, lewis.Min));
+        Assert.Equal((1, 1), (vm.PlayoffScore!.Players, vm.PlayoffScore.MinGames));
+        Assert.Equal(2, vm.Roster.Count); // the regular season stays as it was
+        Assert.Equal(2, vm.Roster.Single(r => r.PlayerId == 1).Games);
+
+        vm.Load(new TeamRef(Sea, "2008-09"));
+        await vm.LastLoad!;
+        Flush();
+        Assert.Empty(vm.PlayoffRoster);
+        Assert.Null(vm.PlayoffScore);
+    }
+
+    [Fact]
     public async Task Seattle_season_uses_supersonics_name_and_history()
     {
         var vm = await Loaded(new TeamRef(Sea, "2005-06"));
@@ -174,7 +192,7 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal("2008-09", later.Season);
         Assert.Equal("Oklahoma City Thunder", later.Title);
         Assert.Equal("OKC", later.Abbr);
-        Assert.Equal("0-1 · L1", later.RecordText); // no standings: no rank part
+        Assert.Equal("0–1 · L1", later.RecordText); // no standings: no rank part
     }
 
     [Fact]
@@ -186,7 +204,7 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.False(vm.Loading);
         Assert.Equal(new[] { "2008-09", "2005-06" }, vm.SeasonOptions);
         Assert.Equal("Oklahoma City Thunder", vm.Title);
-        Assert.Equal("0-0", vm.RecordText);
+        Assert.Equal("0–0", vm.RecordText);
         Assert.Empty(vm.Schedule);
         Assert.Empty(vm.Stats);
     }
@@ -208,19 +226,19 @@ public sealed class TeamViewModelTests : IDisposable
         Assert.Equal(3, byId.Count);
 
         var g1 = byId["G1"];
-        Assert.Equal(("W", "100-98", true, Lal), (g1.Result, g1.Score, g1.IsHome, g1.OppTeamId));
+        Assert.Equal(("W", "100–98", true, Lal), (g1.Result, g1.Score, g1.IsHome, g1.OppTeamId));
         Assert.Equal((Sea, Lal), (g1.HomeTeamId, g1.AwayTeamId));
         Assert.Equal(24, g1.Sparkline!.Count);
 
         var g2 = byId["G2"];
-        Assert.Equal(("W", "95-90", false), (g2.Result, g2.Score, g2.IsHome));
+        Assert.Equal(("W", "95–90", false), (g2.Result, g2.Score, g2.IsHome));
         Assert.Equal((Lal, Sea), (g2.HomeTeamId, g2.AwayTeamId));
         Assert.Null(g2.Sparkline);
 
         Assert.False(byId.ContainsKey("G3")); // no score yet: upcoming games are not on the schedule tab
         Assert.Equal("L", byId["G4"].Result);
         Assert.Equal("Playoffs", byId["G4"].SeasonType);
-        Assert.Equal("2-0 · 3rd in West · W2", vm.RecordText); // not-final and playoff games are not counted
+        Assert.Equal("2–0 · 3rd in the West · W2", vm.RecordText); // not-final and playoff games are not counted
     }
 
     [Fact]

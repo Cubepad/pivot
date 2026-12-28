@@ -20,6 +20,7 @@ public sealed partial class SavedPage : Page, IPageState
     private readonly SavedMarks _marks;
     private readonly ScrollRestore _scroll;
     private Action? _undo;
+    private bool _ready; // the lists have been read and drawn once; the page is kept between visits
 
     public SavedViewModel ViewModel { get; }
 
@@ -39,7 +40,7 @@ public sealed partial class SavedPage : Page, IPageState
             Bindings.Initialize(); // re-hooks x:Bind after StopTracking; no-op otherwise
             _marks.Changed -= OnMarksChanged; // Loaded can repeat without an Unloaded in between
             _marks.Changed += OnMarksChanged;
-            _scroll.TryApply();
+            if (_ready) _scroll.TryApply(); // else when the lists are there
         };
         Unloaded += (_, _) =>
         {
@@ -62,11 +63,20 @@ public sealed partial class SavedPage : Page, IPageState
         if (state is double offset) _scroll.Request(offset);
     }
 
-    private void Load()
+    private void Load() => Refresh(ViewModel.LoadAsync, "Couldn't load what you saved");
+
+    /// <summary>Draws the lists after a load or a change, unless a newer one took over, which draws them itself.</summary>
+    private async void Refresh(Func<Task<bool>> load, string failed)
     {
-        try { ViewModel.Load(); }
-        catch (Exception ex) { ShowError("Couldn't load what you saved", ex); }
+        try
+        {
+            if (!await load()) return;
+        }
+        catch (Exception ex) { ShowError(failed, ex); }
         Render();
+        _ready = true;
+        ContentScroll.Opacity = 1;
+        if (IsLoaded) _scroll.TryApply();
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -126,12 +136,7 @@ public sealed partial class SavedPage : Page, IPageState
         OfferUndo($"{team.Name} removed from favourites", () => SetFavourite(id, true));
     }
 
-    private void SetFavourite(int teamId, bool favourite)
-    {
-        try { ViewModel.SetFavourite(teamId, favourite); }
-        catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
-        Render();
-    }
+    private void SetFavourite(int teamId, bool favourite) => Refresh(() => ViewModel.SetFavourite(teamId, favourite), "Couldn't change favourites");
 
     private void PlayerStar_Click(object sender, RoutedEventArgs e)
     {
@@ -140,12 +145,7 @@ public sealed partial class SavedPage : Page, IPageState
         OfferUndo($"{player.Name} removed from favourites", () => SetFavouritePlayer(player.PlayerId, true));
     }
 
-    private void SetFavouritePlayer(int playerId, bool favourite)
-    {
-        try { ViewModel.SetFavouritePlayer(playerId, favourite); }
-        catch (Exception ex) { ShowError("Couldn't change favourites", ex); }
-        Render();
-    }
+    private void SetFavouritePlayer(int playerId, bool favourite) => Refresh(() => ViewModel.SetFavouritePlayer(playerId, favourite), "Couldn't change favourites");
 
     private void OfferUndo(string title, Action undo)
     {
@@ -210,9 +210,7 @@ public sealed partial class SavedPage : Page, IPageState
         delete.Click += (_, _) =>
         {
             flyout.Hide();
-            try { ViewModel.Delete(id); }
-            catch (Exception ex) { ShowError("Couldn't delete the comparison", ex); }
-            Render();
+            Refresh(() => ViewModel.Delete(id), "Couldn't delete the comparison");
         };
         cancel.Click += (_, _) => flyout.Hide();
         flyout.Content = new StackPanel

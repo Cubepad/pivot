@@ -24,7 +24,7 @@ public sealed class SavedViewModelTests : IDisposable
     private PivotDb Open() => new(_cs);
 
     [Fact]
-    public void Saved_list_newest_first_and_delete()
+    public async Task Saved_list_newest_first_and_delete()
     {
         long older, newer;
         using (var db = Open())
@@ -39,7 +39,7 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal("Bob Two, Ann One", vm.Items[1].PlayersText);
         Assert.Equal("Career", vm.Items[1].Mode);
 
-        vm.Delete(newer);
+        await vm.Delete(newer);
         Assert.Equal(new[] { older }, vm.Items.Select(i => i.Id));
     }
 
@@ -80,7 +80,7 @@ public sealed class SavedViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Games_performances_and_favourite_teams_are_listed_latest_saved_first()
+    public async Task Games_performances_and_favourite_teams_are_listed_latest_saved_first()
     {
         AddGame();
         var at = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
@@ -96,8 +96,8 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal(6, changes);
 
         var vm = new SavedViewModel(Open, () => new DateOnly(2026, 2, 1));
-        vm.SetFavourite(1610612738, true);
-        vm.SetFavourite(1610612747, true);
+        await vm.SetFavourite(1610612738, true);
+        await vm.SetFavourite(1610612747, true);
         Assert.Equal(new[] { "G2", "G1" }, vm.Games.Select(g => g.GameId));
         Assert.All(vm.Games, g => Assert.EndsWith(" \u00b7 " + g.Date.ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture), g.Status)); // any season, so the day shows
         Assert.Equal(new[] { "BOS", "LAL" }, vm.Teams.Select(t => t.Abbr));
@@ -107,12 +107,12 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal("10/14 FG \u00b7 3/5 3PT \u00b7 5/6 FT", p.ShootingText);
         Assert.Equal("84.1% TS \u00b7 1 STL \u00b7 36 MIN", p.OtherText);
 
-        vm.SetFavourite(1610612738, false);
+        await vm.SetFavourite(1610612738, false);
         Assert.Equal(new[] { "LAL" }, vm.Teams.Select(t => t.Abbr));
     }
 
     [Fact]
-    public void Favourite_players_show_their_season_until_removed()
+    public async Task Favourite_players_show_their_season_until_removed()
     {
         AddGame();
         using (var db = Open()) // traded after G1
@@ -121,8 +121,8 @@ public sealed class SavedViewModelTests : IDisposable
             db.SetPlayerPositions([(1, "G-F")]);
         }
         var vm = new SavedViewModel(Open, () => new DateOnly(2026, 2, 1));
-        vm.SetFavouritePlayer(2, true);
-        vm.SetFavouritePlayer(1, true);
+        await vm.SetFavouritePlayer(2, true);
+        await vm.SetFavouritePlayer(1, true);
         Assert.Equal([new FavouritePlayer(2, "Bob Two", 0, "", "", null)], vm.Players.Take(1)); // hasn't played
         var ann = vm.Players[1];
         Assert.Equal(("Ann One", "LAL", "2025-26", 2), (ann.Name, ann.TeamAbbr, ann.Season, ann.Averages!.Games)); // the new team, both teams' games
@@ -132,8 +132,29 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal(before, vm.Players); // equal, so the cards stay
         Assert.Empty(vm.Performances); // a favourite isn't a saved performance
         Assert.Empty(vm.Teams);
-        vm.SetFavouritePlayer(2, false);
+        await vm.SetFavouritePlayer(2, false);
         Assert.Equal(["Ann One"], vm.Players.Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task A_newer_load_takes_over_from_one_still_reading()
+    {
+        AddGame();
+        using var gate = new ManualResetEventSlim();
+        var opened = 0;
+        var vm = new SavedViewModel(() =>
+        {
+            if (Interlocked.Increment(ref opened) == 1) gate.Wait();
+            return Open();
+        }, () => new DateOnly(2026, 2, 1));
+        var first = vm.LoadAsync();
+        SpinWait.SpinUntil(() => Volatile.Read(ref opened) == 1);
+        Assert.True(await vm.SetFavourite(1610612738, true));
+        var shown = vm.Teams;
+        gate.Set();
+        Assert.False(await first);
+        Assert.Same(shown, vm.Teams);
+        Assert.Equal(["BOS"], vm.Teams.Select(t => t.Abbr));
     }
 
     [Fact]

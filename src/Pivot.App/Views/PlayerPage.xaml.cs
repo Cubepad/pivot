@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.Core.Data;
+using Pivot.Core.Live;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
@@ -76,6 +77,11 @@ public sealed partial class PlayerPage : Page, IPageState
     private int _chart; // the stat picked for the chart; a season without it shows points
     private bool _showingChart;
     private readonly ScrollRestore _scroll;
+    private readonly Controls.SlimHeader _slim;
+    private readonly LiveScores _live;
+    private readonly ShellViewModel _shell;
+    private bool _ready; // the player has been read and drawn
+    private State? _restore; // what Back or Forward asked for while the player was still being read
 
     public PlayerViewModel ViewModel { get; }
 
@@ -86,42 +92,94 @@ public sealed partial class PlayerPage : Page, IPageState
         ViewModel = services.GetRequiredService<PlayerViewModel>();
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
+        _live = services.GetRequiredService<LiveScores>();
+        _shell = services.GetRequiredService<ShellViewModel>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => PageScroll);
+        _slim = new Controls.SlimHeader(PageScroll, ContentColumn, HeaderCard, Tabs, SlimBar, SlimTabs); // before a tab is picked, which uses it
         Tabs.SelectedItem = OverviewTab; // not IsSelected in the XAML: the bar re-applies that on load, over a restored tab
         CareerBar.SelectedItem = CareerRegular;
         foreach (var s in ChartStats) ChartBox.Items.Add(s.Label);
         ChartBox.SelectedIndex = 0;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-        Loaded += (_, _) => _scroll.TryApply(); // the load is synchronous: the content is there and now has a layout
+        // The live scores and the shell outlive this page: listen to them only while loaded.
+        Unloaded += (_, _) =>
+        {
+            _live.Changed -= OnLiveChanged;
+            _shell.SyncCompleted -= OnSyncCompleted;
+        };
+        Loaded += (_, _) =>
+        {
+            _live.Changed -= OnLiveChanged; // Loaded can repeat without an Unloaded in between
+            _live.Changed += OnLiveChanged;
+            _shell.SyncCompleted -= OnSyncCompleted;
+            _shell.SyncCompleted += OnSyncCompleted;
+            ViewModel.ShowLive();
+            if (_ready) _scroll.TryApply(); // else when the player is there
+        };
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         try
         {
-            ViewModel.Load(e.Parameter is int id ? id : 0);
+            if (!await ViewModel.LoadAsync(e.Parameter is int id ? id : 0)) return; // the page was left meanwhile
         }
         catch (Exception ex)
         {
-            ErrorBar.Title = "Couldn't load the player";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ShowError("Couldn't load the player", ex);
         }
         Shots.SetPlayer(ViewModel.PlayerId, ViewModel.Name, ViewModel.Played);
         RenderAll();
+        _ready = true;
+        if (_restore is { } state)
+        {
+            _restore = null;
+            RestoreState(state);
+        }
+        PagePanel.Opacity = 1;
+        PagePanel.IsHitTestVisible = true;
+        if (IsLoaded) _scroll.TryApply();
+    }
+
+    private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
+
+    /// <summary>The game being played may have its result now, and the next one its time.</summary>
+    private void OnSyncCompleted(object? sender, EventArgs e)
+    {
+        try { ViewModel.RefreshNext(); }
+        catch (Exception ex) { App.Log(ex, "Reading the player's next game failed"); }
+    }
+
+    /// <summary>At the top of the page, so the page goes there.</summary>
+    private void ShowError(string title, Exception ex)
+    {
+        (ErrorBar.Title, ErrorBar.Message, ErrorBar.IsOpen) = (title, ex.Message, true);
+        _scroll.Cancel();
+        PageScroll.ChangeView(null, 0, null);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        ViewModel.CancelLoad();
     }
 
     /// <summary>The tab and what was picked on each; the player is the parameter.</summary>
     private sealed record State(string? Tab, string LogSeason, string Season, int Chart, bool CareerPlayoffs, double Scroll, Controls.ShotsView.Picks Shots);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset, Shots.Picked);
+    public object? SaveState() => !_ready ? _restore : new State(Tabs.SelectedItem?.Name, ViewModel.LogSeason, ViewModel.Season, _chart, ViewModel.CareerPlayoffs, _scroll.Offset, Shots.Picked);
 
-    /// <summary>Called after OnNavigatedTo, whose load is synchronous, so the season list is already there.</summary>
+    /// <summary>Called after OnNavigatedTo, whose load is most likely still running: it waits for the season lists.</summary>
     public void RestoreState(object state)
     {
         if (state is not State s) return;
+        if (!_ready)
+        {
+            _restore = s;
+            return;
+        }
         Shots.Picked = s.Shots; // before its tab shows and loads it
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
         ShowTab(); // the bar raises its change later when it isn't loaded yet, which must not cancel the scroll below
@@ -135,9 +193,7 @@ public sealed partial class PlayerPage : Page, IPageState
         try { ViewModel.LogSeason = s.LogSeason; } // rebuilds the game log, which renders through PropertyChanged
         catch (Exception ex)
         {
-            ErrorBar.Title = "Couldn't show the game log";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ShowError("Couldn't show the game log", ex);
         }
         RenderSeasonPicker();
     }
@@ -160,6 +216,9 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.AgeText):
             case nameof(PlayerViewModel.Team):
                 RenderHeader();
+                break;
+            case nameof(PlayerViewModel.Next):
+                RenderNext();
                 break;
             case nameof(PlayerViewModel.IsFavourite):
                 RenderStar();
@@ -194,6 +253,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private void RenderAll()
     {
         RenderHeader();
+        RenderNext();
         RenderStar();
         RenderHonours();
         RenderSeason();
@@ -220,6 +280,7 @@ public sealed partial class PlayerPage : Page, IPageState
         // "Age 41" or "Born 1978": the first word is the label.
         if (ViewModel.AgeText.Split(' ', 2) is [var label, var value]) Add(label, value);
         Add("Draft", Draft(bio, ViewModel.Drafted));
+        SlimBadge.Score = ViewModel.Score?.Average ?? double.NaN;
         ScorePanel.Visibility = Visible(ViewModel.Score != null);
         if (ViewModel.Score is { } score)
         {
@@ -229,6 +290,19 @@ public sealed partial class PlayerPage : Page, IPageState
         }
         DetailsRepeater.ItemsSource = rows;
         DetailsCard.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RenderNext()
+    {
+        var next = ViewModel.Next;
+        NextPanel.Visibility = Visible(next is not null);
+        NextDot.Visibility = Visible(next is { IsOn: true });
+        NextText.Text = next?.Text ?? "";
+    }
+
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Next is { } next) _navigator.Go("Game", next.GameId);
     }
 
     /// <summary>"6-9" → "6′9″"; anything else as given.</summary>
@@ -410,7 +484,7 @@ public sealed partial class PlayerPage : Page, IPageState
     {
         if (LogPanel == null || ShotsPanel == null || !ShowTab()) return; // still loading the XAML, or that tab is showing already
         _scroll.Cancel();
-        PageScroll.ChangeView(null, 0, null, true); // each tab starts at its top
+        _slim.ToContent(); // each tab starts at its top
         if (IsLoaded) Controls.Motion.Enter(Panels.First(p => p.Visibility == Visibility.Visible));
     }
 
@@ -433,9 +507,7 @@ public sealed partial class PlayerPage : Page, IPageState
         try { ViewModel.LogSeason = season; }
         catch (Exception ex)
         {
-            ErrorBar.Title = "Couldn't show the game log";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ShowError("Couldn't show the game log", ex);
         }
     }
 
@@ -496,11 +568,23 @@ public sealed partial class PlayerPage : Page, IPageState
     private void RenderStar()
     {
         var favourite = ViewModel.IsFavourite;
-        StarOutline.Visibility = Collapsed(favourite);
-        StarFilled.Visibility = Visible(favourite);
+        SlimStarOutline.Visibility = StarOutline.Visibility = Collapsed(favourite);
+        SlimStarFilled.Visibility = StarFilled.Visibility = Visible(favourite);
         var label = favourite ? "Remove from favourites" : "Add to favourites";
-        ToolTipService.SetToolTip(StarButton, label);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StarButton, label);
+        foreach (var button in new[] { StarButton, SlimStarButton })
+        {
+            ToolTipService.SetToolTip(button, label);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
+        }
+    }
+
+    /// <summary>The narrower the window, the less there is beside the tabs.</summary>
+    private void SlimBar_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var width = e.NewSize.Width;
+        SlimButtons.Visibility = Visible(width >= 860);
+        SlimBadge.Visibility = Visible(width >= 680 && !double.IsNaN(SlimBadge.Score));
+        SlimName.Visibility = Visible(width >= 560);
     }
 
     private void StarButton_Click(object sender, RoutedEventArgs e)
@@ -508,13 +592,11 @@ public sealed partial class PlayerPage : Page, IPageState
         try
         {
             ViewModel.ToggleFavourite();
-            Controls.Motion.Pop(StarIcon);
+            Controls.Motion.Pop(ReferenceEquals(sender, SlimStarButton) ? SlimStarIcon : StarIcon);
         }
         catch (Exception ex)
         {
-            ErrorBar.Title = "Couldn't change favourites";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ShowError("Couldn't change favourites", ex);
         }
     }
 
@@ -527,9 +609,7 @@ public sealed partial class PlayerPage : Page, IPageState
         }
         catch (Exception ex)
         {
-            ErrorBar.Title = "Couldn't add the player to Compare";
-            ErrorBar.Message = ex.Message;
-            ErrorBar.IsOpen = true;
+            ShowError("Couldn't add the player to Compare", ex);
             return;
         }
         _navigator.Go("Compare");

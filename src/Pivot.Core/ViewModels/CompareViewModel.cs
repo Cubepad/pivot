@@ -32,6 +32,7 @@ public partial class CompareViewModel : ObservableObject
     private readonly Func<PivotDb> _openDb;
     private readonly PlayerBioService _bios;
     private readonly string _currentSeason;
+    private readonly DateOnly _started;
     private readonly Action<Action> _dispatch;
     // Ruling R17: a bio fetch is remembered only once it succeeds; a failed (null) one is dropped so the next trigger retries it.
     private readonly Dictionary<int, Task<PlayerBio?>> _bioTasks = new(); // in flight, or succeeded
@@ -87,7 +88,8 @@ public partial class CompareViewModel : ObservableObject
         _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
         _dispatch = dispatch ?? (a => a());
-        _currentSeason = Seasons.Current(today());
+        _started = today();
+        _currentSeason = Seasons.Current(_started);
 
         string? saved = null;
         try { using var db = openDb(); saved = db.GetSetting(ModeSetting); }
@@ -196,7 +198,7 @@ public partial class CompareViewModel : ObservableObject
             : regular.Where(g => g.Line.Played).Select(g => g.Season).OrderByDescending(s => s, StringComparer.Ordinal).FirstOrDefault()
               ?? seasons.FirstOrDefault()
               ?? _currentSeason;
-        return new PlayerChip(p.PlayerId, p.Name, $"{p.FromYear}–{p.ToYear + 1}", season, seasons);
+        return new PlayerChip(p.PlayerId, p.Name, Seasons.Career(p.FromYear, p.ToYear, _started), season, seasons);
     }
 
     private ComparedPlayer Read(PivotDb db, Player p)

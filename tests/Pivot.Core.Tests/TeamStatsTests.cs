@@ -48,9 +48,9 @@ public class TeamStatsTests
         Assert.Equal(2, r.Wins);
         Assert.Equal(1, r.Losses);
         Assert.Equal(2 / 3.0, r.WinPct!.Value, 6);
-        Assert.Equal("2-1", r.Home);
-        Assert.Equal("0-0", r.Away);
-        Assert.Equal("2-1", r.LastTen);
+        Assert.Equal("2–1", r.Home);
+        Assert.Equal("0–0", r.Away);
+        Assert.Equal("2–1", r.LastTen);
     }
 
     [Fact]
@@ -66,18 +66,18 @@ public class TeamStatsTests
         var r = TeamStats.Record([]);
         Assert.Equal("—", r.Streak);
         Assert.Null(r.WinPct);
-        Assert.Equal("0-0", r.LastTen);
+        Assert.Equal("0–0", r.LastTen);
     }
 
     [Fact]
     public void Last_ten_and_home_away_split()
     {
         var rows = Results("LLLLLWWWWWWWWWW");
-        Assert.Equal("10-0", TeamStats.Record(rows).LastTen);
+        Assert.Equal("10–0", TeamStats.Record(rows).LastTen);
         var mixed = Results("WL", home: true).Concat(Results("WWL", home: false).Select(r => r with { GameId = "A" + r.GameId, Date = r.Date.AddDays(5) })).ToList();
         var rec = TeamStats.Record(mixed);
-        Assert.Equal("1-1", rec.Home);
-        Assert.Equal("2-1", rec.Away);
+        Assert.Equal("1–1", rec.Home);
+        Assert.Equal("2–1", rec.Away);
     }
 
     [Fact]

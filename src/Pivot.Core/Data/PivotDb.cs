@@ -20,6 +20,10 @@ public sealed partial class PivotDb : IDisposable
     {
         _conn = new SqliteConnection(connectionString);
         _conn.Open();
+        // Reads straight from Windows' own copy of the file instead of making one for every connection, which these open and close
+        // all the time: about half the processor time, and no more memory. A limit, not a size: a file past it is read the usual way.
+        // Not in a 32-bit process, whose addresses are scarce.
+        if (Environment.Is64BitProcess) Exec("PRAGMA mmap_size=536870912");
         _conn.CreateFunction<string?, string?>("fold", Fold, isDeterministic: true);
     }
 
@@ -963,18 +967,32 @@ public sealed partial class PivotDb : IDisposable
         return list;
     }
 
-    public IReadOnlyList<RosterLine> GetRoster(int teamId, string season) => ReadRoster(season, "p.team_id", teamId);
+    public IReadOnlyList<RosterLine> GetRoster(int teamId, string season, string seasonType = SeasonTypes.Regular) => ReadRoster(season, seasonType, "p.team_id", teamId);
 
     /// <summary>One player's regular season with every team they had; null without a game.</summary>
-    public RosterLine? GetPlayerSeason(int playerId, string season) => ReadRoster(season, "p.player_id", playerId).FirstOrDefault();
+    public RosterLine? GetPlayerSeason(int playerId, string season) => ReadRoster(season, SeasonTypes.Regular, "p.player_id", playerId).FirstOrDefault();
 
-    private List<RosterLine> ReadRoster(string season, string column, int id)
+    /// <summary>Everyone's games, minutes and average score with each team they had in a regular season or its playoffs.</summary>
+    public IReadOnlyList<TeamScoreLine> GetTeamScoreLines(string season, string seasonType = SeasonTypes.Regular)
+    {
+        using var cmd = Cmd("SELECT p.team_id, p.player_id, COUNT(*), COALESCE(SUM(CASE WHEN p.score IS NOT NULL THEN p.min END), 0), " + PerformanceScore.AverageSql("p") + " " +
+            "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
+            "WHERE g.season = $season AND g.season_type = $type AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL GROUP BY p.team_id, p.player_id");
+        cmd.Set("$season", season);
+        cmd.Set("$type", seasonType);
+        using var r = cmd.ExecuteReader();
+        var list = new List<TeamScoreLine>();
+        while (r.Read()) list.Add(new(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3), r.IsDBNull(4) ? null : r.GetDouble(4)));
+        return list;
+    }
+
+    private List<RosterLine> ReadRoster(string season, string seasonType, string column, int id)
     {
         // Per stat: what the games' logs have and in how many of them, then what the official totals add. A gap without a
         // team is a traded player's: it says nothing about one team's games, unless all the player's are asked for.
         var counting = new[] { "MIN", "REB", "AST", "STL", "BLK", "TOV", "PLUS_MINUS" };
         var rates = new[] { ("FG%", "fgm", "fga"), ("3P%", "fg3m", "fg3a"), ("FT%", "ftm", "fta") };
-        var gaps = GetSeasonGaps(season, SeasonTypes.Regular).Where(g => column == "p.player_id" ? g.PlayerId == id : g.TeamId == id)
+        var gaps = GetSeasonGaps(season, seasonType).Where(g => column == "p.player_id" ? g.PlayerId == id : g.TeamId == id)
             .ToDictionary(g => (g.PlayerId, g.Stat));
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.pts), " +
@@ -983,8 +1001,9 @@ public sealed partial class PivotDb : IDisposable
             string.Join(", ", rates.Select(r => $"SUM(CASE WHEN p.{r.Item3} IS NOT NULL THEN p.{r.Item2} END), SUM(CASE WHEN p.{r.Item2} IS NOT NULL THEN p.{r.Item3} END), COUNT(p.{r.Item2} + p.{r.Item3})")) + " " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +
             "LEFT JOIN players pl ON pl.player_id = p.player_id " +
-            "WHERE g.season = $season AND g.season_type = 'Regular Season' AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
+            "WHERE g.season = $season AND g.season_type = $type AND g.home_pts IS NOT NULL AND g.away_pts IS NOT NULL " +
             $"AND {column} = $id GROUP BY p.player_id ORDER BY SUM(p.min) DESC NULLS LAST, SUM(p.pts) DESC, p.player_id");
+        cmd.Set("$type", seasonType);
         cmd.Set("$season", season);
         cmd.Set("$id", id);
         using var r = cmd.ExecuteReader();
@@ -1255,6 +1274,18 @@ public sealed partial class PivotDb : IDisposable
     /// <summary>Saved performances, most recently saved first.</summary>
     public IReadOnlyList<(string GameId, int PlayerId)> GetSavedPerformances() =>
         Query("SELECT game_id, player_id FROM saved_performances ORDER BY saved_at DESC, game_id DESC, player_id", [], r => (r.GetString(0), r.GetInt32(1)));
+
+    /// <summary>The best performances on this day of the year in earlier years, one a player. Games without scores (before 1983-84) aren't among them.</summary>
+    public IReadOnlyList<(string GameId, int PlayerId)> GetBestOnThisDay(DateOnly today, int most)
+    {
+        // Every year's date by itself, which the index on the date answers at once.
+        var days = Enumerable.Range(Seasons.FirstStartYear, Math.Max(0, today.Year - Seasons.FirstStartYear))
+            .Where(y => today.Day <= DateTime.DaysInMonth(y, today.Month)).Select(y => $"'{FormatDate(new DateOnly(y, today.Month, today.Day))}'").ToList();
+        if (days.Count == 0) return [];
+        return Query("SELECT l.game_id, l.player_id, MAX(l.score) FROM games g JOIN player_game_lines l ON l.game_id = g.game_id " +
+              $"WHERE g.date IN ({string.Join(", ", days)}) AND l.score IS NOT NULL GROUP BY l.player_id ORDER BY MAX(l.score) DESC, l.player_id LIMIT $n",
+            [("$n", most)], r => (r.GetString(0), r.GetInt32(1)));
+    }
 
     /// <summary>Saves or removes a game. Saving one already saved keeps its first time.</summary>
     public void SetGameSaved(string gameId, bool saved, DateTimeOffset at)

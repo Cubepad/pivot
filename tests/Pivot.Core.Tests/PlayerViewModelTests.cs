@@ -104,12 +104,89 @@ public sealed class PlayerViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Loading_in_the_background_shows_the_same()
+    {
+        var (now, later) = (Vm(), Vm());
+        now.Load(P);
+        Assert.True(await later.LoadAsync(P));
+        Assert.Equal((now.Name, now.Team, now.Season, now.LogSeason, now.PlayerId), (later.Name, later.Team, later.Season, later.LogSeason, later.PlayerId));
+        Assert.Equal(now.Career.Select(r => (r.Season, r.Games, r.Pts, r.RtsPct)), later.Career.Select(r => (r.Season, r.Games, r.Pts, r.RtsPct)));
+        Assert.Equal(now.GameLog, later.GameLog);
+        Assert.Equal(now.RecentGames, later.RecentGames);
+
+        Assert.True(await later.LoadAsync(987654));
+        Assert.True(later.NotFound);
+        Assert.Empty(later.Career);
+    }
+
+    [Fact]
+    public async Task A_page_left_or_loaded_again_drops_what_was_still_being_read()
+    {
+        using var gate = new ManualResetEventSlim();
+        var opened = 0;
+        var fails = false;
+        var vm = new PlayerViewModel(() =>
+        {
+            Interlocked.Increment(ref opened);
+            gate.Wait();
+            return fails ? throw new InvalidOperationException("disk") : Open();
+        }, new PlayerBioService(_client, Open), () => new DateOnly(2026, 12, 18));
+        async Task<bool> Left(Task<bool> load)
+        {
+            SpinWait.SpinUntil(() => Volatile.Read(ref opened) > 0);
+            vm.CancelLoad();
+            gate.Set();
+            return await load;
+        }
+        Assert.False(await Left(vm.LoadAsync(P)));
+        Assert.Equal("", vm.Name);
+
+        (fails, opened) = (true, 0);
+        gate.Reset();
+        Assert.False(await Left(vm.LoadAsync(P))); // an error nobody waits for
+        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.LoadAsync(P));
+    }
+
+    [Fact]
+    public void Next_game_is_the_teams_next_one_or_the_one_being_played()
+    {
+        var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+        void Sched(string id, DateOnly day, int home, int away, DateTimeOffset? start, int status = GameStatus.Scheduled)
+        {
+            using var db = Open();
+            db.UpsertSchedule([new ScheduledGame(id, "2026-27", "Regular Season", day, home, away, start, status)]);
+        }
+        UpcomingGame? Next(int player, DateTimeOffset at)
+        {
+            var vm = new PlayerViewModel(Open, new PlayerBioService(_client, Open), () => DateOnly.FromDateTime(at.DateTime), time: new FixedTime(at),
+                zone: TimeZoneInfo.Utc, culture: System.Globalization.CultureInfo.InvariantCulture);
+            vm.Load(player);
+            return vm.Next;
+        }
+        Assert.Null(Next(P, now)); // nothing scheduled
+        Sched("N0", new(2026, 12, 19), Bkn, Bos, now.AddDays(1), GameStatus.Postponed);
+        Sched("N1", new(2026, 12, 20), Bos, Bkn, new(2026, 12, 20, 19, 30, 0, TimeSpan.Zero));
+        Sched("N2", new(2026, 12, 23), Bkn, Phi, null);
+        Assert.Equal(new UpcomingGame("N1", "Next game: @ BOS · Sun 20 Dec, 19:30", false), Next(P, now));
+        Assert.Equal("Next game: @ BOS · Tomorrow, 19:30", Next(P, now.AddDays(1))!.Text);
+        Assert.Equal("Next game: @ BOS · Today, 19:30", Next(P, now.AddDays(2))!.Text);
+        Assert.Equal(new UpcomingGame("N1", "Playing now: @ BOS", true), Next(P, new(2026, 12, 20, 20, 0, 0, TimeSpan.Zero)));
+        Assert.Equal("Next game: vs PHI · Wed 23 Dec", Next(P, now.AddDays(3))!.Text);
+        Assert.Null(Next(Old, now)); // no game this season
+    }
+
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
     public void Career_rows_newest_first_with_combined_teams()
     {
         var vm = Vm();
         vm.Load(P);
         Assert.Equal("Pat Player", vm.Name);
-        Assert.Equal("2009–2027", vm.Years);
+        Assert.Equal("2009–present", vm.Years);
         Assert.False(vm.PartialCareer);
         Assert.Equal(new[] { "2026-27", "2025-26", "2024-25", "Career" }, vm.Career.Select(r => r.Season));
         // PHI came first in 2025-26, but the longer stay was with BKN.

@@ -48,21 +48,21 @@
             <Setter Property="Padding" Value="16,12" />
         </Style>
         <DataTemplate x:Key="LogRowTemplate" x:DataType="views:GameLogItem">
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="6">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.6*" />
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="0.7*" />
-                    <ColumnDefinition Width="1.1*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="1.6*" MinWidth="78" />
+                    <ColumnDefinition Width="2*" MinWidth="52" />
+                    <ColumnDefinition Width="0.7*" MinWidth="24" />
+                    <ColumnDefinition Width="1.1*" MinWidth="40" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
+                    <ColumnDefinition Width="*" MinWidth="24" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Date}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 <TextBlock Grid.Column="1" Text="{x:Bind Matchup}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" Text="{x:Bind Result}" VerticalAlignment="Center" />
+                <controls:ResultBadge Grid.Column="2" Result="{x:Bind Result}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                 <controls:ScoreBadge Grid.Column="3" Score="{x:Bind Score}" HorizontalAlignment="Right" />
                 <TextBlock Grid.Column="4" Text="{x:Bind Min}" Style="{StaticResource NumberStyle}" />
                 <TextBlock Grid.Column="5" Text="{x:Bind Pts}" Style="{StaticResource NumberStyle}" />
@@ -85,19 +85,15 @@
             </StackPanel>
         </controls:PageColumn>
 
-        <Grid x:Name="PagePanel" RowSpacing="8" Visibility="{x:Bind Collapsed(ViewModel.NotFound), Mode=OneWay}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- The header and the tabs stay put; only the tab's content scrolls. -->
-            <controls:PageColumn>
+        <!-- Shown once the player has been read. -->
+        <Grid x:Name="PagePanel" Opacity="0" IsHitTestVisible="False" Visibility="{x:Bind Collapsed(ViewModel.NotFound), Mode=OneWay}">
+            <ScrollViewer x:Name="PageScroll" Margin="-32,0" Padding="32,0">
+            <controls:PageColumn x:Name="ContentColumn">
                 <StackPanel Spacing="8">
                     <InfoBar x:Name="ErrorBar" Visibility="{x:Bind ErrorBar.IsOpen, Mode=OneWay}" Severity="Error" IsClosable="True" IsOpen="False" />
 
                     <!-- Header: name, career span and Compare, full width -->
-                    <Border Style="{StaticResource CardStyle}" Padding="16">
+                    <Border x:Name="HeaderCard" Style="{StaticResource CardStyle}" Padding="16">
                         <!-- No RowSpacing: it would leave room under the photo for the rows only a narrow window uses. -->
                         <Grid ColumnSpacing="16" SizeChanged="Header_SizeChanged">
                             <Grid.ColumnDefinitions>
@@ -120,6 +116,14 @@
                                 <TextBlock Text="{x:Bind ViewModel.Years, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" />
+                                <!-- The team's next game, or the one it is playing. -->
+                                <StackPanel x:Name="NextPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                                    <Ellipse x:Name="NextDot" Width="8" Height="8" VerticalAlignment="Center"
+                                             Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    <HyperlinkButton Padding="0" BorderThickness="0" Click="Next_Click" ToolTipService.ToolTip="Open the game">
+                                        <TextBlock x:Name="NextText" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
+                                    </HyperlinkButton>
+                                </StackPanel>
                             </StackPanel>
                             <!-- The season's average performance score. Under the name in a narrow window (Header_SizeChanged). -->
                             <StackPanel x:Name="ScorePanel" Grid.Column="2" Orientation="Horizontal" Spacing="20"
@@ -162,11 +166,7 @@
                         <SelectorBarItem x:Name="LogTab" Text="Game log" />
                         <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                     </SelectorBar>
-                </StackPanel>
-            </controls:PageColumn>
 
-            <ScrollViewer x:Name="PageScroll" Grid.Row="1" Margin="-32,0" Padding="32,0">
-                <controls:PageColumn>
                     <Grid Padding="0,0,0,32">
                         <StackPanel x:Name="OverviewPanel" Spacing="12">
                             <!-- One season, this one unless another is picked -->
@@ -355,17 +355,17 @@
                                                   ItemTemplate="{StaticResource LogRowTemplate}"
                                                   ItemContainerStyle="{StaticResource TableRowStyle}" AutomationProperties.Name="Latest games">
                                             <ListView.Header>
-                                                <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                                <Grid Padding="12,0,12,4" ColumnSpacing="6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="1.6*" />
-                                                        <ColumnDefinition Width="2*" />
-                                                        <ColumnDefinition Width="0.7*" />
-                                                        <ColumnDefinition Width="1.1*" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="1.6*" MinWidth="78" />
+                                                        <ColumnDefinition Width="2*" MinWidth="52" />
+                                                        <ColumnDefinition Width="0.7*" MinWidth="24" />
+                                                        <ColumnDefinition Width="1.1*" MinWidth="40" />
+                                                        <ColumnDefinition Width="*" MinWidth="24" />
+                                                        <ColumnDefinition Width="*" MinWidth="24" />
+                                                        <ColumnDefinition Width="*" MinWidth="24" />
+                                                        <ColumnDefinition Width="*" MinWidth="24" />
+                                                        <ColumnDefinition Width="*" MinWidth="24" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
                                                     <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
@@ -496,17 +496,17 @@
                                           ItemContainerStyle="{StaticResource TableRowStyle}"
                                           AutomationProperties.Name="Game log">
                                     <ListView.Header>
-                                        <Grid Padding="12,0,12,4" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                                        <Grid Padding="12,0,12,4" ColumnSpacing="6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="1.6*" />
-                                                <ColumnDefinition Width="2*" />
-                                                <ColumnDefinition Width="0.7*" />
-                                                <ColumnDefinition Width="1.1*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="1.6*" MinWidth="78" />
+                                                <ColumnDefinition Width="2*" MinWidth="52" />
+                                                <ColumnDefinition Width="0.7*" MinWidth="24" />
+                                                <ColumnDefinition Width="1.1*" MinWidth="40" />
+                                                <ColumnDefinition Width="*" MinWidth="24" />
+                                                <ColumnDefinition Width="*" MinWidth="24" />
+                                                <ColumnDefinition Width="*" MinWidth="24" />
+                                                <ColumnDefinition Width="*" MinWidth="24" />
+                                                <ColumnDefinition Width="*" MinWidth="24" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="Date" Style="{StaticResource ColumnHeaderStyle}" />
                                             <TextBlock Grid.Column="1" Text="Matchup" Style="{StaticResource ColumnHeaderStyle}" />
@@ -523,8 +523,42 @@
                             </StackPanel>
                         </Border>
                     </Grid>
-                </controls:PageColumn>
+                </StackPanel>
+            </controls:PageColumn>
             </ScrollViewer>
+
+            <!-- The name and the tabs, once the header has scrolled away (SlimHeader). -->
+            <Grid x:Name="SlimBar" Height="56" Margin="-32,-24,-32,0" Padding="32,0" ColumnSpacing="12" VerticalAlignment="Top" Visibility="Collapsed"
+                  SizeChanged="SlimBar_SizeChanged" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <controls:Headshot PlayerId="{x:Bind ViewModel.PlayerId, Mode=OneWay}" DisplayName="{x:Bind ViewModel.Name, Mode=OneWay}" Size="36" VerticalAlignment="Center" />
+                <TextBlock x:Name="SlimName" Grid.Column="1" Text="{x:Bind ViewModel.Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}"
+                           VerticalAlignment="Center" MaxWidth="260" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <controls:ScoreBadge x:Name="SlimBadge" Grid.Column="2" IsAverage="True" VerticalAlignment="Center" />
+                <SelectorBar x:Name="SlimTabs" Grid.Column="3" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="Player sections" />
+                <StackPanel x:Name="SlimButtons" Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="SlimStarButton" Width="40" Height="32" Padding="0" Background="Transparent" BorderThickness="0" Click="StarButton_Click">
+                        <Grid x:Name="SlimStarIcon">
+                            <FontIcon x:Name="SlimStarOutline" Glyph="&#xE734;" FontSize="20" />
+                            <FontIcon x:Name="SlimStarFilled" Glyph="&#xE735;" FontSize="20"
+                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
+                        </Grid>
+                    </Button>
+                    <Button Style="{StaticResource AccentButtonStyle}" Click="Compare_Click" AutomationProperties.Name="{x:Bind CompareLabel(ViewModel.Name), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon Symbol="Switch" />
+                            <TextBlock Text="Compare" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Grid>
     </Grid>
 </Page>

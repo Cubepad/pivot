@@ -22,6 +22,8 @@
             <ComboBox x:Name="RankingBox" MinWidth="200" SelectionChanged="RankingBox_SelectionChanged" AutomationProperties.Name="Rank by" />
             <ComboBox x:Name="SeasonBox" MinWidth="120" SelectionChanged="SeasonBox_SelectionChanged" AutomationProperties.Name="Season" />
             <ComboBox x:Name="TypeBox" MinWidth="160" SelectionChanged="TypeBox_SelectionChanged" AutomationProperties.Name="Games" />
+            <ComboBox x:Name="TeamBox" MinWidth="200" SelectionChanged="TeamBox_SelectionChanged" AutomationProperties.Name="Team" />
+            <ComboBox x:Name="PositionBox" MinWidth="130" SelectionChanged="PositionBox_SelectionChanged" AutomationProperties.Name="Position" />
             <SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged" AutomationProperties.Name="Per game or totals">
                 <SelectorBarItem x:Name="PerGameItem" Text="Per game" />
                 <SelectorBarItem x:Name="TotalsItem" Text="Totals" />
@@ -62,8 +64,8 @@
 
             <StackPanel x:Name="EmptyPanel" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64" Visibility="Collapsed">
                 <FontIcon Glyph="&#xE77B;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <TextBlock Text="No games to rank yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-                <TextBlock Text="Pick another season or game type." Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="EmptyText" Text="No games to rank yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="EmptyHint" Text="Pick another season or game type." Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
             </StackPanel>
             <ProgressRing x:Name="LoadingRing" IsActive="False" VerticalAlignment="Top" Margin="0,64,0,0" />
         </Grid>

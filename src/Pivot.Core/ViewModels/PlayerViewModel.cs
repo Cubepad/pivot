@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Awards;
 using Pivot.Core.Data;
+using Pivot.Core.Live;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
@@ -23,6 +24,9 @@ public record CareerSeasonRow(string Season, IReadOnlyList<CareerTeam> Teams, in
 
 /// <summary>One game of the game log. Matchup reads like "vs BOS" (home) or "@ BOS" (away); Result is "W" or "L".</summary>
 public record GameLogRow(DateOnly Date, string Matchup, string Result, double? Min, int Pts, int? Reb, int? Ast, int? PlusMinus, string GameId, double? Score = null);
+
+/// <summary>The game a player's team plays next, or is playing: "Next game: vs HOU · Tomorrow, 7:30 PM".</summary>
+public sealed record UpcomingGame(string GameId, string Text, bool IsOn);
 
 /// <summary>A season's average performance score over the games that have one, with the best of them.</summary>
 public sealed record SeasonScore(string Season, double Average, int Games, double Best);
@@ -47,6 +51,13 @@ public partial class PlayerViewModel : ObservableObject
     private int _loadVersion;
     private bool _suppress;
     private bool _playsThisSeason;
+    private readonly LiveScores? _live;
+    private readonly TimeProvider _time;
+    private readonly TimeZoneInfo _zone;
+    private readonly CultureInfo _culture;
+    private GameSummary? _next;
+    private static readonly TimeSpan LongestGame = TimeSpan.FromHours(4);
+    private const int DaysAhead = 21; // past the All-Star break
 
     /// <summary>The loaded player's id; observable so the header headshot follows it.</summary>
     [ObservableProperty]
@@ -55,13 +66,17 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial string Name { get; set; } = "";
 
-    /// <summary>Like "2009–2027", as on Compare's player chips.</summary>
+    /// <summary>Like "2009–2020" or "2018–present", as on Compare's player chips.</summary>
     [ObservableProperty]
     public partial string Years { get; set; } = "";
 
     /// <summary>The team of the player's most recent game, like "Brooklyn Nets"; empty without games.</summary>
     [ObservableProperty]
     public partial string Team { get; set; } = "";
+
+    /// <summary>Null for a player without a game this season, and when their team has none coming up.</summary>
+    [ObservableProperty]
+    public partial UpcomingGame? Next { get; set; }
 
     /// <summary>That team and season, for the tile behind the photo.</summary>
     public (int TeamId, string Season)? LastTeam { get; private set; }
@@ -173,8 +188,12 @@ public partial class PlayerViewModel : ObservableObject
     public string CurrentSeasonId => Seasons.Current(_today());
 
     public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
-        LeagueAveragesCache? leagues = null, AwardsService? awards = null)
+        LeagueAveragesCache? leagues = null, AwardsService? awards = null, LiveScores? live = null, TimeProvider? time = null, TimeZoneInfo? zone = null, CultureInfo? culture = null)
     {
+        _live = live;
+        _time = time ?? TimeProvider.System;
+        _zone = zone ?? TimeZoneInfo.Local;
+        _culture = culture ?? CultureInfo.CurrentCulture;
         _openDb = openDb;
         _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
@@ -186,48 +205,120 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Loads everything from SQLite and starts the bio fetch. An unknown id leaves an empty page with <see cref="NotFound"/>.</summary>
     public void Load(int playerId)
     {
-        _loadVersion++;
+        Begin(playerId);
+        Apply(Read(playerId));
+    }
+
+    /// <summary>
+    /// The same, with the reading off the calling thread. False when another load or <see cref="CancelLoad"/> came first; nothing
+    /// is shown then. Database errors propagate, unless the load was left.
+    /// </summary>
+    public async Task<bool> LoadAsync(int playerId)
+    {
+        var version = Begin(playerId);
+        PlayerData data;
+        try { data = await Task.Run(() => Read(playerId)); }
+        catch (Exception) when (version != _loadVersion) { return false; }
+        if (version != _loadVersion) return false;
+        Apply(data);
+        return true;
+    }
+
+    /// <summary>The page was left: what is still being read or fetched for it is dropped.</summary>
+    public void CancelLoad() => _loadVersion++;
+
+    private int Begin(int playerId)
+    {
         PlayerId = playerId;
         _playsThisSeason = false;
         Bio = null;
         Age = null;
+        return ++_loadVersion;
+    }
 
-        Player? player;
-        bool partial;
-        var haveLeague = false; // read once: a warm-up finishing later is picked up by LoadLeagueAsync, never missed
+    private sealed record PlayerData(Player? Player, IReadOnlyList<PlayerGameRow> Games, IReadOnlyList<SeasonGap> Gaps, Dictionary<(int, string), TeamSeason?> Teams,
+        bool Partial, IReadOnlyList<Honour>? Honours, DraftPick? Drafted, bool IsFavourite, GameSummary? Next = null);
+
+    /// <summary>Touches nothing of the view model, so it can run on any thread.</summary>
+    private PlayerData Read(int playerId)
+    {
+        using var db = _openDb();
+        if (db.GetPlayer(playerId) is not { } player) return new PlayerData(null, [], [], new(), false, null, null, false);
+        var games = db.GetPlayerGames(playerId);
         Dictionary<(int, string), TeamSeason?> teams = new();
-        using (var db = _openDb())
+        foreach (var g in games)
         {
-            player = db.GetPlayer(playerId);
-            _games = player == null ? [] : db.GetPlayerGames(playerId);
-            _gaps = player == null ? [] : db.GetSeasonGaps(playerId);
-            partial = player != null && !db.HasWholeCareer(player);
-            HonoursFailed = false;
-            Honours = player != null && db.AwardsCheckedAt(playerId) is not null ? Honour.From(db.GetAwards(playerId)) : null;
-            Drafted = player == null ? null : db.GetDraftPick(playerId);
-            IsFavourite = player != null && FavouritePlayers.Load(db).Contains(playerId);
-            _league = LeagueAverages.Empty;
-            if (player != null && _leagues.TryGet(out var known))
-            {
-                _league = known;
-                haveLeague = true;
-            }
-            foreach (var g in _games)
-            {
-                Lookup(db, teams, g.Line.TeamId, g.Season);
-                Lookup(db, teams, g.OpponentTeamId, g.Season);
-            }
+            Lookup(db, teams, g.Line.TeamId, g.Season);
+            Lookup(db, teams, g.OpponentTeamId, g.Season);
         }
-        _teams = teams;
+        return new PlayerData(player, games, db.GetSeasonGaps(playerId), teams, !db.HasWholeCareer(player),
+            db.AwardsCheckedAt(playerId) is not null ? Honour.From(db.GetAwards(playerId)) : null,
+            db.GetDraftPick(playerId), FavouritePlayers.Load(db).Contains(playerId),
+            games.Count > 0 && games[^1].Season == CurrentSeasonId ? NextGame(db, games[^1].Line.TeamId) : null);
+    }
+
+    /// <summary>The team's game that is on, else the next one. One without a start time counts from its day.</summary>
+    private GameSummary? NextGame(PivotDb db, int teamId)
+    {
+        var (today, since) = (_today(), _time.GetUtcNow() - LongestGame);
+        return db.GetUnscoredTeamGames(teamId, today.AddDays(-1), today.AddDays(DaysAhead)).FirstOrDefault(g =>
+            g.Status is not (GameStatus.Final or GameStatus.Postponed) && (g.StartUtc is { } start ? start >= since : g.Date >= today));
+    }
+
+    /// <summary>Reads <see cref="Next"/> again, for when a sync has stored results or moved games.</summary>
+    public void RefreshNext()
+    {
+        if (!_playsThisSeason || LastTeam is not { } team) return;
+        using (var db = _openDb()) _next = NextGame(db, team.TeamId);
+        ShowLive();
+    }
+
+    /// <summary>Puts the current live score in <see cref="Next"/>; the page calls this when they change.</summary>
+    public void ShowLive()
+    {
+        if (_next is not { } g || LastTeam is not { } team)
+        {
+            Next = null;
+            return;
+        }
+        var isHome = g.HomeTeamId == team.TeamId;
+        var matchup = isHome ? $"vs {g.AwayAbbr}" : $"@ {g.HomeAbbr}";
+        if (_live?.Games.GetValueOrDefault(g.GameId) is { } live)
+            Next = new(g.GameId, $"{(live.IsFinal ? "Just played" : "Playing now")}: {g.AwayAbbr} {live.AwayPts}–{live.HomePts} {g.HomeAbbr}" + (live.IsFinal ? "" : $" · {live.Text}"), !live.IsFinal);
+        else if (g.Status == GameStatus.Live || g.StartUtc <= _time.GetUtcNow())
+            Next = new(g.GameId, $"Playing now: {matchup}", true);
+        else
+        {
+            var at = g.StartUtc is { } start ? TimeZoneInfo.ConvertTime(start, _zone) : (DateTimeOffset?)null;
+            var day = at is { } local ? DateOnly.FromDateTime(local.DateTime) : g.Date;
+            var when = (day.DayNumber - _today().DayNumber) switch { 0 => "Today", 1 => "Tomorrow", _ => day.ToString("ddd d MMM", _culture) };
+            Next = new(g.GameId, $"Next game: {matchup} · {when}" + (at is { } t ? $", {t.ToString("t", _culture)}" : ""), false);
+        }
+    }
+
+    private void Apply(PlayerData data)
+    {
+        var player = data.Player;
+        (_games, _gaps, _teams) = (data.Games, data.Gaps, data.Teams);
+        HonoursFailed = false;
+        Honours = data.Honours;
+        Drafted = data.Drafted;
+        IsFavourite = data.IsFavourite;
+        // Read once: a warm-up finishing later is picked up by LoadLeagueAsync, never missed.
+        _league = LeagueAverages.Empty;
+        var haveLeague = player != null && _leagues.TryGet(out _league!);
+        if (!haveLeague) _league = LeagueAverages.Empty;
 
         NotFound = player == null;
         Name = player?.Name ?? "";
-        Years = player == null ? "" : $"{player.FromYear}–{player.ToYear + 1}";
-        PartialCareer = partial;
+        Years = player == null ? "" : Seasons.Career(player.FromYear, player.ToYear, _today());
+        PartialCareer = data.Partial;
 
         var last = _games.Count == 0 ? null : _games[^1];
         Team = last == null ? "" : TeamName(last.Line.TeamId, last.Season);
         LastTeam = last == null ? null : (last.Line.TeamId, last.Season);
+        _next = data.Next;
+        ShowLive();
 
         _playsThisSeason = _games.Any(g => g.Season == CurrentSeasonId);
         Score = _games.Where(g => g.SeasonType == RegularSeason && g.Score is not null).GroupBy(g => g.Season)

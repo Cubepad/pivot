@@ -131,6 +131,7 @@ public sealed partial class TeamPage : Page, IPageState
     private readonly ScrollRestore _scroll;
     private PlayerSort _rosterSort = PlayerSort.Default;
     private string _rosterView; // "Cards" or "List": the setting's, until this page's switch is used
+    private bool _rosterPlayoffs; // what was picked; a season without playoffs shows the regular season
     private bool _syncingRoster;
     private bool _entered; // the page has come in
     private bool _restored; // Back or Forward, which are not animated
@@ -214,9 +215,9 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView, ShotsView.Picks Shots);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView, bool RosterPlayoffs, ShotsView.Picks Shots);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView, Shots.Picked);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView, _rosterPlayoffs, Shots.Picked);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -224,7 +225,7 @@ public sealed partial class TeamPage : Page, IPageState
         _restored = true;
         if (state is not State s) return;
         _restoredMonth = s.Month;
-        (_rosterSort, _rosterView) = (s.RosterSort, s.RosterView); // the roster renders when its data arrives
+        (_rosterSort, _rosterView, _rosterPlayoffs) = (s.RosterSort, s.RosterView, s.RosterPlayoffs); // the roster renders when its data arrives
         Shots.Picked = s.Shots; // before its tab shows and loads it
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
@@ -282,7 +283,8 @@ public sealed partial class TeamPage : Page, IPageState
             nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule | Parts.Shots,
             nameof(TeamViewModel.Calendar) => Parts.Calendar,
             nameof(TeamViewModel.Splits) => Parts.Splits,
-            nameof(TeamViewModel.Roster) => Parts.Roster,
+            nameof(TeamViewModel.Roster) or nameof(TeamViewModel.Score)
+                or nameof(TeamViewModel.PlayoffRoster) or nameof(TeamViewModel.PlayoffScore) => Parts.Roster,
             _ => Parts.None,
         };
         if (part == Parts.None) return;
@@ -469,7 +471,7 @@ public sealed partial class TeamPage : Page, IPageState
     private void RenderOverview()
     {
         var r = ViewModel.Record;
-        WinLossTile.Text = r == null ? Missing : $"{r.Wins}-{r.Losses}";
+        WinLossTile.Text = r == null ? Missing : WinLoss.Text(r.Wins, r.Losses);
         WinPctTile.Text = WinPct(r?.WinPct);
         HomeTile.Text = r?.Home ?? Missing;
         AwayTile.Text = r?.Away ?? Missing;
@@ -558,7 +560,7 @@ public sealed partial class TeamPage : Page, IPageState
                 group = s.Group;
                 lines.Add(new SplitLineItem(s.Group, Visibility.Visible, Visibility.Collapsed, "", "", "", "", "", "", s.Group));
             }
-            var wl = $"{s.Wins}-{s.Losses}";
+            var wl = WinLoss.Text(s.Wins, s.Losses);
             string pct = WinPct(s.WinPct), pts = OneDecimal(s.Pts), opp = OneDecimal(s.OppPts), net = Signed(s.Net);
             lines.Add(new SplitLineItem("", Visibility.Collapsed, Visibility.Visible, s.Label, wl, pct, pts, opp, net,
                 $"{s.Label}: {wl}, win percentage {pct}, {pts} points, {opp} opponent points, net {net}"));
@@ -570,11 +572,16 @@ public sealed partial class TeamPage : Page, IPageState
 
     private void RenderRoster()
     {
-        var items = _rosterSort.Order(ViewModel.Roster).Select(r => RosterItem.From(r, ViewModel.TeamId, ViewModel.Season)).ToList();
+        var both = ViewModel.PlayoffRoster.Count > 0;
+        var (roster, teamScore) = both && _rosterPlayoffs ? (ViewModel.PlayoffRoster, ViewModel.PlayoffScore) : (ViewModel.Roster, ViewModel.Score);
+        var items = _rosterSort.Order(roster).Select(r => RosterItem.From(r, ViewModel.TeamId, ViewModel.Season)).ToList();
         foreach (var heading in RosterHeader.Children.OfType<Button>())
             if (heading.Tag is string key) SortHeading.Fill(heading, _rosterSort, key, key == "PM" ? "+/\u2212" : key);
         var cards = _rosterView != "List";
         _syncingRoster = true;
+        RosterSeasonBar.Visibility = Visible(both);
+        RosterHeading.Text = both ? "Per game" : "Regular season, per game";
+        RosterSeasonBar.SelectedItem = both && _rosterPlayoffs ? RosterPlayoffs : RosterRegular;
         RosterViewBar.SelectedItem = RosterViewBar.Items.First(i => (string)i.Tag == (cards ? "Cards" : "List"));
         RosterSortBox.SelectedItem = RosterSortBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == _rosterSort.Key);
         _syncingRoster = false;
@@ -585,6 +592,19 @@ public sealed partial class TeamPage : Page, IPageState
         RosterTable.Visibility = Visible(!cards && items.Count > 0);
         RosterViewBar.Visibility = Visible(items.Count > 0);
         NoRosterText.Visibility = Visible(items.Count == 0);
+
+        TeamScoreCard.Visibility = Visible(teamScore is not null);
+        if (teamScore is not { } score) return;
+        TeamScoreBadge.Score = score.Score;
+        TeamScoreRank.Text = score.RankText;
+        TeamScoreText.Text = score.Explain(roster.Where(r => r.Games < score.MinGames).Select(r => r.Name).ToList());
+    }
+
+    private void RosterSeasonBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_syncingRoster || sender.SelectedItem is null) return;
+        _rosterPlayoffs = sender.SelectedItem == RosterPlayoffs;
+        RenderRoster();
     }
 
     private void RosterSort_Click(object sender, RoutedEventArgs e)
@@ -696,7 +716,7 @@ public sealed partial class TeamPage : Page, IPageState
         HeaderTools.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
         CompareBox.MinWidth = narrow ? 160 : 200;
 
-        Grid.SetColumnSpan(RosterHeading, narrow ? 3 : 1);
+        Grid.SetColumnSpan(RosterHeadings, narrow ? 3 : 1);
         Grid.SetRow(RosterSortBox, narrow ? 1 : 0);
         Grid.SetRow(RosterViewBar, narrow ? 1 : 0);
     }

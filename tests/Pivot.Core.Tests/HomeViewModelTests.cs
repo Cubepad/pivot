@@ -86,6 +86,30 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task On_this_day_has_the_best_of_earlier_years_one_a_player()
+    {
+        SeedGames(G("Y1", Today.AddYears(-1)), G("Y2", Today.AddYears(-3)), G("NEAR", Today.AddYears(-2).AddDays(1)), G("NOW", Today));
+        static PlayerGameLine Pl(string game, int player, int pts) => new(game, player, Bos, 36, pts, 8, 1, 7, 6, 2, 1, 2, 2, pts / 2, pts / 2 + 6, 0, 2, 0, 0, 5);
+        using (var db = Open())
+        {
+            db.UpsertPlayers([.. Enumerable.Range(1, 6).Select(i => new Player(i, $"P{i}", 2015, 2025))]);
+            db.UpsertPlayerGameLines([Pl("Y1", 1, 40), Pl("Y2", 1, 30), Pl("Y2", 2, 36), Pl("Y1", 3, 24), Pl("Y1", 4, 6), Pl("NEAR", 5, 60), Pl("NOW", 6, 60)]);
+        }
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+        Assert.Equal([("Y1", 1), ("Y2", 2), ("Y1", 3)], vm.OnThisDay.Select(p => (p.GameId, p.PlayerId)));
+
+        _today = new DateOnly(2025, 8, 1);
+        await vm.Load();
+        Assert.Empty(vm.OnThisDay);
+        _today = new DateOnly(2024, 2, 29); // only leap years have the day
+        await vm.Load();
+        Assert.Empty(vm.OnThisDay);
+        Assert.Null(vm.ErrorMessage);
+    }
+
+    [Fact]
     public async Task Results_are_the_latest_day_with_finished_games()
     {
         SeedGames(G("OLD", new DateOnly(2025, 2, 5)), G("R1", new DateOnly(2025, 2, 8)), G("R2", new DateOnly(2025, 2, 8)),
@@ -421,9 +445,17 @@ public sealed class HomeViewModelTests : IDisposable
         var vm = Vm();
         await vm.Load();
 
-        Assert.Equal(["NEXT"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        var next = Assert.Single(vm.YourTeams);
+        Assert.Equal(("NEXT", "Today"), (next.GameId, next.Day));
+        Assert.Empty(vm.Today); // it isn't repeated there
         Assert.True(vm.HasFavourites);
-        Assert.True(vm.YourTeams[0].AwayFavourite ^ vm.YourTeams[0].HomeFavourite); // Boston only
+        Assert.True(next.AwayFavourite ^ next.HomeFavourite); // Boston only
+        Assert.Equal(["Y"], vm.Results.Select(g => g.GameId).ToArray());
+
+        Sched("EARLY", new DateOnly(2025, 2, 11), 41, 42, Noon.AddHours(20));
+        Favourite(41);
+        await vm.Load();
+        Assert.Equal([("NEXT", "Today"), ("EARLY", "Tue 11 Feb")], vm.YourTeams.Select(g => (g.GameId, g.Day)));
     }
 
     [Fact]
@@ -450,6 +482,38 @@ public sealed class HomeViewModelTests : IDisposable
         await vm.Load();
 
         Assert.Equal(["LIVE"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        Assert.Empty(vm.Today);
+    }
+
+    [Fact]
+    public async Task Today_has_the_games_under_way_first_then_those_to_come_then_the_finished_ones()
+    {
+        FixNow();
+        Fin("DONE", Today, 41, 42);
+        Fin("DONE2", Today, Bos, 43);
+        Sched("LATER", Today, 45, 46, Noon.AddHours(6));
+        Sched("SOON", Today, 47, 48, Noon.AddHours(2));
+        Sched("MINE", Today, 49, Lal, Noon.AddHours(8));
+        Sched("OFF", Today, 61, 62, Noon.AddHours(1), GameStatus.Postponed);
+        Sched("ON", Today, 51, 52, Noon.AddHours(-1), GameStatus.Live);
+        Sched("TOMORROW", new DateOnly(2025, 2, 11), 44, Bos, Noon.AddHours(23));
+        Sched("LATE", new DateOnly(2025, 2, 9), 53, 54, Noon.AddHours(-2), GameStatus.Live); // began before midnight
+        Sched("LOST", new DateOnly(2025, 2, 9), 55, 56, Noon.AddHours(-9), GameStatus.Live); // never got its result
+        Fin("Y", new DateOnly(2025, 2, 9), 57, 58);
+        Favourite(Bos, Lal);
+        _client.AlwaysThrow = new Pivot.Core.Nba.NbaApiException("offline");
+        var vm = Vm();
+        await vm.Load();
+
+        Assert.Equal(["TOMORROW", "MINE"], vm.YourTeams.Select(g => g.GameId).ToArray());
+        Assert.Equal(["LATE", "ON", "SOON", "LATER", "DONE2", "OFF", "DONE"], vm.Today.Select(g => g.GameId).ToArray());
+        Assert.Equal(new DateOnly(2025, 2, 9), vm.ResultsDate); // today's results are under Today
+        Assert.Equal(["LOST", "Y"], vm.Results.Select(g => g.GameId).ToArray());
+        Assert.Equal("7 games today", vm.Headline);
+        Assert.Same(vm.Today, HomeViewModel.First(vm.Today)); // no button for a single game
+        // Six at first: what is on and the favourites' games always, then the rest in order.
+        List<GameListItem> nine = [.. vm.Today.Where(g => g.GameId != "DONE2"), .. vm.Today.Skip(5), vm.Today[4]];
+        Assert.Equal(["LATE", "ON", "SOON", "LATER", "OFF", "DONE2"], HomeViewModel.First(nine).Select(g => g.GameId).ToArray());
     }
 
     [Fact]
@@ -573,8 +637,8 @@ public sealed class HomeViewModelTests : IDisposable
         var card = Assert.Single(vm.YourTeams);
         Assert.NotEqual("", card.TipOff);
         Assert.Equal(card.Status, card.TipOff);
-        Assert.Contains("3rd in East", card.AwayRecord + card.HomeRecord);
-        Assert.Contains("13th in West", card.AwayRecord + card.HomeRecord);
+        Assert.Contains("3rd in the East", card.AwayRecord + card.HomeRecord);
+        Assert.Contains("13th in the West", card.AwayRecord + card.HomeRecord);
         Assert.All(vm.Results.Concat(vm.Today), g => Assert.Equal("", g.Day + g.AwayRecord + g.HomeRecord));
     }
 

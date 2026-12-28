@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window
         // A click into the empty box that already has focus (the list closed with Escape, say) reopens the recents;
         // the inner TextBox handles the press, hence handledEventsToo.
         SearchBox.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SearchBox_PointerPressed), true);
+        SearchBox.LostFocus += (_, _) => _boxPressed = false;
 
         SearchBox.Loaded += (_, _) => SetUpPopout();
         // The window's first focus lands in the search box, marked as if by keyboard when Pivot was started with one.
@@ -74,6 +75,7 @@ public sealed partial class MainWindow : Window
             FollowPage();
         };
         navigator.Attach(ContentFrame, Nav);
+        AddPageShortcuts();
         navigator.Go(settings.StartPage);
 
         // Rail: the selected item fills its icon, hides its label and plays its animation (silently the first time).
@@ -368,6 +370,40 @@ public sealed partial class MainWindow : Window
     {
         args.Handled = true;
         SearchBox.Focus(FocusState.Keyboard);
+        if (SearchBox.Text.Length == 0) ShowRecents();
+    }
+
+    /// <summary>Ctrl+1 to Ctrl+8 for the rail's pages from top to bottom, also on the number pad, and Ctrl+comma for Settings as in other apps.</summary>
+    private void AddPageShortcuts()
+    {
+        var number = 1;
+        foreach (var item in Nav.MenuItems.OfType<NavigationViewItem>())
+        {
+            if (item.Tag is not string tag) continue;
+            Add(Windows.System.VirtualKey.Number0 + number, tag);
+            Add(Windows.System.VirtualKey.NumberPad0 + number, tag);
+            ToolTipService.SetToolTip(item, $"{tag} (Ctrl+{number++})");
+        }
+        // The search box, when it has the focus, keeps Ctrl+comma from an accelerator: it is caught on its way there.
+        RootGrid.PreviewKeyDown += (_, e) =>
+        {
+            const Windows.System.VirtualKey comma = (Windows.System.VirtualKey)188;
+            if (e.Key != comma || !IsDown(Windows.System.VirtualKey.Control) || IsDown(Windows.System.VirtualKey.Menu) || IsDown(Windows.System.VirtualKey.Shift)) return;
+            e.Handled = true;
+            _navigator.Go("Settings");
+        };
+        if (Nav.FooterMenuItems.OfType<NavigationViewItem>().FirstOrDefault() is { } settings) ToolTipService.SetToolTip(settings, "Settings (Ctrl+,)");
+
+        void Add(Windows.System.VirtualKey key, string tag)
+        {
+            var shortcut = new KeyboardAccelerator { Modifiers = Windows.System.VirtualKeyModifiers.Control, Key = key };
+            shortcut.Invoked += (_, e) =>
+            {
+                e.Handled = true;
+                _navigator.Go(tag);
+            };
+            RootGrid.KeyboardAccelerators.Add(shortcut);
+        }
     }
 
     private void BackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -384,6 +420,7 @@ public sealed partial class MainWindow : Window
 
     private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (!IsInSearch(e.OriginalSource as DependencyObject)) _boxPressed = false;
         var properties = e.GetCurrentPoint(RootGrid).Properties;
         if (properties.IsXButton1Pressed)
         {
@@ -401,6 +438,7 @@ public sealed partial class MainWindow : Window
 
     private int _searchVersion; // bumped by every new list request; only the newest one may fill the list
     private bool _started; // the window has had its first focus since it opened or came back
+    private bool _boxPressed; // the last press was on the search box
     private string? _shownFor; // the text the suggestion list was built for (null while it shows recents)
     private Task _recentWrite = Task.CompletedTask; // RecentSearches.Add is read-modify-write: one at a time, in order
 
@@ -520,24 +558,31 @@ public sealed partial class MainWindow : Window
         _navigator.Go("StatSearch", question);
     }
 
-    // Tabbing or clicking into the empty box shows the recent searches. Focus the app gives the box by itself (at start-up,
-    // or coming back to the window) is Programmatic and opens nothing.
+    // Tabbing or clicking into the empty box shows the recent searches. Focus it gets by itself opens nothing: at start-up, coming back
+    // to the window, or when the link that was clicked goes away with its page. That one is marked as if by keyboard or pointer too,
+    // so what counts is that Tab is down or the box was pressed.
     private void SearchBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (!_started || e.OriginalSource is Control { FocusState: FocusState.Programmatic }) return;
-        if (SearchBox.Text.Length == 0) ShowRecents();
+        if (!_started || e.OriginalSource is not Control { FocusState: var how }) return;
+        var meant = how == FocusState.Pointer ? _boxPressed : how == FocusState.Keyboard && IsDown(Windows.System.VirtualKey.Tab);
+        if (meant && SearchBox.Text.Length == 0) ShowRecents();
     }
+
+    private static bool IsDown(Windows.System.VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 
     private void SearchBox_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        _boxPressed = true;
         if (SearchBox.Text.Length == 0 && !SearchBox.IsSuggestionListOpen && IsSearchFocused()) ShowRecents();
     }
 
     /// <summary>Whether keyboard focus is in the search box (on its inner text box).</summary>
-    private bool IsSearchFocused()
+    private bool IsSearchFocused() => SearchBox.XamlRoot is { } root && IsInSearch(FocusManager.GetFocusedElement(root) as DependencyObject);
+
+    private bool IsInSearch(DependencyObject? element)
     {
-        if (SearchBox.XamlRoot is not { } root) return false;
-        for (var e = FocusManager.GetFocusedElement(root) as DependencyObject; e != null; e = VisualTreeHelper.GetParent(e))
+        for (var e = element; e != null; e = VisualTreeHelper.GetParent(e))
             if (ReferenceEquals(e, SearchBox)) return true;
         return false;
     }

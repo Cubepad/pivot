@@ -9,7 +9,7 @@ public sealed class RowNameTests
     public void Standing_row_reads_rank_team_and_record()
     {
         var row = new StandingRowVm(1, "Boston Celtics", "BOS", 20, 5, 0.8, 0, "10-2", "10-3", "8-2", "W3", StandingsZone.Playoff, 1610612738, "2026-27");
-        Assert.Equal("1, Boston Celtics, 20-5", row.ToString());
+        Assert.Equal("1, Boston Celtics, 20–5", row.ToString());
     }
 
     [Fact]

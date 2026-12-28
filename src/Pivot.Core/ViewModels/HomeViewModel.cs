@@ -12,8 +12,8 @@ namespace Pivot.Core.ViewModels;
 public sealed record HomeStandings(string Conference, IReadOnlyList<StandingRowVm> Rows);
 
 /// <summary>
-/// The Home page: the latest day's results (sparklines filling in as flows arrive), today's games, what favourite
-/// players did in the past few days and a standings snapshot per conference. Reads run off the calling thread, one database per
+/// The Home page: the favourites' games, today's other games with the ones being played first, what favourite players did in
+/// the past few days, the latest results before today (sparklines filling in as flows arrive) and a standings snapshot per conference. Reads run off the calling thread, one database per
 /// read; state changes go through <c>dispatch</c>; the newest <see cref="Load"/> wins.
 /// </summary>
 public partial class HomeViewModel : ObservableObject
@@ -25,7 +25,10 @@ public partial class HomeViewModel : ObservableObject
     private const int MaxFlowFetches = 15;
     /// <summary>A player's latest game older than this isn't news: they are injured, resting or between seasons.</summary>
     private const int PlayerGameDays = 3;
+    private const int OnThisDayCount = 3;
+    private const int TodayFirstCount = 6;
     internal const string DaySeparator = " · ";
+    private const string LiveWord = "Live"; // GameStatusText's
     private const string GameWord = "game";
     private const string GamesWord = "games";
     private const string DateTextFormat = "dddd d MMMM";
@@ -33,6 +36,7 @@ public partial class HomeViewModel : ObservableObject
     private const string CardDayFormat = "ddd d MMM";
     private static readonly TimeSpan CardLookAhead = TimeSpan.FromHours(24);
     private static readonly TimeSpan CardLookBack = TimeSpan.FromHours(3);
+    private static readonly TimeSpan LongestGame = TimeSpan.FromHours(4);
 
     private readonly Func<PivotDb> _openDb;
     private readonly Action<Action> _dispatch;
@@ -47,14 +51,17 @@ public partial class HomeViewModel : ObservableObject
     private CancellationTokenSource? _cts;
     private int _version;
 
-    /// <summary>The day <see cref="Results"/> shows; null when no game has finished yet.</summary>
+    /// <summary>The day <see cref="Results"/> shows, always before today; null when no game has finished by then.</summary>
     [ObservableProperty]
     public partial DateOnly? ResultsDate { get; set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<GameListItem> Results { get; set; } = [];
 
-    /// <summary>Today's games, only when today is not the results day.</summary>
+    /// <summary>
+    /// Today's games that aren't in <see cref="YourTeams"/>, and any of last night's still being played: those under way first, then
+    /// those to come, then the finished ones, a favourite's leading each.
+    /// </summary>
     [ObservableProperty]
     public partial IReadOnlyList<GameListItem> Today { get; set; } = [];
 
@@ -69,6 +76,10 @@ public partial class HomeViewModel : ObservableObject
     /// <summary>Players about to reach a career milestone, favourites first. On the first load after new games it follows the rest by a moment.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<Milestone> Milestones { get; set; } = [];
+
+    /// <summary>The best performances on this day in earlier years; empty on a day the NBA never plays.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SavedPerformance> OnThisDay { get; set; } = [];
 
     /// <summary>One card per favourite's next game or latest result (a shared game once), in favourites order.</summary>
     [ObservableProperty]
@@ -154,7 +165,8 @@ public partial class HomeViewModel : ObservableObject
 
     private sealed record Snapshot(DateOnly? ResultsDate, IReadOnlyList<GameListItem> Results, IReadOnlyList<GameListItem> Today,
         IReadOnlyList<SavedPerformance> YourPlayers, bool HasFavouritePlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
-        IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets, IReadOnlyList<Milestone>? Milestones);
+        IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets, IReadOnlyList<Milestone>? Milestones,
+        IReadOnlyList<SavedPerformance> OnThisDay);
 
     private async Task RunAsync(int version, CancellationToken ct)
     {
@@ -215,35 +227,35 @@ public partial class HomeViewModel : ObservableObject
         using var db = _openDb();
 
         var favourites = FavouriteTeams.Load(db);
+        var shown = new HashSet<string>();
         var yourTeams = new List<GameListItem>();
         foreach (var id in favourites)
         {
             var game = NextGame(db, id, today, nowUtc) ?? db.LatestFinishedTeamGame(id, today);
-            if (game == null || yourTeams.Any(c => c.GameId == game.GameId)) continue;
+            if (game == null || !shown.Add(game.GameId)) continue;
             var day = game.Date.ToString(CardDayFormat, _culture);
-            var card = Card(db, game, favourites, nowUtc) with
-            {
-                Day = game.Date == today ? "Today" : day,
-                AwayRecord = RecordLine(db, game.AwayTeamId, game.Season),
-                HomeRecord = RecordLine(db, game.HomeTeamId, game.Season),
-            };
-            if (game.Date != today) card = card with { Status = card.Status + DaySeparator + day };
-            yourTeams.Add(card);
+            var card = WithRecords(db, Card(db, game, favourites, nowUtc));
+            yourTeams.Add(game.Date == today ? card with { Day = "Today" } : card with { Day = day, Status = card.Status + DaySeparator + day });
         }
-        var shown = yourTeams.Select(c => c.GameId).ToHashSet();
 
-        var resultsDate = db.LatestFinishedGameDateOnOrBefore(today);
-        var results = resultsDate is { } d ? Rows(db, db.GetGamesOn(d), shown, favourites, nowUtc) : new List<GameListItem>();
         var todayGames = db.GetGamesOn(today);
-        var todayRows = resultsDate == today ? new List<GameListItem>() : Rows(db, todayGames, shown, favourites, nowUtc);
+        // After midnight last night's late games go on under yesterday's date.
+        var late = db.GetGamesOn(today.AddDays(-1)).Where(g => !GameStatusText.Played(g) && g.Status is not (GameStatus.Final or GameStatus.Postponed)
+            && g.StartUtc is { } start && start <= nowUtc && start >= nowUtc - LongestGame);
+        var todayRows = InOrder(late.Concat(todayGames).Where(g => shown.Add(g.GameId)).OrderBy(g => g.StartUtc ?? DateTimeOffset.MaxValue)
+            .Select(g => WithRecords(db, Card(db, g, favourites, nowUtc))).ToList());
+
+        var resultsDate = db.LatestFinishedGameDateOnOrBefore(today.AddDays(-1));
+        var results = resultsDate is { } d ? Rows(db, db.GetGamesOn(d), shown, favourites, nowUtc) : new List<GameListItem>();
         var players = SavedViewModel.ReadLatestGames(db, today.AddDays(-PlayerGameDays));
 
-        var targets = yourTeams.Concat(results)
+        var targets = yourTeams.Concat(todayRows).Concat(results)
             .Where(r => GameRows.CanPreview(r) && r.Sparkline == null)
             .Select(r => r.GameId).Distinct().Take(MaxFlowFetches).ToList();
         return new Snapshot(resultsDate, results, todayRows, players, FavouritePlayers.Load(db).Count > 0, yourTeams, favourites, ReadStandings(db, favourites),
             today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets,
-            _milestones is null ? [] : _milestones.Known(db, today));
+            _milestones is null ? [] : _milestones.Known(db, today),
+            db.GetBestOnThisDay(today, OnThisDayCount).Select(p => SavedViewModel.ReadPerformance(db, p.GameId, p.PlayerId)).OfType<SavedPerformance>().ToList());
     }
 
     private GameSummary? NextGame(PivotDb db, int teamId, DateOnly today, DateTimeOffset nowUtc) =>
@@ -254,11 +266,17 @@ public partial class HomeViewModel : ObservableObject
     private GameListItem Card(PivotDb db, GameSummary game, IReadOnlyList<int> favourites, DateTimeOffset nowUtc) =>
         GameRows.Build(db, game, _zone, _culture, nowUtc) with { AwayFavourite = favourites.Contains(game.AwayTeamId), HomeFavourite = favourites.Contains(game.HomeTeamId) };
 
-    /// <summary>"18-11 · 5th in East" that season; empty without standings.</summary>
+    /// <summary>A favourite's card says how both teams are doing.</summary>
+    private static GameListItem WithRecords(PivotDb db, GameListItem g) => !g.IsFavourites ? g : g with
+    {
+        AwayRecord = RecordLine(db, g.AwayTeamId, g.Season), HomeRecord = RecordLine(db, g.HomeTeamId, g.Season),
+    };
+
+    /// <summary>"18–11 · 5th in the East" that season; empty without standings.</summary>
     private static string RecordLine(PivotDb db, int teamId, string season) =>
         db.GetStandings(season).FirstOrDefault(s => s.TeamId == teamId) is not { } s ? ""
-        : TeamStatText.Conference(s.Conference) is { } conference ? $"{s.Wins}-{s.Losses} · {TeamStatText.Ordinal(s.ConfRank)} in {conference}"
-        : $"{s.Wins}-{s.Losses}";
+        : TeamStatText.Conference(s.Conference) is { } conference ? $"{WinLoss.Text(s.Wins, s.Losses)} · {TeamStatText.Ordinal(s.ConfRank)} in the {conference}"
+        : WinLoss.Text(s.Wins, s.Losses);
 
     /// <summary>The day's rows minus the Your-teams games, favourites' games first (stable) and marked.</summary>
     private List<GameListItem> Rows(PivotDb db, IReadOnlyList<GameSummary> games, HashSet<string> shown, IReadOnlyList<int> favourites,
@@ -268,6 +286,27 @@ public partial class HomeViewModel : ObservableObject
             .Select(g => Card(db, g, favourites, nowUtc))
             .ToList();
         return rows.Where(r => r.IsFavourites).Concat(rows.Where(r => !r.IsFavourites)).ToList();
+    }
+
+    /// <summary>Under way, then to come, then over; a favourite's first within each, otherwise the order they had.</summary>
+    private static IReadOnlyList<GameListItem> InOrder(IReadOnlyList<GameListItem> games) =>
+        games.OrderBy(g => Stage(g) * 2 + (g.IsFavourites ? 0 : 1)).ToList();
+
+    private static int Stage(GameListItem g) => IsOn(g) ? 0 : g.Played || g.Live is not null || g.Status is "Final" or "Postponed" ? 2 : 1;
+
+    /// <summary>Without live scores the schedule's word is all there is.</summary>
+    private static bool IsOn(GameListItem g) => g.IsUnderWay || !g.Played && g.Live is null && g.Status == LiveWord;
+
+    /// <summary>
+    /// The part of <see cref="Today"/> to show before all of it is asked for: six games, or more when that many are under way or
+    /// a favourite's. Everything when only one would be left out.
+    /// </summary>
+    public static IReadOnlyList<GameListItem> First(IReadOnlyList<GameListItem> today)
+    {
+        var must = today.Where(g => IsOn(g) || g.IsFavourites).ToHashSet();
+        var room = TodayFirstCount - must.Count;
+        var first = today.Where(g => must.Contains(g) || room-- > 0).ToList();
+        return first.Count >= today.Count - 1 ? today : first;
     }
 
     private IReadOnlyList<HomeStandings> ReadStandings(PivotDb db, IReadOnlyList<int> favourites)
@@ -296,9 +335,10 @@ public partial class HomeViewModel : ObservableObject
     {
         ResultsDate = s.ResultsDate;
         Results = Live(s.Results);
-        Today = Live(s.Today);
+        Today = InOrder(Live(s.Today));
         HasFavouritePlayers = s.HasFavouritePlayers;
         YourPlayers = s.YourPlayers;
+        OnThisDay = s.OnThisDay;
         if (s.Milestones is { } milestones) Milestones = milestones;
         YourTeams = Live(s.YourTeams);
         Favourites = s.Favourites;
@@ -319,7 +359,7 @@ public partial class HomeViewModel : ObservableObject
     {
         // The same list comes back when nothing in it changed, and setting it again raises nothing.
         Results = Live(Results);
-        Today = Live(Today);
+        if (Live(Today) is var today && !ReferenceEquals(today, Today)) Today = InOrder(today); // one may have started or ended
         YourTeams = Live(YourTeams);
     }
 
@@ -368,5 +408,6 @@ public partial class HomeViewModel : ObservableObject
     {
         YourTeams = YourTeams.Select(r => r.GameId == gameId ? KeepDay(r, GameRows.WithFlow(r, flow)) : r).ToList();
         Results = Results.Select(r => r.GameId == gameId ? GameRows.WithFlow(r, flow) : r).ToList();
+        Today = Today.Select(r => r.GameId == gameId ? GameRows.WithFlow(r, flow) : r).ToList();
     }
 }
