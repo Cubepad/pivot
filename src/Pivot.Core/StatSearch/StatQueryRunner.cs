@@ -458,7 +458,7 @@ public static class StatQueryRunner
         if (q.Home is { } home) sql.Append(" AND ").Append(Home).Append(" = ").Append(Bind(home ? 1 : 0));
         if (q.Rookies && !q.Teams) sql.Append(" AND p.from_year = CAST(substr(g.season, 1, 4) AS INTEGER)");
 
-        if (q.Position is { } position && !q.Teams) sql.Append(" AND instr(p.position, ").Append(Bind(position)).Append(") > 0");
+        if (q.Position is { } position && !q.Teams) sql.Append(" AND ").Append(PivotDb.MainPosition("p")).Append(" = ").Append(Bind(position));
         if (q.OfSeries)
         {
             var games = SeriesGames.Read(db, p.FirstSeason, p.LastSeason).Where(g => (q.Round is null || g.Round == q.Round) && (q.Side is null || g.Side == q.Side)

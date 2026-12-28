@@ -206,7 +206,7 @@
                             <!-- Overview: the season in one line, then the stats and the trend beside the games just played and coming up. -->
                             <StackPanel x:Name="OverviewPanel" Spacing="12">
                                 <Border Style="{StaticResource CardStyle}" Padding="4,12">
-                                    <Grid>
+                                    <Grid x:Name="Figures">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />

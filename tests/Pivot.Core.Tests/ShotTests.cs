@@ -8,7 +8,7 @@ namespace Pivot.Core.Tests;
 
 public sealed class ShotTests : IDisposable
 {
-    private static readonly string[] ShotHeaders = ["PLAYER_ID", "TEAM_ID", "PERIOD", "MINUTES_REMAINING", "SECONDS_REMAINING", "SHOT_TYPE", "SHOT_ZONE_BASIC", "LOC_X", "LOC_Y", "SHOT_MADE_FLAG"];
+    private static readonly string[] ShotHeaders = ["GAME_ID", "PLAYER_ID", "TEAM_ID", "PERIOD", "MINUTES_REMAINING", "SECONDS_REMAINING", "SHOT_TYPE", "SHOT_ZONE_BASIC", "LOC_X", "LOC_Y", "SHOT_MADE_FLAG"];
     private static readonly string[] LeagueHeaders = ["SHOT_ZONE_BASIC", "SHOT_ZONE_AREA", "FGA", "FGM"];
 
     private sealed class Clock : TimeProvider
@@ -34,7 +34,7 @@ public sealed class ShotTests : IDisposable
         db.UpsertPlayerGameLines([new PlayerGameLine("N", 1, 10, 30, 7, 1, 0, 1, 1, 0, 0, 0, 0, 3, 3, 1, 1, 0, 0, 0)]);
         _client.TablesWhen = c => c.Endpoint != "shotchartdetail" ? null :
         [
-            Table("Shot_Chart_Detail", ShotHeaders, Enumerable.Range(0, _answer).Select(i => new object?[] { 1, 10, 4, 1, 30 + i, i == 0 ? "3PT Field Goal" : "2PT Field Goal", i == 0 ? "Left Corner 3" : "Restricted Area", -225 + i, 10, i % 2 }).ToArray()),
+            Table("Shot_Chart_Detail", ShotHeaders, Enumerable.Range(0, _answer).Select(i => new object?[] { "0022600431", 1, 10, 4, 1, 30 + i, i == 0 ? "3PT Field Goal" : "2PT Field Goal", i == 0 ? "Left Corner 3" : "Restricted Area", -225 + i, 10, i % 2 }).ToArray()),
             Table("LeagueAverages", LeagueHeaders, ["Mid-Range", "Center(C)", 10, 4], ["Mid-Range", "Left Side(L)", 30, 12], ["Restricted Area", "Center(C)", 100, 65]),
         ];
     }
@@ -60,12 +60,74 @@ public sealed class ShotTests : IDisposable
     public async Task Chart_IsFetchedOnce_ThenKept()
     {
         var chart = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;
-        Assert.Equal(new Shot(1, 10, -225, 10, false, true, ShotZone.LeftCorner, 4, 90), chart.Shots[0]);
+        Assert.Equal(new Shot(1, 10, -225, 10, false, true, ShotZone.LeftCorner, 4, 90, 22600431), chart.Shots[0]);
         Assert.Equal(new ZoneCount(16, 40), chart.League[ShotZone.MidRange]); // both sides
         var again = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;
         Assert.Equal(chart.Shots, again.Shots);
         Assert.Equal(chart.League, again.League);
         Assert.Single(_client.Calls);
+    }
+
+    /// <summary>As version 1 wrote them: without the game.</summary>
+    private static byte[] OldBlob(IReadOnlyCollection<Shot> shots)
+    {
+        using var bytes = new MemoryStream();
+        using (var w = new BinaryWriter(new System.IO.Compression.BrotliStream(bytes, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)))
+        {
+            w.Write((byte)1);
+            w.Write(shots.Count);
+            foreach (var s in shots)
+            {
+                w.Write(s.PlayerId); w.Write(s.TeamId); w.Write(s.X); w.Write(s.Y); w.Write((byte)((s.Made ? 1 : 0) | (s.Three ? 2 : 0)));
+                w.Write((byte)s.Zone); w.Write(s.Period); w.Write(s.Clock);
+            }
+        }
+        return bytes.ToArray();
+    }
+
+    [Fact]
+    public async Task Shots_kept_before_their_games_were_still_show_and_are_fetched_once_more()
+    {
+        var chart = (await Service().GetPlayerAsync(1, "2026-27", "Regular Season", default))!;
+        var old = OldBlob(chart.Shots);
+        Assert.Equal(chart.Shots.Select(s => s with { Game = 0 }), ShotBlob.Read(old)!);
+        Assert.Equal(chart.Shots, ShotBlob.Read(ShotBlob.Write(chart.Shots))!);
+        Assert.True(chart.Shots[0].Is(ShotBlob.Read(old)![0]));
+        Assert.False(chart.Shots[0].Is(ShotBlob.Read(old)![1]));
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={_path};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE player_shots SET data = $d";
+            command.Parameters.AddWithValue("$d", old);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        var service = Service();
+        _client.AlwaysThrow = new NbaApiException("offline", null);
+        Assert.Equal(0, (await service.GetPlayerAsync(1, "2026-27", "Regular Season", default))!.Shots[0].Game);
+        var asked = _client.Calls.Count;
+        await service.GetPlayerAsync(1, "2026-27", "Regular Season", default); // not again at once
+        Assert.Equal(asked, _client.Calls.Count);
+        _client.AlwaysThrow = null;
+        _clock.Now = _clock.Now.AddMinutes(2);
+        Assert.Equal(chart.Shots, (await service.GetPlayerAsync(1, "2026-27", "Regular Season", default))!.Shots);
+        asked = _client.Calls.Count;
+        Assert.Equal(chart.Shots, (await service.GetPlayerAsync(1, "2026-27", "Regular Season", default))!.Shots);
+        Assert.Equal(asked, _client.Calls.Count);
+    }
+
+    [Fact]
+    public void A_shots_game_is_told_from_its_own_teams_side()
+    {
+        using var db = Open();
+        db.UpsertTeamSeasons([new(10, "2026-27", "", "Home Team", "HOM"), new(20, "2026-27", "", "Away Team", "AWY")]);
+        db.UpsertGames([new Game("0022600431", "2026-27", "Regular Season", new(2026, 12, 20), 10, 20, 100, 90)]);
+        Shot By(int team, int game) => new(1, team, 0, 10, true, false, ShotZone.AtRim, 1, 90, game);
+        var games = ShotGames.Of(db, [By(10, 22600431), By(10, 22600431), By(20, 22600431), By(10, 0), By(10, 99)]);
+        Assert.Equal(2, games.Count); // no game, and one that isn't stored
+        Assert.Equal(new ShotGame("0022600431", "vs Away Team", new(2026, 12, 20)), games[(22600431, 10)]);
+        Assert.Equal("at Home Team", games[(22600431, 20)].Versus);
+        Assert.Empty(ShotGames.Of(db, []));
     }
 
     [Fact]

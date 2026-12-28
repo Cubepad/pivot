@@ -1,6 +1,7 @@
 using System.Globalization;
 using Pivot.Core.Data;
 using Pivot.Core.Nba;
+using Pivot.Core.Players;
 
 namespace Pivot.Core.Sync;
 
@@ -32,10 +33,13 @@ public sealed class SyncService
     private readonly Func<DateOnly> _today;
     private readonly TimeProvider _time;
     private readonly Action<string> _log;
+    private readonly Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>>? _espnPositions;
 
+    /// <param name="espnPositions">The current players' positions from ESPN; null to go without.</param>
     public SyncService(INbaStatsClient client, Func<PivotDb> openDb, Func<DateOnly> today, TimeProvider? time = null,
-        Action<string>? log = null)
+        Action<string>? log = null, Func<CancellationToken, Task<IReadOnlyDictionary<string, string>>>? espnPositions = null)
     {
+        _espnPositions = espnPositions;
         _log = log ?? (m => System.Diagnostics.Debug.WriteLine(m));
         _client = client;
         _openDb = openDb;
@@ -215,9 +219,18 @@ public sealed class SyncService
         }, ct);
         var positions = Pick(tables, "PlayerIndex") is { } table ? Mappers.FromPlayerIndex(table) : [];
         if (positions.Count == 0) return;
+        IReadOnlyDictionary<string, string> espn = new Dictionary<string, string>();
+        try
+        {
+            if (_espnPositions is not null) espn = await _espnPositions(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { _log("ESPN's positions couldn't be fetched: " + ex.Message); } // tomorrow, then: the careers settle most of them
+        db.InTransaction(d => { d.SetPlayerPositions(positions); return 0; });
+        var main = MainPositions.Changes(db, espn, Seasons.StartYear(season));
         db.InTransaction(d =>
         {
-            d.SetPlayerPositions(positions);
+            d.SetMainPositions(main);
             d.SetSyncState(new SeasonSyncState(season, PositionsType, now, null));
             return 0;
         });

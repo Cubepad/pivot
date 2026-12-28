@@ -126,7 +126,7 @@ public sealed class SavedViewModelTests : IDisposable
         Assert.Equal([new FavouritePlayer(2, "Bob Two", 0, "", "", null)], vm.Players.Take(1)); // hasn't played
         var ann = vm.Players[1];
         Assert.Equal(("Ann One", "LAL", "2025-26", 2), (ann.Name, ann.TeamAbbr, ann.Season, ann.Averages!.Games)); // the new team, both teams' games
-        Assert.Equal(("20.0", "7.0", "5.0", "30.0", "+3.0", "G-F"), (ann.Averages.Pts, ann.Averages.Reb, ann.Averages.Ast, ann.Averages.Min, ann.Averages.PlusMinus, ann.Averages.Line!.Position));
+        Assert.Equal(("20.0", "7.0", "5.0", "30.0", "+3.0", "G"), (ann.Averages.Pts, ann.Averages.Reb, ann.Averages.Ast, ann.Averages.Min, ann.Averages.PlusMinus, ann.Averages.Line!.Position));
         var before = vm.Players;
         vm.Load();
         Assert.Equal(before, vm.Players); // equal, so the cards stay

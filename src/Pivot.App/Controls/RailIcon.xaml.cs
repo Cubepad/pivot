@@ -26,7 +26,7 @@ public sealed partial class RailIcon : UserControl
     };
 
     // The font has no solid forms for these, so they are drawn as closed shapes on a 20 × 20 grid: stroked when idle,
-    // filled when selected. F1 is nonzero fill; Compare keeps the default even-odd so the circles' overlap stays open.
+    // filled when selected. F1 is nonzero fill.
     private static readonly Dictionary<RailIconKind, string> Shapes = new()
     {
         // A podium.
@@ -43,9 +43,8 @@ public sealed partial class RailIcon : UserControl
             "M2.5,17.5 C2.5,13.6 4.7,11.5 7.5,11.5 C10.3,11.5 12.5,13.6 12.5,17.5 Z " +
             "M16.25,7.5 A2.25,2.25 0 1 1 11.75,7.5 A2.25,2.25 0 1 1 16.25,7.5 Z " +
             "M13.6,17.5 H17.5 C17.5,14.3 16,12.5 14,12.5 C13.2,12.5 12.6,12.75 12.1,13.2 C13,14.3 13.6,15.7 13.6,17.5 Z",
-        // Two overlapping circles.
-        [RailIconKind.Compare] =
-            "M12.5,10 A5,5 0 1 1 2.5,10 A5,5 0 1 1 12.5,10 Z M17.5,10 A5,5 0 1 1 7.5,10 A5,5 0 1 1 17.5,10 Z",
+        // A pair of scales.
+        [RailIconKind.Compare] = CompareIcon.Lines,
     };
 
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
@@ -131,8 +130,8 @@ public sealed partial class RailIcon : UserControl
                 Add(sb, "ScaleX", (0, 1), (0.14, 1.2), (0.3, 1));
                 Add(sb, "ScaleY", (0, 1), (0.14, 1.2), (0.3, 1));
                 break;
-            case RailIconKind.Compare: // the circles squeeze together and spring apart
-                Add(sb, "ScaleX", (0, 1), (0.14, 0.7), (0.28, 1.1), (0.36, 1));
+            case RailIconKind.Compare: // the scales tip one way, then the other, and settle
+                Add(sb, "Rotation", (0, 0), (0.12, -14), (0.28, 9), (0.4, -3), (0.48, 0));
                 break;
             case RailIconKind.Saved: // the star wobbles and pops
                 Add(sb, "Rotation", (0, 0), (0.14, 18), (0.28, -6), (0.36, 0));

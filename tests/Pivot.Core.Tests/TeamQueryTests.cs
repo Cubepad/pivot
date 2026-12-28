@@ -118,7 +118,10 @@ public class TeamQueryTests
         db.SetPlayerPositions([(9, "G-F"), (424242, "C")]); // the second isn't stored, and stays out
         db.UpsertPlayers([new Player(9, "Traded Guy", 2000, 2010)]);
         var roster = db.GetRoster(Sea, "2007-08");
-        Assert.Equal("G-F", roster.Single(p => p.PlayerId == 9).Position);
+        Assert.Equal("G", roster.Single(p => p.PlayerId == 9).Position); // the first, until the main one is worked out
+        db.SetMainPositions([(9, "F")]);
+        Assert.Equal(("F", "F"), (db.GetRoster(Sea, "2007-08").Single(p => p.PlayerId == 9).Position, db.GetMainPosition(9)));
+        Assert.Equal("", db.GetMainPosition(424242));
         Assert.Equal("", roster.Single(p => p.PlayerId == 3).Position); // no players row at all
         Assert.Equal(0L, db.Scalar("SELECT COUNT(*) FROM players WHERE player_id = 424242"));
     }

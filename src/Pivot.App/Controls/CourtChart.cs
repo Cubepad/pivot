@@ -14,7 +14,7 @@ namespace Pivot.App.Controls;
 
 /// <summary>
 /// Shots on a half court with the hoop at the top. Either hexagons, as big as they are busy and coloured against the league, or every
-/// shot, made and missed. Pointing at one describes it in the line below. The marks are a few shapes, however many shots there are.
+/// shot, made and missed. Pointing at one describes it right beside it. The marks are a few shapes, however many shots there are.
 /// </summary>
 public sealed partial class CourtChart : UserControl
 {
@@ -26,7 +26,13 @@ public sealed partial class CourtChart : UserControl
 
     private readonly Canvas _court = new() { Width = Wide, Height = High, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly StackPanel _legend = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _about = new() { Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MinHeight = 40 };
+    private readonly TextBlock _about = new() { Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush"), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _what = new() { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _when = new() { FontSize = 12, Style = Themed("TextBlock", "Foreground", "TextFillColorSecondaryBrush"), TextWrapping = TextWrapping.Wrap };
+    private readonly Border _note = new() { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(10, 6, 10, 8), Visibility = Visibility.Collapsed, Style = (Style)XamlReader.Load(
+        "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Border'><Setter Property='Background' Value='{ThemeResource SolidBackgroundFillColorQuarternaryBrush}'/>" +
+        "<Setter Property='BorderBrush' Value='{ThemeResource SurfaceStrokeColorFlyoutBrush}'/></Style>") };
+    private readonly Canvas _over = new() { IsHitTestVisible = false }; // over the court, but not scaled with it: holds the note
     private readonly StackPanel _totals = new() { Orientation = Orientation.Horizontal, Spacing = 24, HorizontalAlignment = HorizontalAlignment.Center };
     private IReadOnlyList<Shot> _shots = [];
     private IReadOnlyDictionary<ShotZone, ZoneCount> _league = new Dictionary<ShotZone, ZoneCount>();
@@ -40,15 +46,34 @@ public sealed partial class CourtChart : UserControl
     public CourtChart()
     {
         IsTabStop = false;
-        Content = new StackPanel { Spacing = 8, Children = { new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = _legend }, new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 580, Child = _court }, _totals, _about } };
+        Content = new StackPanel { Spacing = 8, Children = { new Viewbox { StretchDirection = StretchDirection.DownOnly, Child = _legend }, new Grid { Children = { new Viewbox { Stretch = Stretch.Uniform, MaxWidth = 580, Child = _court }, _over } }, _totals, _about } };
+        _note.Child = new StackPanel { Children = { _what, _when } };
+        _over.Children.Add(_note);
         _court.PointerMoved += (_, e) => Point(e.GetCurrentPoint(_court).Position);
-        _court.Tapped += (_, e) => Point(e.GetPosition(_court));
+        _court.Tapped += (_, e) =>
+        {
+            Point(e.GetPosition(_court));
+            // A finger can't point first: its first tap says what the shot is, a second one opens the game.
+            var chosen = e.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse || _pointed == _tapped;
+            _tapped = _pointed;
+            if (chosen && _pointed is { } shot && GameOf(shot) is not null) ShotOpened?.Invoke(this, shot);
+        };
         _court.PointerExited += (_, _) => Unpoint();
         ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Draw);
     }
 
     /// <summary>In a picture nobody can point at anything, so the line that says to is left out. Set before <see cref="Show"/>.</summary>
     public bool IsPicture { get; set; }
+
+    /// <summary>The games of a chart of more than one: a shot then says when it was, and can be opened. Set before <see cref="Show"/>.</summary>
+    public IReadOnlyDictionary<(int Game, int Team), ShotGame>? Games { get; set; }
+
+    /// <summary>A shot whose game is among <see cref="Games"/> was clicked.</summary>
+    public event EventHandler<Shot>? ShotOpened;
+
+    private Shot? _pointed, _tapped;
+
+    private ShotGame? GameOf(Shot shot) => Games?.GetValueOrDefault((shot.Game, shot.TeamId));
 
     /// <param name="every">Every shot rather than hot spots.</param>
     /// <param name="name">Who a player id is, for a chart of several players.</param>
@@ -215,20 +240,39 @@ public sealed partial class CourtChart : UserControl
             if (_spots.Count == 0 || _spots.MinBy(s => Away(s.X, s.Y)) is not { } spot || Away(spot.X, spot.Y) > HotSpots.Radius) { Unpoint(); return; }
             Ring(spot.X, spot.Y, HotSpots.Radius + 1);
             var zone = _zones.First(z => z.Zone == spot.Zone);
-            _about.Text = $"{spot.Shots.Made} of {spot.Shots.Tried} from here\n{ShotZones.Name(zone.Zone)}: {zone.Shots.Pct:0.0%}" + (zone.League is { } league ? $", league {league:0.0%}" : "");
+            Tell(spot.X, spot.Y, $"{spot.Shots.Made} of {spot.Shots.Tried} from here\n{ShotZones.Name(zone.Zone)}: {zone.Shots.Pct:0.0%}" + (zone.League is { } league ? $", league {league:0.0%}" : ""));
             return;
         }
         var near = _shots.Where(s => s.Y <= HotSpots.Far).Select(s => (Shot: s, Far: Away(s.X, s.Y))).DefaultIfEmpty().MinBy(s => s.Far); // a career has tens of thousands
         if (near.Shot.Period == 0 || near.Far > 10) { Unpoint(); return; }
         var shot = near.Shot;
         Ring(shot.X, shot.Y, shot == _marked ? 12 : 8);
-        _about.Text = About(shot);
+        if (_pointed == shot) return;
+        _pointed = shot;
+        Tell(shot.X, shot.Y, About(shot));
+        ProtectedCursor = GameOf(shot) is null ? null : Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand);
+    }
+
+    /// <summary>Shows the two lines above a place on the court, or below it where there is no room above.</summary>
+    private void Tell(double x, double y, string text)
+    {
+        var lines = text.Split('\n');
+        (_what.Text, _when.Text) = (lines[0], lines[1]);
+        _note.Visibility = Visibility.Visible;
+        _note.MaxWidth = Math.Max(120, _over.ActualWidth);
+        _note.Measure(new Windows.Foundation.Size(_note.MaxWidth, double.PositiveInfinity));
+        var size = _note.DesiredSize;
+        const double away = 18;
+        var at = _court.TransformToVisual(_over).TransformPoint(new Windows.Foundation.Point(HoopX + x, HoopY + y));
+        Canvas.SetLeft(_note, Math.Clamp(at.X - size.Width / 2, 0, Math.Max(0, _over.ActualWidth - size.Width)));
+        Canvas.SetTop(_note, at.Y - away - size.Height >= 0 ? at.Y - away - size.Height : at.Y + away);
     }
 
     private string About(Shot shot)
     {
         var text = $"{(_name is null ? "" : _name(shot.PlayerId) + " ")}{(shot.Made ? "made" : "missed")} a {(shot.Three ? "3" : "2")} from {Math.Sqrt(shot.X * shot.X + shot.Y * shot.Y) / 10:0} ft"
-            + $"\n{Core.Games.Clock.PeriodLabel(shot.Period)} {shot.Clock / 60}:{shot.Clock % 60:00}";
+            + $"\n{Core.Games.Clock.PeriodLabel(shot.Period)} {shot.Clock / 60}:{shot.Clock % 60:00}"
+            + (GameOf(shot) is { } game ? $" \u00b7 {game.Versus} \u00b7 {game.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}" : "");
         return char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
     }
 
@@ -244,8 +288,11 @@ public sealed partial class CourtChart : UserControl
     private void Unpoint()
     {
         if (_ring is not null) _ring.Visibility = Visibility.Collapsed;
+        _note.Visibility = Visibility.Collapsed;
+        if (_pointed is not null) ProtectedCursor = null;
+        _pointed = null;
         _about.Visibility = IsPicture && _shots.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-        _about.Text = _shots.Count == 0 ? "No shots" : _every ? "Point at a shot to see it" : "Point at a spot to see its shots";
+        _about.Text = _shots.Count == 0 ? "No shots" : _every ? Games is { Count: > 0 } ? "Point at a shot to see it, or click it to open its game" : "Point at a shot to see it" : "Point at a spot to see its shots";
         if (_marked is not { } marked) return;
         if (marked.Y <= HotSpots.Far) Ring(marked.X, marked.Y, 12);
         _about.Text = About(marked);

@@ -207,7 +207,12 @@ public sealed partial class GamePage : Page, IPageState
         // A new page per navigation, and Navigator won't re-navigate to the same id, so each arrival loads its game.
         try
         {
-            ViewModel.Load(e.Parameter as string ?? "");
+            if (e.Parameter is GameShot at)
+            {
+                (_shot, _aiming) = (at.Shot, true);
+                Tabs.SelectedItem = ShotsTab;
+            }
+            ViewModel.Load(e.Parameter as string ?? (e.Parameter as GameShot)?.GameId ?? "");
         }
         catch (Exception ex)
         {
@@ -474,6 +479,9 @@ public sealed partial class GamePage : Page, IPageState
     {
         SlimStatusPanel.Visibility = Visible(e.NewSize.Width >= 720);
         SlimAwayAbbr.Visibility = SlimHomeAbbr.Visibility = Visible(e.NewSize.Width >= 600);
+        var tight = e.NewSize.Width < 500; // the last tab would be cut off
+        (SlimRow.Spacing, SlimScores.Spacing) = tight ? (8, 4) : (24, 8);
+        SlimAwayLogo.Size = SlimHomeLogo.Size = tight ? 20 : 32;
     }
 
     private void RenderLeaders()
@@ -511,7 +519,7 @@ public sealed partial class GamePage : Page, IPageState
         BoxPanel.Visibility = Visible(box);
         ShotsPanel.Visibility = Visible(shots);
         if (shots) _ = LoadShots();
-        else _shotPlay = null;
+        else if (played) (_shotPlay, _shot) = (null, null); // else the tab a shot opened is still to come
         _slim.Update();
     }
 
@@ -759,12 +767,13 @@ public sealed partial class GamePage : Page, IPageState
     private readonly GameShots _gameShots;
     private bool _fillingShooters;
     private GamePlay? _shotPlay; // the play whose shot is pointed out, until another tab or other shots are picked
+    private Shot? _shot; // the same for a shot that was clicked on a chart of a season
     private bool _aiming; // the tab hasn't been set to it yet
 
     private void ShowShot_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: GamePlay play }) return;
-        (_shotPlay, _aiming) = (play, true);
+        (_shotPlay, _shot, _aiming) = (play, null, true);
         ShotsNote.Text = _gameShots.Note;
         Tabs.SelectedItem = ShotsTab; // gets the shots if they aren't here yet
         ShowShots();
@@ -773,11 +782,11 @@ public sealed partial class GamePage : Page, IPageState
     /// <summary>Picks the shooter of the play that was clicked, and brings their court into view.</summary>
     private void Aim(ShotChart chart, GameSummary game)
     {
-        if (!_aiming || _shotPlay is not { } play) return;
+        if (!_aiming || _shotPlay is null && _shot is null) return;
         _aiming = false;
-        if (PlayShots.Find(chart.Shots, ViewModel.Plays, play) is not { } shot)
+        if (Marked(chart) is not { } shot)
         {
-            _shotPlay = null;
+            (_shotPlay, _shot) = (null, null);
             ShotsNote.Text = _gameShots.IsLive ? "That shot isn't on the chart yet." : "NBA.com doesn't say where that shot was taken.";
             ShotsNote.Visibility = Visibility.Visible;
             return;
@@ -790,8 +799,13 @@ public sealed partial class GamePage : Page, IPageState
         if (ShotsPeriod.Items.Count > 0) ShotsPeriod.SelectedItem = ShotsPeriod.Items[0];
         _fillingShooters = false;
         // Once the tab has its size.
+        if (_restored && _shot is not null) return; // Back goes to where the page was scrolled
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (home ? HomeShotsCard : AwayShotsCard).StartBringIntoView());
     }
+
+    /// <summary>The shot to point out: the one a play or another chart led to.</summary>
+    private Shot? Marked(ShotChart chart) => _shotPlay is { } play ? PlayShots.Find(chart.Shots, ViewModel.Plays, play)
+        : _shot is { } shot && chart.Shots.Any(shot.Is) ? chart.Shots.First(shot.Is) : null;
 
     private async Task LoadShots()
     {
@@ -830,7 +844,8 @@ public sealed partial class GamePage : Page, IPageState
             (game.AwayTeamId, game.AwayAbbr, game.AwayName, AwayShotsLogo, AwayShotsTitle, AwayShooter), (game.HomeTeamId, game.HomeAbbr, game.HomeName, HomeShotsLogo, HomeShotsTitle, HomeShooter),
         })
         {
-            (logo.TeamId, logo.Season, logo.Abbreviation, title.Text) = (team, game.Season, abbr, name);
+            (logo.TeamId, logo.Season, logo.Abbreviation) = (team, game.Season, abbr);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(title, name);
             var picked = (box.SelectedItem as Shooter)?.Id ?? 0;
             var shooters = chart.Shots.Where(s => s.TeamId == team).GroupBy(s => s.PlayerId).OrderByDescending(g => g.Count())
                 .Select(g => new Shooter(g.Key, NameOf(g.Key))).Prepend(new Shooter(0, "All players")).ToList();
@@ -839,6 +854,7 @@ public sealed partial class GamePage : Page, IPageState
             box.ItemsSource = shooters;
             box.SelectedItem = shooters.FirstOrDefault(s => s.Id == picked) ?? shooters[0];
         }
+        NameShotCards();
         // The whole game, then its quarters and overtimes.
         var periods = Math.Max(4, chart.Shots.Select(s => (int)s.Period).DefaultIfEmpty(0).Max());
         if (ShotsPeriod.Items.Count != periods + 1)
@@ -851,13 +867,23 @@ public sealed partial class GamePage : Page, IPageState
         ShowShots();
     }
 
+    private void ShotsCard_SizeChanged(object sender, SizeChangedEventArgs e) => NameShotCards();
+
+    /// <summary>A narrow card has room for the team's abbreviation beside the list of players, but not for its name.</summary>
+    private void NameShotCards()
+    {
+        if (ViewModel.Game is not { } game) return;
+        AwayShotsTitle.Text = AwayShotsCard.ActualWidth is > 0 and < 430 ? game.AwayAbbr : game.AwayName;
+        HomeShotsTitle.Text = HomeShotsCard.ActualWidth is > 0 and < 430 ? game.HomeAbbr : game.HomeName;
+    }
+
     private string NameOf(int player) => ViewModel.Teams.SelectMany(t => t.Starters.Concat(t.Bench)).FirstOrDefault(r => r.PlayerId == player)?.Name ?? "A player";
 
     private void ShowShots()
     {
         if (_gameShots.Chart is not { } chart || ViewModel.Game is not { } game) return;
         Aim(chart, game);
-        Shot? marked = _shotPlay is { } play ? PlayShots.Find(chart.Shots, ViewModel.Plays, play) : null;
+        var marked = Marked(chart);
         var period = ShotsPeriod.SelectedItem?.Tag as int? ?? 0;
         var when = period == 0 ? "" : $", {Clock.PeriodLabel(period)}";
         foreach (var (team, name, box, court) in new[] { (game.AwayTeamId, game.AwayName, AwayShooter, AwayShots), (game.HomeTeamId, game.HomeName, HomeShooter, HomeShots) })
@@ -901,7 +927,7 @@ public sealed partial class GamePage : Page, IPageState
 
     private void PickShots()
     {
-        _shotPlay = null;
+        (_shotPlay, _shot) = (null, null);
         ShowShots();
     }
 

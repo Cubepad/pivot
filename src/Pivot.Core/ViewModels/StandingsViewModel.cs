@@ -9,11 +9,11 @@ public record StandingRowVm(
     int Rank, string Team, string Abbreviation, int Wins, int Losses, double WinPct,
     double GamesBack, string Home, string Road, string Last10, string Streak,
     StandingsZone Zone = StandingsZone.None, int TeamId = 0, string Season = "",
-    IReadOnlyList<bool>? Results = null)
+    IReadOnlyList<bool>? Results = null, bool Favourite = false)
 {
     /// <summary>What a screen reader announces for the row (list items take their name from ToString).</summary>
     public override string ToString() =>
-        $"{Rank}, {Team}, {WinLoss.Text(Wins, Losses)}" + (Results is null ? "" : $", last 10 {Last10}");
+        $"{Rank}, {Team}{(Favourite ? ", favourite" : "")}, {WinLoss.Text(Wins, Losses)}" + (Results is null ? "" : $", last 10 {Last10}");
 }
 
 /// <summary>Postseason zone a conference rank falls in, for row shading.</summary>
@@ -146,10 +146,12 @@ public partial class StandingsViewModel : ObservableObject
         IReadOnlyList<StandingRow> standings;
         IReadOnlyDictionary<int, IReadOnlyList<bool>> results;
         IReadOnlySet<int>? playoffs = null;
+        IReadOnlyList<int> favourites;
         var names = new Dictionary<int, TeamSeason?>();
         using (var db = _openDb())
         {
             standings = db.GetFullStandings(SelectedSeason);
+            favourites = FavouriteTeams.Load(db);
             if (string.CompareOrdinal(SelectedSeason, StandingsFormat.FirstSixteenTeams) < 0) playoffs = db.GetPlayoffTeams(SelectedSeason);
             results = db.GetLastResults(SelectedSeason, 10);
             foreach (var s in standings)
@@ -159,7 +161,7 @@ public partial class StandingsViewModel : ObservableObject
         StandingRowVm Make(StandingRow s, int rank, double gb)
         {
             var row = StandingsFormat.Row(s, names[s.TeamId], rank, gb, View, SelectedSeason)
-                with { Results = results.GetValueOrDefault(s.TeamId) ?? [] };
+                with { Results = results.GetValueOrDefault(s.TeamId) ?? [], Favourite = favourites.Contains(s.TeamId) };
             return playoffs is null || View == "League" ? row : row with { Zone = playoffs.Contains(s.TeamId) ? StandingsZone.Playoff : StandingsZone.None };
         }
 

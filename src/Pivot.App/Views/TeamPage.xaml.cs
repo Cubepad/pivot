@@ -707,6 +707,8 @@ public sealed partial class TeamPage : Page, IPageState
     {
         LastTenChips.Visibility = Visible(e.NewSize.Width >= 880);
         LastTenTile.Visibility = Visible(e.NewSize.Width < 880);
+        Figures.ColumnDefinitions[4].Width = new GridLength(e.NewSize.Width < 600 ? 1 : 2, GridUnitType.Star);
+        foreach (var figure in Figures.Children.OfType<Border>()) figure.Padding = new Thickness(e.NewSize.Width < 600 ? 10 : 16, 2, e.NewSize.Width < 600 ? 4 : 16, 2);
         RenderLastTenLabel();
 
         var narrow = e.NewSize.Width < 700;

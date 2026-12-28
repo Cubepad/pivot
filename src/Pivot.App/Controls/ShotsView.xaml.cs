@@ -148,6 +148,11 @@ public sealed partial class ShotsView : UserControl
         }
         catch (OperationCanceledException) { return; }
         if (version != _version) return;
+        // The chart is worth showing without its games, should they not be read.
+        try { Chart.Games = chart is null ? null : await Task.Run(() => GamesIn(chart), ct); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { App.Log(ex, "Reading the games of the shots failed"); }
+        if (version != _version) return;
         BusyText.Text = "";
         Busy.IsActive = false;
         if (chart is null)
@@ -166,6 +171,16 @@ public sealed partial class ShotsView : UserControl
         using var db = _openDb();
         return chart.Shots.Select(s => s.PlayerId).Distinct().ToDictionary(id => id, id => db.GetPlayer(id)?.Name ?? "");
     }
+
+    private IReadOnlyDictionary<(int Game, int Team), ShotGame> GamesIn(ShotChart chart)
+    {
+        using var db = _openDb();
+        return ShotGames.Of(db, chart.Shots);
+    }
+
+    /// <summary>The shot's game, with the shot pointed out.</summary>
+    private void Chart_ShotOpened(object? sender, Shot shot) =>
+        ((App)Application.Current).Services.GetRequiredService<Navigator>().Go("Game", new GameShot(Shot.GameId(shot.Game), shot));
 
     private void Say(string note)
     {
@@ -206,6 +221,22 @@ public sealed partial class ShotsView : UserControl
         foreach (var z in ShotZones.Lines(chart.Shots, chart.League))
             Row([ShotZones.Name(z.Zone), z.Share.ToString("0%", CultureInfo.CurrentCulture), $"{z.Shots.Made}/{z.Shots.Tried}", Pct(z.Shots.Pct), Pct(z.League),
                 z.Edge is { } edge ? (100 * edge).ToString("+0.0;\u22120.0;0.0", CultureInfo.CurrentCulture) : "\u2014"], false);
+        FitZones();
+    }
+
+    private void Zones_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width) FitZones();
+    }
+
+    /// <summary>In a narrow window the league's percentage makes way for the zones' names; the difference with it stays.</summary>
+    private void FitZones()
+    {
+        var narrow = Zones.ActualWidth is > 0 and < 440;
+        Zones.ColumnDefinitions[4].MinWidth = narrow ? 0 : 52;
+        Zones.ColumnSpacing = narrow ? 6 : 12;
+        foreach (var text in Zones.Children)
+            if (Grid.GetColumn((FrameworkElement)text) == 4) text.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private (Func<FrameworkElement>, string)? MakePicture()

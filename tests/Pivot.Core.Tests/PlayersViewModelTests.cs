@@ -99,6 +99,7 @@ public class PlayersViewModelTests : IDisposable
         using (var db = Open())
         {
             db.SetPlayerPositions([(10, "G"), (11, "F-C"), (12, "C"), (13, "G-F")]);
+            db.SetMainPositions([(11, "C")]);
             db.Scalar("UPDATE player_game_lines SET team_id = 2 WHERE player_id = 12 RETURNING 1");
         }
         var vm = Vm();

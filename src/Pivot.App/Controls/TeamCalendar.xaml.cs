@@ -23,6 +23,7 @@ public sealed partial class TeamCalendar : UserControl
     private List<CalendarDay> _days = [];
     private DateOnly _month, _today;
     private double _room;
+    private bool _narrow; // the month's record is without its name
 
     public TeamCalendar()
     {
@@ -92,8 +93,9 @@ public sealed partial class TeamCalendar : UserControl
         var now = SeasonCalendar.MonthOf(_today);
         TodayButton.Visibility = _months.Contains(now) ? Visibility.Visible : Visibility.Collapsed;
         TodayButton.IsEnabled = _month != now;
+        if (_narrow && _month == now) TodayButton.Visibility = Visibility.Collapsed; // the month's record needs the room
         var record = SeasonCalendar.Record(_games.Where(g => SeasonCalendar.MonthOf(g.Date) == _month));
-        RecordText.Text = record.Length > 0 ? $"{record} in {_month.ToString("MMMM", CultureInfo.InvariantCulture)}" : "";
+        RecordText.Text = record.Length > 0 && _narrow ? record : record.Length > 0 ? $"{record} in {_month.ToString("MMMM", CultureInfo.InvariantCulture)}" : "";
 
         WeekdayRow.Children.Clear();
         for (var i = 0; i < 7; i++)
@@ -149,7 +151,11 @@ public sealed partial class TeamCalendar : UserControl
 
     private void MonthHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (e.NewSize.Width != e.PreviousSize.Width) SizeDays();
+        if (e.NewSize.Width == e.PreviousSize.Width) return;
+        SizeDays();
+        if (e.NewSize.Width < 520 == _narrow) return;
+        _narrow = !_narrow;
+        if (_months.Count > 0) RenderHeader();
     }
 
     private void SizeDays()

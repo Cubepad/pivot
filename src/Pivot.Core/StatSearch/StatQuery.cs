@@ -65,7 +65,7 @@ public sealed record StatQuery
     public bool? Home { get; init; }
     public bool? Won { get; init; }
     public bool Rookies { get; init; }
-    /// <summary>Only players listed at this position: "G", "F" or "C".</summary>
+    /// <summary>Only players whose main position this is: "G", "F" or "C".</summary>
     public string? Position { get; init; }
     /// <summary>Only this playoff round: 1 for the first to 4 for the NBA Finals.</summary>
     public int? Round { get; init; }

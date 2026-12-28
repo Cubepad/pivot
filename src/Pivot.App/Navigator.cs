@@ -5,6 +5,9 @@ using Pivot.Core.Navigation;
 
 namespace Pivot.App;
 
+/// <summary>A game to open on its Shots tab, with one of the shots pointed out.</summary>
+public sealed record GameShot(string GameId, Core.Shots.Shot Shot);
+
 /// <summary>
 /// The one way to move between pages. Navigates the Frame and keeps the NavigationView selection in step,
 /// without the selection change navigating a second time. Keeps the back/forward history; the Frame's own
@@ -49,7 +52,7 @@ public sealed class Navigator
 
     /// <summary>
     /// Tags: Home, Compare, Teams, Standings, Playoffs, Games (takes an optional DateOnly day), Saved, Settings (a footer item); and, with no nav item, Player (takes an int player id),
-    /// Game (takes a string game id), Team (takes a TeamRef), TeamCompare (takes a TeamPair) and StatSearch (takes the question).
+    /// Game (takes a string game id, or a GameShot to open on), Team (takes a TeamRef), TeamCompare (takes a TeamPair) and StatSearch (takes the question).
     /// </summary>
     public void Go(string tag, object? parameter = null)
     {
@@ -125,7 +128,7 @@ public sealed class Navigator
         "Playoffs" => (typeof(PlayoffsPage), parameter),
         "Games" => (typeof(GamesPage), parameter),
         "Player" => (typeof(PlayerPage), parameter), // the int player id
-        "Game" => (typeof(GamePage), parameter), // the string game id
+        "Game" => (typeof(GamePage), parameter), // the string game id, or a GameShot
         "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard works
         "Teams" => (typeof(TeamsPage), parameter),
         "TeamCompare" => (typeof(TeamComparePage), parameter), // a TeamPair, also a record

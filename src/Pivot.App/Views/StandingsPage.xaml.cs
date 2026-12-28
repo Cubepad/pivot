@@ -105,14 +105,15 @@ public sealed partial class StandingsPage : Page, IPageState
         _scroll.Request(s.Scroll); // applied on Loaded; clamped when the list is shorter now
     }
 
-    private bool _narrow; // the last ten show as a record
+    private bool _narrow, _tight; // the last ten show as a record; and there is no room for the records at home and away
 
     /// <summary>Where the last ten results no longer fit as badges, the room kept for them goes to the team names.</summary>
     private void HeaderRow_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < 955;
-        if (narrow == _narrow) return;
-        _narrow = narrow;
+        var tight = e.NewSize.Width < 640;
+        if (narrow == _narrow && tight == _tight) return;
+        (_narrow, _tight) = (narrow, tight);
         ShareWidth(HeaderRow);
         for (var i = 0; i < RowsList.Items.Count; i++)
             if (RowsList.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: Grid row }) ShareWidth(row);
@@ -125,8 +126,15 @@ public sealed partial class StandingsPage : Page, IPageState
 
     private void ShareWidth(Grid row)
     {
-        row.ColumnDefinitions[1].Width = _narrow ? new GridLength(6, GridUnitType.Star) : (GridLength)Resources["ColTeam"];
+        row.ColumnDefinitions[1].Width = _narrow ? new GridLength(_tight ? 4.2 : 6, GridUnitType.Star) : (GridLength)Resources["ColTeam"];
         row.ColumnDefinitions[8].Width = _narrow ? new GridLength(1.7, GridUnitType.Star) : (GridLength)Resources["ColLast10"];
+        row.ColumnDefinitions[0].Width = _tight ? new GridLength(46) : (GridLength)Resources["ColRank"];
+        row.ColumnDefinitions[4].Width = _tight ? new GridLength(1.35, GridUnitType.Star) : (GridLength)Resources["ColPct"];
+        row.ColumnDefinitions[5].Width = _tight ? new GridLength(1.35, GridUnitType.Star) : (GridLength)Resources["ColNum"];
+        row.ColumnDefinitions[9].Width = _tight ? new GridLength(1.5, GridUnitType.Star) : (GridLength)Resources["ColStreak"];
+        row.ColumnDefinitions[6].Width = row.ColumnDefinitions[7].Width = _tight ? new GridLength(0) : (GridLength)Resources["ColRecord"];
+        foreach (var cell in row.Children)
+            if (Grid.GetColumn((FrameworkElement)cell) is 6 or 7) cell.Visibility = _tight ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public Visibility ShowWhenEmpty(bool isEmpty) => isEmpty ? Visibility.Visible : Visibility.Collapsed;

@@ -106,6 +106,7 @@ public class StatQueryRunnerTests(StatSearchDb data) : IClassFixture<StatSearchD
         db.UpsertTeamSeasons([new(1, "1998-99", "", "One Aces", "ONE"), new(2, "1998-99", "", "Two Bees", "TWO"), new(3, "1998-99", "", "Three Cats", "THR")]);
         db.UpsertPlayers([new(10, "Gus Guard", 1998, 2016), new(11, "Cy Center", 1998, 2016)]);
         db.SetPlayerPositions([(10, "G"), (11, "F-C")]);
+        db.SetMainPositions([(11, "C")]);
         // Before 2001-02 the ids say nothing about the round: the last two teams standing played the Finals.
         (string Id, string Season, DateOnly Date, int Home, int Away)[] games =
         [

@@ -15,7 +15,7 @@
         <GridLength x:Key="ColNum">*</GridLength>
         <GridLength x:Key="ColPct">1.1*</GridLength>
         <GridLength x:Key="ColRecord">1.2*</GridLength>
-        <GridLength x:Key="ColLast10">3.7*</GridLength>
+        <GridLength x:Key="ColLast10">3.9*</GridLength>
         <GridLength x:Key="ColStreak">1.3*</GridLength>
 
         <Style x:Key="CardStyle" TargetType="Border">
@@ -149,7 +149,14 @@
                                     <HyperlinkButton Grid.Column="1" Tag="{x:Bind TeamId}" Click="TeamLink_Click" Padding="0"
                                                      VerticalAlignment="Center" ToolTipService.ToolTip="Open team page"
                                                      AutomationProperties.Name="{x:Bind views:StandingsPage.TeamLabel(Team)}">
-                                        <TextBlock Text="{x:Bind Team}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{x:Bind Team}" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            <FontIcon Grid.Column="1" Glyph="&#xE735;" FontSize="11" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind Favourite}" />
+                                        </Grid>
                                     </HyperlinkButton>
                                 </Grid>
                                 <TextBlock Grid.Column="2" Text="{x:Bind Wins}" Style="{StaticResource CellStyle}" />
@@ -158,7 +165,7 @@
                                 <TextBlock Grid.Column="5" Text="{x:Bind vm:StandingsFormat.GamesBack(GamesBack)}" Style="{StaticResource QuietCellStyle}" />
                                 <TextBlock Grid.Column="6" Text="{x:Bind Home}" Style="{StaticResource QuietCellStyle}" />
                                 <TextBlock Grid.Column="7" Text="{x:Bind Road}" Style="{StaticResource QuietCellStyle}" />
-                                <controls:ResultChips Grid.Column="8" Results="{x:Bind Results}" Record="{x:Bind Last10}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                <controls:ResultChips Grid.Column="8" Results="{x:Bind Results}" Record="{x:Bind Last10}" Margin="16,0,0,0" VerticalAlignment="Center" />
                                 <controls:StreakBadge Grid.Column="9" Streak="{x:Bind Streak}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
                         </DataTemplate>

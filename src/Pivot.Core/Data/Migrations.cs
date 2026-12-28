@@ -34,6 +34,7 @@ internal static class Migrations
         (20, "020_plays.sql"),
         (21, "021_score_formula.sql"),
         (ScoreFormula, "022_exact_minutes.sql"),
+        (23, "023_main_positions.sql"),
     };
 
     public const string ResourcePrefix = "Pivot.Core.Data.Migrations.";

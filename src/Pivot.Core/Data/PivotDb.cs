@@ -153,6 +153,31 @@ public sealed partial class PivotDb : IDisposable
         "UPDATE players SET position = $pos WHERE player_id = $id",
         rows, (c, r) => { c.Set("$id", r.PlayerId); c.Set("$pos", r.Position); });
 
+    public void SetMainPositions(IEnumerable<(int PlayerId, string Position)> rows) => Batch(
+        "UPDATE players SET main_position = $pos WHERE player_id = $id",
+        rows, (c, r) => { c.Set("$id", r.PlayerId); c.Set("$pos", r.Position); });
+
+    /// <summary>A player's one position; the first that NBA.com lists until it is worked out.</summary>
+    internal static string MainPosition(string players) => $"COALESCE(NULLIF({players}.main_position, ''), substr({players}.position, 1, 1))";
+
+    /// <summary>"G", "F" or "C"; "" when it isn't known.</summary>
+    public string GetMainPosition(int playerId) => Query($"SELECT {MainPosition("p")} FROM players p WHERE p.player_id = $id", [("$id", playerId)], r => r.GetString(0)).FirstOrDefault() ?? "";
+
+    /// <summary>Every player with what NBA.com lists them at and the main position that is stored.</summary>
+    internal IReadOnlyList<(int PlayerId, string Name, int ToYear, string Listed, string Main)> GetListedPositions() =>
+        Query("SELECT player_id, name, to_year, position, main_position FROM players", [], r => (r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetString(3), r.GetString(4)));
+
+    /// <summary>What tells a career's position, per 36 minutes of the games that have each number.</summary>
+    internal IReadOnlyDictionary<int, Players.PositionRates> GetPositionRates(IEnumerable<int> players)
+    {
+        static string Rate(string stat) => $"SUM(CASE WHEN l.{stat} IS NOT NULL THEN l.{stat} END) * 36.0 / NULLIF(SUM(CASE WHEN l.{stat} IS NOT NULL THEN l.min END), 0)";
+        return Query($"SELECT l.player_id, {Rate("reb")}, {Rate("ast")}, {Rate("blk")} FROM json_each($ids) i JOIN player_game_lines l ON l.player_id = i.value " +
+                     "JOIN games g ON g.game_id = l.game_id WHERE g.season_type = $type AND l.min > 0 GROUP BY l.player_id",
+            [("$ids", "[" + string.Join(",", players) + "]"), ("$type", SeasonTypes.Regular)],
+            r => (Id: r.GetInt32(0), Rates: new Players.PositionRates(r.IsDBNull(1) ? null : r.GetDouble(1), r.IsDBNull(2) ? null : r.GetDouble(2), r.IsDBNull(3) ? null : r.GetDouble(3))))
+            .ToDictionary(x => x.Id, x => x.Rates);
+    }
+
     public void UpsertGames(IEnumerable<Game> rows) => Batch(
         "INSERT INTO games (game_id, season, season_type, date, home_team_id, away_team_id, home_pts, away_pts) " +
         "VALUES ($id, $season, $type, $date, $home, $away, $hp, $ap) " +
@@ -603,6 +628,10 @@ public sealed partial class PivotDb : IDisposable
 
     private static string FormatDate(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>The games with these ids that are stored, in no order.</summary>
+    public IReadOnlyList<GameSummary> GetGames(IEnumerable<string> gameIds) =>
+        Query(GameSelect + "WHERE g.game_id IN (SELECT value FROM json_each($ids))", [("$ids", System.Text.Json.JsonSerializer.Serialize(gameIds.ToArray()))], ReadGame);
+
     public GameSummary? GetGame(string gameId)
     {
         using var cmd = Cmd(GameSelect + "WHERE g.game_id = $id");
@@ -996,7 +1025,7 @@ public sealed partial class PivotDb : IDisposable
             .ToDictionary(g => (g.PlayerId, g.Stat));
         using var cmd = Cmd(
             "SELECT p.player_id, COALESCE(pl.name, CAST(p.player_id AS TEXT)), COUNT(*), SUM(p.pts), " +
-            PerformanceScore.AverageSql("p") + ", COALESCE(pl.position, ''), " +
+            PerformanceScore.AverageSql("p") + ", COALESCE(" + MainPosition("pl") + ", ''), " +
             string.Join(", ", counting.Select(StatSearch.StatNames.Column).Select(c => $"SUM(p.{c}), COUNT(p.{c})")) + ", " +
             string.Join(", ", rates.Select(r => $"SUM(CASE WHEN p.{r.Item3} IS NOT NULL THEN p.{r.Item2} END), SUM(CASE WHEN p.{r.Item2} IS NOT NULL THEN p.{r.Item3} END), COUNT(p.{r.Item2} + p.{r.Item3})")) + " " +
             "FROM games g JOIN player_game_lines p ON p.game_id = g.game_id " +

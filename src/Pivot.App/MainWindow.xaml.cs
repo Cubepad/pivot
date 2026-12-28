@@ -263,12 +263,18 @@ public sealed partial class MainWindow : Window
     /// narrow window the sides go Auto and the box takes what is left. Everything but the buttons, the box and the status
     /// stays draggable. Safe to call repeatedly: it only sets values that changed.
     /// </summary>
+    private const double MinWindowWidth = 600, MinWindowHeight = 480;
+
     private void UpdateTitleBar()
     {
         var root = AppTitleBar.XamlRoot;
         var width = AppTitleBar.ActualWidth;
         if (root is null || width <= 0) return;
         var scale = root.RasterizationScale;
+
+        // Any smaller and the pages' tables no longer fit.
+        if (AppWindow.Presenter is OverlappedPresenter overlapped && overlapped.PreferredMinimumWidth != (int)(MinWindowWidth * scale))
+            (overlapped.PreferredMinimumWidth, overlapped.PreferredMinimumHeight) = ((int)(MinWindowWidth * scale), (int)(MinWindowHeight * scale));
 
         // Keep clear of the minimise, maximise and close buttons.
         var inset = AppWindow.TitleBar.RightInset / scale;
@@ -298,6 +304,8 @@ public sealed partial class MainWindow : Window
 
         // Without room for its word, the advanced search switch shows only its icon.
         AdvancedLabel.Visibility = SearchArea.ActualWidth is > 0 and < 380 ? Visibility.Collapsed : Visibility.Visible;
+
+        ShowPrompt();
 
         // Clickable parts; the rest of the bar (logo, name, empty space) drags the window and double-click maximises.
         var parts = new FrameworkElement[] { BackButton, ForwardButton, SearchArea, TitleRight };
@@ -450,11 +458,19 @@ public sealed partial class MainWindow : Window
 
     private bool Advanced => AdvancedToggle.IsChecked == true;
 
+    /// <summary>What the empty box says, in fewer words where the whole of it would be cut off.</summary>
+    private void ShowPrompt()
+    {
+        var narrow = SearchBox.ActualWidth is > 0 and < 270;
+        var prompt = Advanced ? narrow ? "Ask about stats" : AdvancedPrompt : narrow ? "Search" : SearchPrompt;
+        if (SearchBox.PlaceholderText != prompt) SearchBox.PlaceholderText = prompt;
+    }
+
     private void AdvancedToggle_Changed(object sender, RoutedEventArgs e)
     {
         var on = Advanced;
         ShowAiLook(on);
-        SearchBox.PlaceholderText = on ? AdvancedPrompt : SearchPrompt;
+        ShowPrompt();
         var name = on ? "Advanced search, ask about stats in your own words" : SearchPrompt;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SearchBox, name);
         if (InnerTextBox(SearchBox) is { } inner) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(inner, name); // it copied the first name

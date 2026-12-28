@@ -363,7 +363,7 @@ public static class Mappers
         var three = S(t, r, "SHOT_TYPE").StartsWith('3');
         var zone = ShotZones.Parse(S(t, r, "SHOT_ZONE_BASIC")) ?? (three ? ShotZone.AboveBreak : ShotZone.MidRange);
         return new Shot(I(t, r, "PLAYER_ID"), I(t, r, "TEAM_ID"), (short)I(t, r, "LOC_X"), (short)I(t, r, "LOC_Y"), I(t, r, "SHOT_MADE_FLAG") == 1, three, zone,
-            (byte)I(t, r, "PERIOD"), (short)(60 * I(t, r, "MINUTES_REMAINING") + I(t, r, "SECONDS_REMAINING")));
+            (byte)I(t, r, "PERIOD"), (short)(60 * I(t, r, "MINUTES_REMAINING") + I(t, r, "SECONDS_REMAINING")), int.TryParse(S(t, r, "GAME_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out var game) ? game : 0);
     }).ToList();
 
     /// <summary>The league's makes and tries by zone; NBA.com splits each zone by side and distance.</summary>

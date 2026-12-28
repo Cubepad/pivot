@@ -508,7 +508,7 @@
                             <ProgressRing x:Name="ShotsBusy" IsActive="False" Visibility="Collapsed" Width="32" Height="32" Margin="0,64" />
                             <SelectorBar x:Name="ShotsPeriod" Margin="-12,0,0,0" AutomationProperties.Name="Quarter" SelectionChanged="ShotsPeriod_SelectionChanged" Visibility="Collapsed" />
                             <controls:ResponsiveColumns x:Name="ShotsColumns" ColumnSpacing="16" Breakpoint="900" Visibility="Collapsed">
-                                <Border x:Name="AwayShotsCard" Style="{StaticResource CardStyle}">
+                                <Border x:Name="AwayShotsCard" Style="{StaticResource CardStyle}" SizeChanged="ShotsCard_SizeChanged">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -525,7 +525,7 @@
                                         <controls:CourtChart x:Name="AwayShots" />
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="HomeShotsCard" Style="{StaticResource CardStyle}">
+                                <Border x:Name="HomeShotsCard" Style="{StaticResource CardStyle}" SizeChanged="ShotsCard_SizeChanged">
                                     <StackPanel Spacing="12">
                                         <Grid ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -554,8 +554,8 @@
               Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
             <controls:TeamSurfaceLayer x:Name="SlimSurface" />
             <Border BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" />
-            <StackPanel Orientation="Horizontal" Margin="32,0" Spacing="24">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <StackPanel x:Name="SlimRow" Orientation="Horizontal" Margin="32,0,0,0" Spacing="24">
+                <StackPanel x:Name="SlimScores" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <controls:TeamLogo x:Name="SlimAwayLogo" Size="32" VerticalAlignment="Center" />
                     <TextBlock x:Name="SlimAwayAbbr" Style="{StaticResource SectionTitleStyle}" />
                     <Grid VerticalAlignment="Center">

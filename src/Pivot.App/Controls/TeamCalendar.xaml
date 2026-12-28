@@ -41,7 +41,7 @@
                 <FontIcon Glyph="&#xE76C;" FontSize="14" />
             </Button>
             <Button x:Name="TodayButton" Grid.Column="3" Content="This month" Margin="8,0,0,0" VerticalAlignment="Center" Click="Today_Click" />
-            <TextBlock x:Name="RecordText" Grid.Column="4" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right"
+            <TextBlock x:Name="RecordText" Grid.Column="4" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="NoWrap" HorizontalAlignment="Right"
                        VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
         </Grid>
 

@@ -64,10 +64,15 @@ public sealed partial class CalendarDay : UserControl
     {
         Height = height;
         var large = width >= 160 && height >= 96;
-        GameDay.Padding = large ? new Thickness(10, 7, 10, 7) : new Thickness(6);
-        MatchPanel.Spacing = large ? 8 : 5;
-        Logo.Size = large ? 48 : 28;
-        MainText.FontSize = large ? 20 : 14;
+        var small = width < 100;
+        var tight = width < 78; // no room for a logo beside the score
+        GameDay.Padding = large ? new Thickness(10, 7, 10, 7) : tight ? new Thickness(4, 6, 4, 6) : new Thickness(6);
+        MatchPanel.Spacing = large ? 8 : small ? 4 : 5;
+        Logo.Size = large ? 48 : small ? 22 : 28;
+        Logo.Visibility = tight ? Visibility.Collapsed : Visibility.Visible;
+        MainText.FontSize = large ? 20 : tight ? 11 : small ? 12 : 14;
+        MatchupText.FontSize = tight ? 11 : 12;
+        DayRow.ColumnSpacing = tight ? 2 : 8;
         TagText.Visibility = width >= 130 ? Visibility.Visible : Visibility.Collapsed;
     }
 

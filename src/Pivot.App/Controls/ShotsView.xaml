@@ -26,10 +26,10 @@
                 <TextBlock x:Name="BusyText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
             </StackPanel>
             <controls:ResponsiveColumns x:Name="Found" Breakpoint="860" LeftFraction="0.58" ColumnSpacing="24" RowSpacing="16" Visibility="Collapsed">
-                <controls:CourtChart x:Name="Chart" />
+                <controls:CourtChart x:Name="Chart" ShotOpened="Chart_ShotOpened" />
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="ZonesTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <Grid x:Name="Zones" ColumnSpacing="12" RowSpacing="12" AutomationProperties.Name="Shooting by zone">
+                    <Grid x:Name="Zones" ColumnSpacing="12" RowSpacing="12" SizeChanged="Zones_SizeChanged" AutomationProperties.Name="Shooting by zone">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" MinWidth="52" />

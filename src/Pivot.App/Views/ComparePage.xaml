@@ -199,10 +199,10 @@
         <controls:PageColumn Grid.Row="1">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" Margin="0,0,0,64"
                         Visibility="{x:Bind Visible(ViewModel.IsEmpty), Mode=OneWay}">
-                <FontIcon Glyph="&#xE8AB;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                <Viewbox Height="44"><controls:CompareIcon Foreground="{ThemeResource TextFillColorTertiaryBrush}" /></Viewbox>
                 <TextBlock Text="Pick players to compare" Style="{StaticResource SubtitleTextBlockStyle}"
                            HorizontalAlignment="Center" />
-                <TextBlock Text="Search for one at the top right, or press + beside a player anywhere in the app. You can compare up to four."
+                <TextBlock Text="Search for one at the top right, or press + beside a player anywhere in the app. You can compare up to four." TextWrapping="Wrap" TextAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
             </StackPanel>
         </controls:PageColumn>

@@ -24,6 +24,7 @@ public sealed class ShotChartService(INbaStatsClient client, Func<PivotDb> openD
     private static readonly IReadOnlyDictionary<ShotZone, ZoneCount> NoLeague = new Dictionary<ShotZone, ZoneCount>();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, Lazy<Task<ShotChart?>>> _inFlight = new();
+    private DateTimeOffset _failedAt;
 
     public static bool Has(string season) => string.CompareOrdinal(season, FirstSeason) >= 0;
 
@@ -81,8 +82,14 @@ public sealed class ShotChartService(INbaStatsClient client, Func<PivotDb> openD
             expected = team ? db.CountTeamShots(id, season, seasonType) : db.CountPlayerShots(id, season, seasonType);
         }
         ShotChart? Kept() => stored is null ? null : new ShotChart(stored.Shots, league, Math.Max(0, expected - stored.Shots.Count));
-        if (stored is not null && !Due(stored, expected, season)) return Kept();
-        if (await Fetch(team ? 0 : id, team ? id : 0, "", season, seasonType).ConfigureAwait(false) is not { } tables) return Kept();
+        // Shots kept before their games were are fetched once more, unless NBA.com has only just been out of reach: a career has many seasons.
+        var whole = stored is not null && !Due(stored, expected, season);
+        if (whole && (stored!.Shots.All(s => s.Game != 0) || _time.GetUtcNow() - _failedAt < TimeSpan.FromMinutes(1))) return Kept();
+        if (await Fetch(team ? 0 : id, team ? id : 0, "", season, seasonType).ConfigureAwait(false) is not { } tables)
+        {
+            _failedAt = _time.GetUtcNow();
+            return Kept();
+        }
         var (shots, averages) = tables;
         // An answer with fewer shots than are stored is a hiccup.
         if (shots.Count < (stored?.Shots.Count ?? 0)) return Kept();

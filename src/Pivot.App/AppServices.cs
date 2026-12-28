@@ -54,7 +54,9 @@ internal static class AppServices
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
-            log: message => App.Log(null, message)));
+            log: message => App.Log(null, message),
+            espnPositions: async ct => sp.GetRequiredService<AppSettings>().LiveScores ? await EspnPositions.GetAsync(sp.GetRequiredService<HttpClient>(), ct)
+                : new Dictionary<string, string>())); // whoever turned the live scores off doesn't want ESPN asked
 
         services.AddSingleton(sp =>
         {

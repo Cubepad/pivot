@@ -150,6 +150,9 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial DraftPick? Drafted { get; set; }
 
+    /// <summary>"Forward": the main one of those NBA.com lists; "" when it isn't known.</summary>
+    public string Position { get; private set; } = "";
+
     /// <summary>The newest ten games of any season and type, newest first.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<GameLogRow> RecentGames { get; set; } = [];
@@ -237,7 +240,7 @@ public partial class PlayerViewModel : ObservableObject
     }
 
     private sealed record PlayerData(Player? Player, IReadOnlyList<PlayerGameRow> Games, IReadOnlyList<SeasonGap> Gaps, Dictionary<(int, string), TeamSeason?> Teams,
-        bool Partial, IReadOnlyList<Honour>? Honours, DraftPick? Drafted, bool IsFavourite, GameSummary? Next = null);
+        bool Partial, IReadOnlyList<Honour>? Honours, DraftPick? Drafted, bool IsFavourite, GameSummary? Next = null, string Position = "");
 
     /// <summary>Touches nothing of the view model, so it can run on any thread.</summary>
     private PlayerData Read(int playerId)
@@ -254,7 +257,7 @@ public partial class PlayerViewModel : ObservableObject
         return new PlayerData(player, games, db.GetSeasonGaps(playerId), teams, !db.HasWholeCareer(player),
             db.AwardsCheckedAt(playerId) is not null ? Honour.From(db.GetAwards(playerId)) : null,
             db.GetDraftPick(playerId), FavouritePlayers.Load(db).Contains(playerId),
-            games.Count > 0 && games[^1].Season == CurrentSeasonId ? NextGame(db, games[^1].Line.TeamId) : null);
+            games.Count > 0 && games[^1].Season == CurrentSeasonId ? NextGame(db, games[^1].Line.TeamId) : null, Positions.Name(db.GetMainPosition(playerId)));
     }
 
     /// <summary>The team's game that is on, else the next one. One without a start time counts from its day.</summary>
@@ -303,6 +306,7 @@ public partial class PlayerViewModel : ObservableObject
         HonoursFailed = false;
         Honours = data.Honours;
         Drafted = data.Drafted;
+        Position = data.Position;
         IsFavourite = data.IsFavourite;
         // Read once: a warm-up finishing later is picked up by LoadLeagueAsync, never missed.
         _league = LeagueAverages.Empty;

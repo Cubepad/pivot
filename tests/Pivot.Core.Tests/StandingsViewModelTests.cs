@@ -1,4 +1,5 @@
 using Pivot.Core.Data;
+using Pivot.Core.Teams;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.Core.Tests;
@@ -43,6 +44,22 @@ public sealed class StandingsViewModelTests : IDisposable
             new TeamSeason(3, season, "Denver", "Denver Nuggets", "DEN"),
             new TeamSeason(4, season, "Phoenix", "Phoenix Suns", "PHX"),
         });
+    }
+
+    [Fact]
+    public void Favourites_are_marked_in_every_view()
+    {
+        SeedSeason("2026-27");
+        var team = NewVm().Rows[1].TeamId;
+        using (var db = Open()) FavouriteTeams.Set(db, team, true);
+        var vm = NewVm();
+        Assert.Equal(team, Assert.Single(vm.Rows, r => r.Favourite).TeamId);
+        Assert.Contains(", favourite, ", vm.Rows[1].ToString());
+        vm.View = "League";
+        Assert.Equal(team, Assert.Single(vm.Rows, r => r.Favourite).TeamId);
+        using (var db = Open()) FavouriteTeams.Set(db, team, false);
+        vm.Refresh();
+        Assert.DoesNotContain(vm.Rows, r => r.Favourite);
     }
 
     private StandingsViewModel NewVm() => new(Open, () => new DateOnly(2026, 12, 17));

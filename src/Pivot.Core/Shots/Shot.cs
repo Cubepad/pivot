@@ -7,7 +7,15 @@ public enum ShotZone { AtRim, Paint, MidRange, LeftCorner, RightCorner, AboveBre
 
 /// <summary>One shot. <see cref="X"/> and <see cref="Y"/> are tenths of a foot from the hoop, y going up the court.</summary>
 /// <param name="Clock">Seconds left in the period.</param>
-public readonly record struct Shot(int PlayerId, int TeamId, short X, short Y, bool Made, bool Three, ShotZone Zone, byte Period, short Clock);
+/// <param name="Game">NBA.com's id of the game as a number; 0 for a live game's shots, and for those stored before the game was kept.</param>
+public readonly record struct Shot(int PlayerId, int TeamId, short X, short Y, bool Made, bool Three, ShotZone Zone, byte Period, short Clock, int Game = 0)
+{
+    /// <summary>The id as it is written: "0022600431".</summary>
+    public static string GameId(int game) => game.ToString("D10", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Whether it is the same shot, though only one of the two may say its game.</summary>
+    public bool Is(Shot other) => this with { Game = other.Game } == other;
+}
 
 /// <summary>Makes and tries from a zone.</summary>
 public readonly record struct ZoneCount(int Made, int Tried)
@@ -58,10 +66,10 @@ public static class ShotZones
         .Select(g => new ZoneLine(g.Key, new ZoneCount(g.Count(s => s.Made), g.Count()), (double)g.Count() / shots.Count, league.GetValueOrDefault(g.Key).Pct)).ToList();
 }
 
-/// <summary>Shots as compressed bytes: about 4 KB for a season.</summary>
+/// <summary>Shots as compressed bytes: a few KB for a season.</summary>
 public static class ShotBlob
 {
-    private const byte Version = 1;
+    private const byte Version = 2; // 1 had no games
 
     public static byte[] Write(IReadOnlyCollection<Shot> shots)
     {
@@ -74,7 +82,7 @@ public static class ShotBlob
             {
                 w.Write(s.PlayerId); w.Write(s.TeamId); w.Write(s.X); w.Write(s.Y);
                 w.Write((byte)((s.Made ? 1 : 0) | (s.Three ? 2 : 0)));
-                w.Write((byte)s.Zone); w.Write(s.Period); w.Write(s.Clock);
+                w.Write((byte)s.Zone); w.Write(s.Period); w.Write(s.Clock); w.Write(s.Game);
             }
         }
         return bytes.ToArray();
@@ -86,12 +94,13 @@ public static class ShotBlob
         try
         {
             using var r = new BinaryReader(new BrotliStream(new MemoryStream(data), CompressionMode.Decompress));
-            if (r.ReadByte() != Version) return null;
+            var version = r.ReadByte();
+            if (version is 0 or > Version) return null;
             var shots = new Shot[r.ReadInt32()];
             for (var i = 0; i < shots.Length; i++)
             {
                 var (player, team, x, y, flags) = (r.ReadInt32(), r.ReadInt32(), r.ReadInt16(), r.ReadInt16(), r.ReadByte());
-                shots[i] = new Shot(player, team, x, y, (flags & 1) != 0, (flags & 2) != 0, (ShotZone)r.ReadByte(), r.ReadByte(), r.ReadInt16());
+                shots[i] = new Shot(player, team, x, y, (flags & 1) != 0, (flags & 2) != 0, (ShotZone)r.ReadByte(), r.ReadByte(), r.ReadInt16(), version > 1 ? r.ReadInt32() : 0);
             }
             return shots;
         }

@@ -273,7 +273,7 @@ public sealed partial class PlayerPage : Page, IPageState
         {
             if (!string.IsNullOrWhiteSpace(value)) rows.Add(new SeasonTile(label, value));
         }
-        AboutText.Text = string.Join(" · ", new[] { ViewModel.Team, bio?.Position }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        AboutText.Text = string.Join(" · ", new[] { ViewModel.Team, ViewModel.Position.Length > 0 ? ViewModel.Position : bio?.Position }.Where(s => !string.IsNullOrWhiteSpace(s)));
         AboutText.Visibility = Visible(AboutText.Text.Length > 0);
         PhotoTile.SetTeam(ViewModel.LastTeam?.TeamId ?? 0, ViewModel.LastTeam?.Season ?? "");
         Add("Height", HeightText(bio?.Height));
