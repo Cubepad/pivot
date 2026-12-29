@@ -8,6 +8,7 @@
         <!-- Probes: ThemeResource keeps these in step with the control's theme; Redraw reads their brushes. -->
         <Border x:Name="TextProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorSecondaryBrush}" />
         <Border x:Name="LineProbe" Visibility="Collapsed" Background="{ThemeResource TextFillColorPrimaryBrush}" />
+        <Border x:Name="LabelProbe" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}" />
         <Border x:Name="GridProbe" Visibility="Collapsed" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
         <!-- Transparent background so the whole plot receives pointer events. -->

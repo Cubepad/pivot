@@ -42,6 +42,7 @@ public static class StatQueryRunner
 
     public static StatResult Run(PivotDb db, StatQuery q)
     {
+        if (StatFeeds.Of(q) is not null) return StatFeeds.Run(db, q);
         // Part of a game has no performance score.
         if (q.Part is not null) q = q with { Sort = q.Sort == StatNames.Score ? "PTS" : q.Sort, Conditions = q.Conditions.Where(c => c.Stat != StatNames.Score && c.Than != StatNames.Score).ToList() };
         var abbreviations = db.GetTeamNames().GroupBy(t => t.TeamId)
@@ -250,6 +251,10 @@ public static class StatQueryRunner
 
     // ---- Averages and totals ----
 
+    /// <summary>Whether a row over several games meets the limit.</summary>
+    internal static bool Holds(StatCondition c, IReadOnlyDictionary<string, double?> values) => c.Than is not { } than ? Meets(c, values.GetValueOrDefault(c.Stat))
+        : values.GetValueOrDefault(c.Stat) is { } a && values.GetValueOrDefault(than) is { } b && (c.Op == StatOp.Under ? a < b : a > b);
+
     private static StatResult Combined(PivotDb db, StatQuery q, Func<int, string, string> abbr, Func<int, string, string> teamName, bool all = false, IReadOnlyList<string>? only = null)
     {
         var where = Where(db, q, conditions: false);
@@ -299,8 +304,7 @@ public static class StatQueryRunner
             var played = TeamGames(db, q);
             rows = rows.Where(x => x.Games >= share * played.GetValueOrDefault(x.TeamId) - 1e-9).ToList();
         }
-        var ranked = Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => c.Than is not { } than ? Meets(c, x.Values.GetValueOrDefault(c.Stat))
-            : x.Values.GetValueOrDefault(c.Stat) is { } a && x.Values.GetValueOrDefault(than) is { } b && (c.Op == StatOp.Under ? a < b : a > b))), columns, least);
+        var ranked = Rank(q, rows.Where(x => x.Games >= least && q.Conditions.All(c => Holds(c, x.Values))), columns, least);
         if (!narrow || ranked.Rows.Count == 0) return ranked;
 
         (int, string, int) Key(StatRow x) => (x.PlayerId, q.BySeason || q.BySeries ? x.Season : "", x.OpponentId);
@@ -347,7 +351,7 @@ public static class StatQueryRunner
         };
     }
 
-    private static StatResult Rank(StatQuery q, IEnumerable<StatRow> source, IReadOnlyList<string> columns, int least)
+    internal static StatResult Rank(StatQuery q, IEnumerable<StatRow> source, IReadOnlyList<string> columns, int least)
     {
         var all = source.ToList();
         if (q.Sort == StatNames.Date) // the seasons in order

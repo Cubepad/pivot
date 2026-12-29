@@ -79,6 +79,8 @@ public sealed record StatQuery
     public bool FaceOff { get; init; }
     /// <summary>Only the stats of this part of each game, or null for whole games.</summary>
     public StatPart? Part { get; init; }
+    /// <summary>Only the last five minutes and overtime of games within five points.</summary>
+    public bool Clutch { get; init; }
     /// <summary>What is counted: games, or the quarters or halves of games.</summary>
     public string Unit => Part switch { StatPart.AnyQuarter => "quarter", StatPart.AnyHalf => "half", _ => "game" };
     /// <summary>"5 games", "1 half".</summary>

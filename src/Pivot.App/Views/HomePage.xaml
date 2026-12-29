@@ -6,6 +6,7 @@
     xmlns:controls="using:Pivot.App.Controls"
     xmlns:players="using:Pivot.Core.Players"
     xmlns:vm="using:Pivot.Core.ViewModels"
+    xmlns:injuries="using:Pivot.Core.Injuries"
     xmlns:views="using:Pivot.App.Views">
 
     <Page.Resources>
@@ -150,6 +151,30 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
+                </StackPanel>
+
+                <!-- Injuries: the favourite players, then the favourite teams'. Hidden when everybody is healthy. -->
+                <StackPanel x:Name="InjuriesSection" Spacing="8" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Injuries" Style="{StaticResource SectionTitleStyle}" />
+                        <HyperlinkButton x:Name="InjuriesMore" Margin="0,0,-12,0" Grid.Column="1" Click="InjuriesMore_Click" Visibility="Collapsed" />
+                    </Grid>
+                    <controls:Card Padding="8">
+                        <ItemsRepeater x:Name="InjuriesList" AutomationProperties.Name="Injuries of your players and teams">
+                            <ItemsRepeater.Layout>
+                                <controls:CardGridLayout MinItemWidth="300" Spacing="0" ColumnGap="8" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="injuries:InjuryItem">
+                                    <controls:InjuryRow Item="{x:Bind}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </controls:Card>
                 </StackPanel>
 
                 <!-- Milestone watch: who is about to reach a round number in their career. Hidden when nobody is. -->

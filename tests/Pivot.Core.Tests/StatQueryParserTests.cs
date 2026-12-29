@@ -408,7 +408,6 @@ public class StatQueryParserTests(StatSearchDb data) : IClassFixture<StatSearchD
     [InlineData("players over 35 averaging 20", "age 35", "age")]
     [InlineData("tallest players with 20 points", "tallest", "height")]
     [InlineData("30 points off the bench", "bench", "started")]
-    [InlineData("most points in the clutch", "clutch", "last minutes")]
     [InlineData("most points in an overtime game", "overtime", "games that went to it")]
     [InlineData("best performance score in a quarter", "performance score", "whole games")]
     [InlineData("best defensive players", "defensive", "defence")]

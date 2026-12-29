@@ -10,7 +10,8 @@ using Pivot.Core.StatSearch;
 namespace Pivot.App.Views;
 
 /// <summary>One result with the columns to show. <see cref="Asked"/> holds the stats the question named, which stand out.</summary>
-public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<string> Columns, IReadOnlySet<string> Asked)
+/// <param name="Marked">The row someone came for: it has a mark in front.</param>
+public sealed record StatResultItem(StatRow Row, StatQuery Query, IReadOnlyList<string> Columns, IReadOnlySet<string> Asked, bool Marked = false, double NameWidth = StatResultRow.NameWidth)
 {
     /// <summary>"at UTA · W 119–115 · 14 Dec 2026", or "LAL · 23 games".</summary>
     public string Context
@@ -56,6 +57,8 @@ public sealed partial class StatResultRow : UserControl
     // "East Finals, Game 6", for a playoff game or series.
     private readonly TextBlock _stage = new() { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
     private readonly SaveToggle _save = new() { VerticalAlignment = VerticalAlignment.Center };
+    // In front of the row and behind it, out to the list item's own edges.
+    private readonly Border _mark = new() { Style = (Style)Application.Current.Resources["MarkedRowStyle"], Visibility = Visibility.Collapsed };
     // Each cell holds the text of a stat or, in the score's column, a badge.
     private readonly List<(Grid Cell, TextBlock Text, ScoreBadge Badge)> _cells = new();
 
@@ -79,7 +82,7 @@ public sealed partial class StatResultRow : UserControl
         Grid.SetColumn(_save, 3);
         foreach (var child in new UIElement[] { _rank, picture, text, _save }) name.Children.Add(child);
         _panel.Children.Add(name);
-        Content = _panel;
+        Content = new Grid { Children = { _mark, _panel } };
     }
 
     public StatResultItem? Item { get => (StatResultItem?)GetValue(ItemProperty); set => SetValue(ItemProperty, value); }
@@ -88,7 +91,9 @@ public sealed partial class StatResultRow : UserControl
     {
         if (Item is not { } item) return;
         var row = item.Row;
-        _rank.Text = row.Rank.ToString(CultureInfo.CurrentCulture);
+        _mark.Visibility = item.Marked ? Visibility.Visible : Visibility.Collapsed;
+        _panel.MinName = item.NameWidth;
+        _rank.Text = row.Rank > 0 ? row.Rank.ToString(CultureInfo.CurrentCulture) : "";
         _name.Text = row.Name;
         _context.Text = item.Context;
         _stage.Text = item.Place;
@@ -168,13 +173,27 @@ public sealed partial class StatResultRow : UserControl
         }
     }
 
+    /// <summary>A header that only names the columns, for a list with an order of its own.</summary>
+    public static void FillNames(StatRowPanel header, IReadOnlyList<string> columns, double name)
+    {
+        header.MinName = name;
+        header.Children.Clear();
+        header.Children.Add(new TextBlock());
+        foreach (var stat in columns)
+        {
+            var text = new TextBlock { Text = StatNames.Short(stat), Style = (Style)Application.Current.Resources["StatHeaderTextStyle"], HorizontalAlignment = HorizontalAlignment.Right };
+            ToolTipService.SetToolTip(text, StatNames.Plural(stat));
+            header.Children.Add(text);
+        }
+    }
+
     /// <summary>
     /// The columns that fit: every stat the question named, then the usual ones in order while there is room.
     /// </summary>
-    public static IReadOnlyList<string> Fit(IReadOnlyList<string> columns, IReadOnlySet<string> asked, double width)
+    public static IReadOnlyList<string> Fit(IReadOnlyList<string> columns, IReadOnlySet<string> asked, double width, double name = NameWidth)
     {
         const double cell = 62;
-        var room = Math.Max(1, (int)((width - NameWidth) / cell));
+        var room = Math.Max(1, (int)((width - name) / cell));
         var spare = Math.Max(0, room - columns.Count(asked.Contains));
         return columns.Where(c => asked.Contains(c) || spare-- > 0).ToList();
     }

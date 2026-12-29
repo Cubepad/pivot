@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Injuries;
 using Pivot.Core.Live;
 using Pivot.Core.Players;
 using Pivot.Core.Teams;
@@ -47,6 +48,8 @@ public partial class HomeViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly LiveScores? _live;
     private readonly MilestoneCache? _milestones;
+    private readonly InjuryService? _injuries;
+    private readonly WinChanceService? _chances;
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
     private int _version;
@@ -72,6 +75,10 @@ public partial class HomeViewModel : ObservableObject
     /// <summary>True with any favourite player, also when none of them has played lately.</summary>
     [ObservableProperty]
     public partial bool HasFavouritePlayers { get; set; }
+
+    /// <summary>Who is hurt or away: the favourite players first, then those of the favourite teams, team by team.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<InjuryItem> Injuries { get; set; } = [];
 
     /// <summary>Players about to reach a career milestone, favourites first. On the first load after new games it follows the rest by a moment.</summary>
     [ObservableProperty]
@@ -120,8 +127,10 @@ public partial class HomeViewModel : ObservableObject
 
     public HomeViewModel(Func<PivotDb> openDb, Action<Action>? dispatch, GameDetailsService details, Func<DateOnly> today,
         TimeZoneInfo? zone = null, CultureInfo? culture = null, TimeProvider? time = null,
-        LiveScores? live = null, MilestoneCache? milestones = null)
+        LiveScores? live = null, MilestoneCache? milestones = null, InjuryService? injuries = null, WinChanceService? chances = null)
     {
+        _chances = chances;
+        _injuries = injuries;
         _milestones = milestones;
         _live = live;
         _openDb = openDb;
@@ -166,7 +175,7 @@ public partial class HomeViewModel : ObservableObject
     private sealed record Snapshot(DateOnly? ResultsDate, IReadOnlyList<GameListItem> Results, IReadOnlyList<GameListItem> Today,
         IReadOnlyList<SavedPerformance> YourPlayers, bool HasFavouritePlayers, IReadOnlyList<GameListItem> YourTeams, IReadOnlyList<int> Favourites,
         IReadOnlyList<HomeStandings> Standings, string DateText, string Headline, IReadOnlyList<string> FlowTargets, IReadOnlyList<Milestone>? Milestones,
-        IReadOnlyList<SavedPerformance> OnThisDay);
+        IReadOnlyList<SavedPerformance> OnThisDay, IReadOnlyList<InjuryItem> Injuries);
 
     private async Task RunAsync(int version, CancellationToken ct)
     {
@@ -182,6 +191,7 @@ public partial class HomeViewModel : ObservableObject
             if (ct.IsCancellationRequested) return;
             Post(version, () => Apply(snap));
             if (snap.Milestones is null) FindMilestones(version);
+            await FillExcitementAsync(snap, version, ct).ConfigureAwait(false);
 
             foreach (var id in snap.FlowTargets)
             {
@@ -194,6 +204,20 @@ public partial class HomeViewModel : ObservableObject
         }
         catch (OperationCanceledException) { /* a newer load or Cancel() */ }
         catch (Exception) { /* sparklines are decoration: the rows stay as they are */ }
+    }
+
+    /// <summary>How exciting the results were, for those not known yet: ESPN answers in a second or two, all of them together.</summary>
+    private async Task FillExcitementAsync(Snapshot snap, int version, CancellationToken ct)
+    {
+        if (_chances is null || GameRows.WithoutExcitement(snap.YourTeams.Concat(snap.Results).Concat(snap.Today)) is not { Count: > 0 } missing) return;
+        var swings = await _chances.SwingsAsync(missing, ct).ConfigureAwait(false);
+        if (swings.Count == 0) return;
+        Post(version, () =>
+        {
+            YourTeams = GameRows.WithExcitement(YourTeams, swings);
+            Results = GameRows.WithExcitement(Results, swings);
+            Today = GameRows.WithExcitement(Today, swings);
+        });
     }
 
     private void FindMilestones(int version)
@@ -255,7 +279,23 @@ public partial class HomeViewModel : ObservableObject
         return new Snapshot(resultsDate, results, todayRows, players, FavouritePlayers.Load(db).Count > 0, yourTeams, favourites, ReadStandings(db, favourites),
             today.ToString(DateTextFormat, _culture), HeadlineText(todayGames.Count, resultsDate), targets,
             _milestones is null ? [] : _milestones.Known(db, today),
-            db.GetBestOnThisDay(today, OnThisDayCount).Select(p => SavedViewModel.ReadPerformance(db, p.GameId, p.PlayerId)).OfType<SavedPerformance>().ToList());
+            db.GetBestOnThisDay(today, OnThisDayCount).Select(p => SavedViewModel.ReadPerformance(db, p.GameId, p.PlayerId)).OfType<SavedPerformance>().ToList(), ReadInjuries(db, favourites));
+    }
+
+    private IReadOnlyList<InjuryItem> ReadInjuries(PivotDb db, IReadOnlyList<int> teams)
+    {
+        if (_injuries is null) return [];
+        var (list, season) = (_injuries.Read(db), _injuries.Season);
+        if (list.All.Count == 0) return [];
+        return FavouritePlayers.Load(db).Select(id => list[id]).OfType<Injury>().Concat(teams.SelectMany(id => list.Of(db, id, season))).Distinct()
+            .Select(i => i.Item(_injuries.Today, season, db.GetTeamSeason(i.TeamId, season)?.Abbreviation ?? "", _culture)).ToList();
+    }
+
+    /// <summary>Reads the injuries again; the page calls this when a new list has come.</summary>
+    public void RefreshInjuries()
+    {
+        using var db = _openDb();
+        if (ReadInjuries(db, FavouriteTeams.Load(db)) is var injuries && !injuries.SequenceEqual(Injuries)) Injuries = injuries;
     }
 
     private GameSummary? NextGame(PivotDb db, int teamId, DateOnly today, DateTimeOffset nowUtc) =>
@@ -339,6 +379,7 @@ public partial class HomeViewModel : ObservableObject
         HasFavouritePlayers = s.HasFavouritePlayers;
         YourPlayers = s.YourPlayers;
         OnThisDay = s.OnThisDay;
+        Injuries = s.Injuries;
         if (s.Milestones is { } milestones) Milestones = milestones;
         YourTeams = Live(s.YourTeams);
         Favourites = s.Favourites;

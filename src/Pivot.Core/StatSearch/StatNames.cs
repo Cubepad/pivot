@@ -14,6 +14,9 @@ public static class StatNames
     /// <summary>The performance score; players only, kept with each line from 1983-84 on.</summary>
     public const string Score = "SCORE";
 
+    /// <summary>NBA.com's figures of a whole season; see <see cref="StatFeeds"/>. Usage is a fraction here, like every percentage.</summary>
+    public const string Usage = "USG%", OffRating = "OFF_RTG", DefRating = "DEF_RTG", NetRating = "NET_RTG";
+
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     private static readonly Dictionary<string, string> Columns = new()
@@ -39,16 +42,21 @@ public static class StatNames
         ["AST/TO"] = ("assists per turnover", "AST/TO"), [Doubles] = ("double-figure categories", "10+"),
         [OppPts] = ("points allowed", "OPP"), [Games] = ("games", "GAMES"),
         [Score] = ("performance score", "SCORE"),
+        [Usage] = ("usage", "USG%"), [OffRating] = ("offensive rating", "OFF"), [DefRating] = ("defensive rating", "DEF"), [NetRating] = ("net rating", "NET"),
     };
 
-    public static IEnumerable<string> All => Text.Keys;
+    /// <summary>The stats box scores have.</summary>
+    public static IEnumerable<string> All => Text.Keys.Where(s => !IsRating(s));
+
+    /// <summary>Usage or a rating, which only a whole season has.</summary>
+    public static bool IsRating(string stat) => stat is Usage or OffRating or DefRating or NetRating;
 
     public static bool IsKnown(string stat) => Text.ContainsKey(stat);
 
     public static bool IsPercent(string stat) => stat.EndsWith('%');
 
     /// <summary>A rate, for which adding games up makes no sense.</summary>
-    public static bool IsRate(string stat) => IsPercent(stat) || stat is "AST/TO" or Score;
+    public static bool IsRate(string stat) => IsPercent(stat) || stat is "AST/TO" or Score || IsRating(stat);
 
     public static string Plural(string stat) => Text[stat].Plural;
 
@@ -88,7 +96,7 @@ public static class StatNames
     /// <summary>The start year of the first season with the stat.</summary>
     public static int FirstYear(string stat) => stat switch
     {
-        "PLUS_MINUS" => Seasons.PlayByPlayStartYear, Score => Seasons.BoxScoreStartYear,
+        "PLUS_MINUS" or Usage or OffRating or DefRating or NetRating => Seasons.PlayByPlayStartYear, Score => Seasons.BoxScoreStartYear,
         "FG3M" or "FG3A" or "3P%" => 1979, "TOV" or "AST/TO" => 1977, "STL" or "BLK" or "OREB" or "DREB" => 1973,
         "MIN" => 1951, "REB" => 1950, _ => Seasons.FirstStartYear,
     };
@@ -105,8 +113,10 @@ public static class StatNames
         if (stat == "AST/TO") return v.ToString("0.0", Invariant);
         if (stat == Score) return show == StatShow.Games ? PerformanceScore.Text(v) : PerformanceScore.AverageText(v);
         if (stat == Games) return v.ToString("0", Invariant);
+        if (stat is OffRating or DefRating) return v.ToString("0.0", Invariant);
+        if (stat == NetRating) show = StatShow.Averages;
         var text = show is StatShow.Averages or StatShow.Streaks ? v.ToString("0.0", Invariant) : v.ToString("0", Invariant);
-        if (stat != "PLUS_MINUS") return text;
+        if (stat is not ("PLUS_MINUS" or NetRating)) return text;
         if (text is "0" or "0.0" or "-0" or "-0.0") return text.TrimStart('-');
         return v > 0 ? "+" + text : text.Replace('-', '\u2212');
     }

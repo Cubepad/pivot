@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Pivot.App.Controls;
+using Pivot.Core.Injuries;
 using Pivot.Core.Teams;
 using Pivot.Core.Live;
 using Pivot.Core.Players;
@@ -23,12 +24,14 @@ public sealed partial class HomePage : Page
     private readonly ShellViewModel _shell;
     private readonly LiveScores _live;
     private readonly Navigator _navigator;
+    private readonly InjuryService _injuries;
     // The lists the card grids show; replaced only when their games change, otherwise updated in place.
     private List<GameListItem> _yourTeams = [];
     private List<GameListItem> _results = [];
     private List<GameListItem> _today = [];
     private bool _stopped;
-    private bool _allToday; // asked for more than the first few
+    private bool _allToday, _allInjuries; // asked for more than the first few
+    private const int FirstInjuries = 6;
 
     public HomeViewModel ViewModel { get; }
 
@@ -40,6 +43,7 @@ public sealed partial class HomePage : Page
         _shell = services.GetRequiredService<ShellViewModel>();
         _live = services.GetRequiredService<LiveScores>();
         _navigator = services.GetRequiredService<Navigator>();
+        _injuries = services.GetRequiredService<InjuryService>();
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
 
@@ -53,6 +57,9 @@ public sealed partial class HomePage : Page
             _shell.SyncCompleted += OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
             _live.Changed += OnLiveChanged;
+            _injuries.Changed -= OnInjuriesChanged;
+            _injuries.Changed += OnInjuriesChanged;
+            _ = _injuries.RefreshAsync(); // never faults
             ViewModel.ShowLive(); // what changed while the page was away
             if (_stopped) // unloaded and shown again: the pass was cancelled
             {
@@ -64,6 +71,7 @@ public sealed partial class HomePage : Page
         {
             _shell.SyncCompleted -= OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
+            _injuries.Changed -= OnInjuriesChanged;
             _stopped = true;
             ViewModel.Cancel();
         };
@@ -80,6 +88,12 @@ public sealed partial class HomePage : Page
     private void OnSyncCompleted(object? sender, EventArgs e) => StartLoad();
 
     private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
+
+    private void OnInjuriesChanged(object? sender, EventArgs e)
+    {
+        try { ViewModel.RefreshInjuries(); }
+        catch (Exception ex) { App.Log(ex, "Reading the injuries failed"); }
+    }
 
     private void StartLoad() => _ = ViewModel.Load(); // never faults: failures land in ErrorMessage
 
@@ -116,6 +130,9 @@ public sealed partial class HomePage : Page
             case nameof(HomeViewModel.YourPlayers):
                 RenderYourPlayers();
                 break;
+            case nameof(HomeViewModel.Injuries):
+                RenderInjuries();
+                break;
             case nameof(HomeViewModel.OnThisDay):
                 RenderOnThisDay();
                 break;
@@ -142,6 +159,7 @@ public sealed partial class HomePage : Page
         RenderToday();
         RenderStandings();
         RenderYourPlayers();
+        RenderInjuries();
         RenderMilestones();
         RenderOnThisDay();
         RenderError();
@@ -239,6 +257,24 @@ public sealed partial class HomePage : Page
         PlayersPrompt.Visibility = !ViewModel.HasFavouritePlayers ? Visibility.Visible : Visibility.Collapsed;
         YourPlayersList.Visibility = players.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         YourPlayersSection.Visibility = ViewModel.IsLoaded && (players.Count > 0 || !ViewModel.HasFavouritePlayers) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RenderInjuries()
+    {
+        var all = ViewModel.Injuries;
+        var few = all.Count > FirstInjuries + 1; // one more is no reason for a button
+        var shown = few && !_allInjuries ? all.Take(FirstInjuries).ToList() : all;
+        if (InjuriesList.ItemsSource is not IReadOnlyList<InjuryItem> before || !before.SequenceEqual(shown)) InjuriesList.ItemsSource = shown;
+        InjuriesMore.Visibility = few ? Visibility.Visible : Visibility.Collapsed;
+        InjuriesMore.Content = _allInjuries ? "Show fewer" : $"Show all {all.Count}";
+        AutomationProperties.SetName(InjuriesMore, _allInjuries ? "Show fewer injuries" : $"Show all {all.Count} injuries");
+        InjuriesSection.Visibility = all.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void InjuriesMore_Click(object sender, RoutedEventArgs e)
+    {
+        _allInjuries = !_allInjuries;
+        RenderInjuries();
     }
 
     private void RenderOnThisDay()

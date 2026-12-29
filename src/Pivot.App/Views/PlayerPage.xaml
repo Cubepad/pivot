@@ -40,13 +40,25 @@
             <Setter Property="MinHeight" Value="36" />
         </Style>
 
-        <Style x:Key="TileStyle" TargetType="Border">
-            <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="16,12" />
-        </Style>
+        <DataTemplate x:Key="SeasonTileTemplate" x:DataType="views:SeasonTile">
+            <controls:Card Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="16,12" IsClickable="{x:Bind CanOpen}" Click="Tile_Click" Tag="{x:Bind}"
+                           AutomationProperties.Name="{x:Bind AutomationName}">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="{x:Bind Label}" Style="{StaticResource ColumnHeaderStyle}" />
+                    <TextBlock Text="{x:Bind Value}" Style="{StaticResource SubtitleTextBlockStyle}"
+                               Typography.NumeralAlignment="Tabular" />
+                    <!-- The place in the league, once it is known; its line is always there, so nothing moves. -->
+                    <Grid Height="20" ToolTipService.ToolTip="{x:Bind Tip}">
+                        <TextBlock Text="{x:Bind Place}" Style="{StaticResource ColumnHeaderStyle}" Visibility="{x:Bind PlaceVisibility}" />
+                        <Border HorizontalAlignment="Left" CornerRadius="4" Padding="6,1" Visibility="{x:Bind TopVisibility}"
+                                Background="{ThemeResource AccentFillColorDefaultBrush}">
+                            <TextBlock Text="{x:Bind Place}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </controls:Card>
+        </DataTemplate>
         <DataTemplate x:Key="LogRowTemplate" x:DataType="views:GameLogItem">
             <Grid ColumnSpacing="6">
                 <Grid.ColumnDefinitions>
@@ -116,6 +128,7 @@
                                 <TextBlock Text="{x:Bind ViewModel.Years, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            Typography.NumeralAlignment="Tabular" />
+                                <controls:InjuryLine x:Name="Injury" />
                                 <!-- The team's next game, or the one it is playing. -->
                                 <Grid x:Name="NextPanel" Visibility="Collapsed">
                                     <Grid.ColumnDefinitions>
@@ -191,33 +204,13 @@
                                     </Grid>
                                     <TextBlock x:Name="NoSeasonText" Text="No games"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <!-- Tiles wrap: at least 96 wide each (room for "Rebounds" and "61.2%"), eight in a row or, without
-                                         room for that, two rows of four (Tiles_SizeChanged), stretched to fill the row. -->
-                                    <ItemsRepeater x:Name="TilesRepeater" SizeChanged="Tiles_SizeChanged" AutomationProperties.Name="Season averages">
+                                    <!-- Tiles wrap: at least 96 wide each (room for "Rebounds" and "61.2%"), six in a row (eight without the
+                                         ratings) or, without room for that, four (Tiles_SizeChanged), stretched to fill the row. -->
+                                    <ItemsRepeater x:Name="TilesRepeater" ItemTemplate="{StaticResource SeasonTileTemplate}" SizeChanged="Tiles_SizeChanged" AutomationProperties.Name="Season averages">
                                         <ItemsRepeater.Layout>
                                             <UniformGridLayout x:Name="TilesLayout" MinItemWidth="96" MinColumnSpacing="8" MinRowSpacing="8"
                                                                ItemsStretch="Fill" MaximumRowsOrColumns="8" />
                                         </ItemsRepeater.Layout>
-                                        <ItemsRepeater.ItemTemplate>
-                                            <DataTemplate x:DataType="views:SeasonTile">
-                                                <Border Style="{StaticResource TileStyle}" AutomationProperties.Name="{x:Bind AutomationName}">
-                                                    <StackPanel Spacing="4">
-                                                        <TextBlock Text="{x:Bind Label}" Style="{StaticResource ColumnHeaderStyle}" />
-                                                        <TextBlock Text="{x:Bind Value}" Style="{StaticResource SubtitleTextBlockStyle}"
-                                                                   Typography.NumeralAlignment="Tabular" />
-                                                        <!-- The place in the league, once it is known; its line is always there, so nothing moves. -->
-                                                        <Grid Height="20" ToolTipService.ToolTip="{x:Bind Tip}">
-                                                            <TextBlock Text="{x:Bind Place}" Style="{StaticResource ColumnHeaderStyle}" Visibility="{x:Bind PlaceVisibility}" />
-                                                            <Border HorizontalAlignment="Left" CornerRadius="4" Padding="6,1" Visibility="{x:Bind TopVisibility}"
-                                                                    Background="{ThemeResource AccentFillColorDefaultBrush}">
-                                                                <TextBlock Text="{x:Bind Place}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold"
-                                                                           Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                                                            </Border>
-                                                        </Grid>
-                                                    </StackPanel>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsRepeater.ItemTemplate>
                                     </ItemsRepeater>
                                 </StackPanel>
                             </Border>
@@ -247,6 +240,47 @@
                                                   SelectionChanged="ChartBox_SelectionChanged" />
                                     </Grid>
                                     <controls:SeasonBars x:Name="Bars" Open="Bars_Open" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- NBA.com's clutch stats, from 1996-97 on. -->
+                            <Border x:Name="ClutchCard" Style="{StaticResource CardStyle}">
+                                <StackPanel Spacing="12">
+                                    <StackPanel>
+                                        <TextBlock Text="In the clutch" Style="{StaticResource SectionTitleStyle}" />
+                                        <TextBlock x:Name="ClutchNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                    <ItemsRepeater x:Name="ClutchRepeater" ItemTemplate="{StaticResource SeasonTileTemplate}" SizeChanged="Clutch_SizeChanged" AutomationProperties.Name="Clutch stats">
+                                        <ItemsRepeater.Layout>
+                                            <UniformGridLayout x:Name="ClutchLayout" MinItemWidth="96" MinColumnSpacing="8" MinRowSpacing="8"
+                                                               ItemsStretch="Fill" MaximumRowsOrColumns="8" />
+                                        </ItemsRepeater.Layout>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Other players' seasons with the closest averages, from the history on this PC. Filled in by RenderSimilar. -->
+                            <Border x:Name="SimilarCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                                <StackPanel Spacing="8">
+                                    <StackPanel>
+                                        <TextBlock Text="Seasons most like this one" Style="{StaticResource SectionTitleStyle}" />
+                                        <TextBlock x:Name="SimilarNote" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                                   Text="The closest averages, minutes and shooting, the last compared with the league that year. One season for each player."
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="SimilarPanel" SizeChanged="SimilarPanel_SizeChanged">
+                                        <Border Padding="12,0" Height="32"><controls:StatRowPanel x:Name="SimilarHeader" /></Border>
+                                        <ListView x:Name="SimilarList" SelectionMode="None" IsItemClickEnabled="True" ItemClick="Similar_Click"
+                                                  ItemContainerStyle="{StaticResource StatResultRowStyle}" ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                                  AutomationProperties.Name="Seasons most like this one">
+                                            <ListView.ItemTemplate>
+                                                <DataTemplate x:DataType="views:StatResultItem">
+                                                    <views:StatResultRow Item="{x:Bind}" />
+                                                </DataTemplate>
+                                            </ListView.ItemTemplate>
+                                        </ListView>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

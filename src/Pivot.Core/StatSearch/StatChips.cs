@@ -15,6 +15,7 @@ public static class StatChips
         foreach (var c in q.Conditions)
             chips.Add(new(StatNames.Describe(c) + (q.Show == StatShow.Averages && c.Than is null && !StatNames.IsRate(c.Stat) ? " a game" : ""),
                 q with { Conditions = q.Conditions.Where(x => x != c).ToList() }));
+        if (q.Clutch) chips.Add(new("In the clutch", q with { Clutch = false }));
         if (q.Part is { } part) chips.Add(new(PartName(part), q with { Part = null }));
         if (q.Team is { } team) chips.Add(new(q.Teams ? team.Name : "For the " + team.Name, q with { Team = null }));
         if (q.Opponent is { } opponent) chips.Add(new("Against the " + opponent.Name, q with { Opponent = null }));
@@ -78,6 +79,7 @@ public static class StatChips
         // Named players bring their own years, and the table shows them.
         if (first >= Seasons.PlayByPlayStartYear || q.Players.Count > 0) return "";
         if (q.Part is not null) return QuartersStart;
+        if (q.Clutch) return "Clutch stats start in 1996-97";
         var stats = q.Conditions.SelectMany(c => c.Than is { } than ? new[] { c.Stat, than } : [c.Stat]).Append(q.Sort)
             .Where(s => s is not (StatNames.Games or StatNames.Date)).Distinct().ToList();
         if (stats.Count == 0) return "";

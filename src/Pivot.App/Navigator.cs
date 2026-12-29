@@ -127,7 +127,7 @@ public sealed class Navigator
         "Standings" => (typeof(StandingsPage), parameter),
         "Playoffs" => (typeof(PlayoffsPage), parameter),
         "Games" => (typeof(GamesPage), parameter),
-        "Player" => (typeof(PlayerPage), parameter), // the int player id
+        "Player" => (typeof(PlayerPage), parameter), // the int player id, or a PlayerSeason
         "Game" => (typeof(GamePage), parameter), // the string game id, or a GameShot
         "Team" => (typeof(TeamPage), parameter), // a TeamRef; records compare by value, so the guard works
         "Teams" => (typeof(TeamsPage), parameter),

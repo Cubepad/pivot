@@ -438,8 +438,10 @@ public sealed class LiveScoresTests : IDisposable
         var vm = new GameViewModel(Open, new GameDetailsService(_client, Open, _clock), zone: TimeZoneInfo.Utc,
             culture: CultureInfo.InvariantCulture, live: live);
         vm.Load("G1");
+        await vm.LastLoad!;
         await live.TickAsync();
         vm.ShowLive();
+        Assert.Null(vm.Preview);
         Assert.Equal("LAL 70 \u2013 BOS 65", vm.HeaderText);
         Assert.EndsWith("Q3 4:21", vm.SubText);
         Assert.Empty(vm.Teams);

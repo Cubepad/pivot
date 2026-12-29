@@ -37,12 +37,13 @@ public sealed partial class RosterCard : UserControl
         Photo.PlayerId = p.PlayerId;
         NameText.Text = p.Name;
         PositionText.Text = p.Caption;
+        Injury.Show(p.Injury);
         var played = p.Games != "0";
         Numbers.Visibility = Other.Visibility = played ? Visibility.Visible : Visibility.Collapsed;
         Badge.Score = p.Score;
         (Pts.Text, Reb.Text, Ast.Text) = (p.Pts, p.Reb, p.Ast);
         Other.Text = p.OtherText;
-        AutomationProperties.SetName(Root, $"{p.AutomationName}, open player page");
+        AutomationProperties.SetName(Root, $"{p.AutomationName}{(p.Injury is { } i ? $", {i.Text.Replace(" \u00b7 ", ", ")}" : "")}, open player page");
         AutomationProperties.SetName(Add, p.AddLabel);
         AutomationProperties.SetName(Star, $"Remove {p.Name} from favourites");
         Add.Visibility = ShowStar ? Visibility.Collapsed : Visibility.Visible;

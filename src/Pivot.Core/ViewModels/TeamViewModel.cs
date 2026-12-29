@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Injuries;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
 using Pivot.Core.Teams;
@@ -39,6 +40,7 @@ public partial class TeamViewModel : ObservableObject
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
     private readonly GameDetailsService? _details;
+    private readonly InjuryService? _injuries;
     private int _loadVersion;
     private int _requestedTeamId;
 
@@ -67,6 +69,8 @@ public partial class TeamViewModel : ObservableObject
     /// <summary>The players of the season's playoffs, and their score; empty and null for a team that wasn't in them.</summary>
     [ObservableProperty] public partial IReadOnlyList<RosterRow> PlayoffRoster { get; set; } = [];
     [ObservableProperty] public partial TeamScore? PlayoffScore { get; set; }
+    /// <summary>Who is hurt or away, those who play most first; empty for an earlier season.</summary>
+    [ObservableProperty] public partial IReadOnlyList<InjuryItem> Injuries { get; set; } = [];
     [ObservableProperty] public partial IReadOnlyList<TeamSeason> OtherTeams { get; set; } = [];
 
     /// <summary>The most recent load's background work; lets tests wait for it. Never faults.</summary>
@@ -74,8 +78,9 @@ public partial class TeamViewModel : ObservableObject
 
     /// <param name="details">Fetches flows on demand for <see cref="RequestFlow"/>; without it that always returns false.</param>
     public TeamViewModel(Func<PivotDb> openDb, Action<Action>? dispatch = null, TimeZoneInfo? zone = null, CultureInfo? culture = null,
-        GameDetailsService? details = null)
+        GameDetailsService? details = null, InjuryService? injuries = null)
     {
+        _injuries = injuries;
         _details = details;
         _openDb = openDb;
         _dispatch = dispatch ?? (a => a());
@@ -98,6 +103,7 @@ public partial class TeamViewModel : ObservableObject
             {
                 using var db = _openDb();
                 data = Build(db, team, _zone, _culture);
+                data = data with { Injuries = ReadInjuries(db, team.TeamId, data.Season) };
             }
             catch (Exception) { /* shown as a message below */ }
             try
@@ -117,7 +123,7 @@ public partial class TeamViewModel : ObservableObject
         IReadOnlyList<(double X, double Y)> Trend, IReadOnlyList<TeamStatRow> Stats, IReadOnlyList<ScheduleItem> Schedule,
         IReadOnlyList<SplitRow> Splits, IReadOnlyList<RosterRow> Roster, IReadOnlyList<TeamSeason> OtherTeams,
         IReadOnlyList<UpcomingItem> Upcoming, IReadOnlyList<CalendarGame> Calendar, bool IsFavourite = false, TeamScore? Score = null,
-        IReadOnlyList<RosterRow>? PlayoffRoster = null, TeamScore? PlayoffScore = null);
+        IReadOnlyList<RosterRow>? PlayoffRoster = null, TeamScore? PlayoffScore = null, IReadOnlyList<InjuryItem>? Injuries = null);
 
     private void Apply(TeamRef team, TeamData? d)
     {
@@ -146,6 +152,7 @@ public partial class TeamViewModel : ObservableObject
             (Score, PlayoffScore) = (null, null);
             (Roster, PlayoffRoster) = ([], []);
             OtherTeams = [];
+            Injuries = [];
             Message = FailedMessage;
             return;
         }
@@ -167,8 +174,20 @@ public partial class TeamViewModel : ObservableObject
         Calendar = d.Calendar;
         Splits = d.Splits;
         (Score, PlayoffScore) = (d.Score, d.PlayoffScore);
+        Injuries = d.Injuries ?? [];
         (Roster, PlayoffRoster) = (d.Roster, d.PlayoffRoster ?? []);
         OtherTeams = d.OtherTeams;
+    }
+
+    private IReadOnlyList<InjuryItem> ReadInjuries(PivotDb db, int teamId, string season) =>
+        _injuries is null || season != _injuries.Season ? [] : _injuries.Read(db).Of(db, teamId, season).Select(i => i.Item(_injuries.Today, season, culture: _culture)).ToList();
+
+    /// <summary>Reads the injuries again; the page calls this when a new list has come.</summary>
+    public void RefreshInjuries()
+    {
+        if (TeamId == 0 || NotFound) return;
+        using var db = _openDb();
+        if (ReadInjuries(db, TeamId, Season) is var injuries && !injuries.SequenceEqual(Injuries)) Injuries = injuries;
     }
 
     /// <summary>Flips whether this team is a favourite. A single settings row, so it runs on the calling thread; database errors propagate.</summary>

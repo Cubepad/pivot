@@ -43,7 +43,7 @@ public static class CompareRows
     {
         (Main, ["SCORE", "PTS", "REB", "AST", "STL", "BLK"]),
         ("Shooting", ["TS%", "rTS%", "EFG%", "FG%", "3P%", "FT%"]),
-        (Rest, ["GP", "MIN", "PLUS_MINUS", "USG%", "TOV", "AST/TO", "OREB", "DREB", "PF"]),
+        (Rest, ["GP", "MIN", "PLUS_MINUS", "USG%", "OFF_RTG", "DEF_RTG", "NET_RTG", "TOV", "AST/TO", "OREB", "DREB", "PF"]),
     };
 
     /// <summary>Makes and tries have no rows of their own: they stand beside the percentage they make up.</summary>

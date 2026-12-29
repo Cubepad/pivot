@@ -7,7 +7,7 @@ internal static class StatGaps
 {
     private static readonly (Regex Words, string Why)[] All = new (string, string)[]
     {
-        ("clutch|buzzer", "Pivot knows what happened in each quarter, not in the last minutes."),
+        ("buzzer", "Pivot can search the clutch, the last five minutes of close games, but not single shots."),
         ("quarters?|half|halves", "Pivot can search one quarter or half of a game at a time."),
         ("overtime|ot", "Pivot can search what players did in overtime, but not list the games that went to it."),
         ("bench|starters?|starting|started|starts|reserves?|subs?|substitutes?|sixth", "Pivot doesn't know who started for most games."),
@@ -17,13 +17,14 @@ internal static class StatGaps
         ("comebacks?|deficits?", "Pivot doesn't keep how the lead changed in a searchable form."),
         ("improved|improvement|improving|sophomores?|straight|consecutive", "A search can't compare one season with the one before."),
         ("stretch|stretches|months", "Pivot compares games, series and seasons, not months or stretches of games."),
-        ("defensive|defenders?|defender|defense|defence|lockdown", "There is no single stat for defence. Try steals, blocks or points allowed."),
+        ("defensive|defenders?|defender|defense|defence|lockdown", "There is no single stat for defence. Try defensive rating, steals or blocks."),
         ("allstar|star|stars", "Pivot can list the All-Stars, but not mix them with game stats or tell when the break was."),
-        ("36|possessions?|per100", "Pivot has stats per game, not per 36 minutes or per possession."),
+        ("36|possessions?|per100", "Pivot has stats per game, not per 36 minutes. Offensive and defensive rating are per 100 possessions."),
         ("dunks?|dunked|layups?|midrange|paint|corner|assisted|unassisted|fastbreak|deflections?|charges?|screens?", "Box scores don't say what kind of play it was."),
         ("fame|hof|retired", "Pivot can list who is in the Hall of Fame, but not mix that with game stats."),
         ("awards?|dpoy|allnba", "Pivot can list who won awards, but not mix that with game stats."),
-        ("salary|salaries|paid|contracts?|injur(?:ed|y|ies)|coach(?:es)?|refs?|referees?", "Pivot only has games and their stats."),
+        ("injur(?:ed|y|ies)", "Pivot can't search injuries. Home, teams and players show who is hurt."),
+        ("salary|salaries|paid|contracts?|coach(?:es)?|refs?|referees?", "Pivot only has games and their stats."),
     }.Select(x => (new Regex($"^(?:{x.Item1})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)), x.Item2)).ToArray();
 
     public const string Age = "Pivot can't search by age.";

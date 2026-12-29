@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Data;
 using Pivot.Core.Games;
+using Pivot.Core.Injuries;
 using Pivot.Core.Live;
 using Pivot.Core.Scores;
 using Pivot.Core.Shots;
@@ -47,6 +48,10 @@ public partial class GameViewModel : ObservableObject
     private IReadOnlyDictionary<int, TeamGameLine> _teamLines = new Dictionary<int, TeamGameLine>();
     private readonly LiveScores? _live;
     private readonly LiveBoxFeed? _feed;
+    private readonly InjuryService? _injuries;
+    private readonly TvListings? _tv;
+    private readonly WinChanceService? _chances;
+    private readonly RotationService? _rotations;
     private Dictionary<string, List<(int PlayerId, string Name, int TeamId)>>? _names;
     private int _loadVersion;
 
@@ -89,6 +94,14 @@ public partial class GameViewModel : ObservableObject
     [ObservableProperty]
     public partial string Arena { get; set; } = "";
 
+    /// <summary>Both teams before a game that hasn't started; null once it has, and until the preview is worked out.</summary>
+    [ObservableProperty]
+    public partial MatchupPreview? Preview { get; set; }
+
+    /// <summary>Who shows a game that hasn't started ("NBA TV · MNMT (WAS)"); empty when unknown.</summary>
+    [ObservableProperty]
+    public partial string Tv { get; set; } = "";
+
     /// <summary>Away first, then home.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxTeam> Teams { get; set; } = [];
@@ -106,6 +119,20 @@ public partial class GameViewModel : ObservableObject
 
     [ObservableProperty]
     public partial FlowSummary? Summary { get; set; }
+
+    /// <summary>The chance of winning through the game, so far in one that is on; null while it isn't known.</summary>
+    [ObservableProperty]
+    public partial WinChances? Chances { get; set; }
+
+    /// <summary>How exciting a finished game was, from 1 to 99 (<see cref="Games.Excitement"/>); null when that isn't known.</summary>
+    public int? Excitement => Game is { } game && IsFinal(game) && Chances is { } c ? Games.Excitement.Score(c.Swing) : null;
+
+    /// <summary>Who was on the court when, in a finished game; null until NBA.com has answered, empty when it has nothing.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<Stint>? Stints { get; set; }
+
+    [ObservableProperty]
+    public partial bool StintsLoading { get; set; }
 
     [ObservableProperty]
     public partial bool FlowLoading { get; set; }
@@ -131,8 +158,13 @@ public partial class GameViewModel : ObservableObject
     public Task? LastLoad { get; private set; }
 
     public GameViewModel(Func<PivotDb> openDb, GameDetailsService details, Action<Action>? dispatch = null,
-        TimeZoneInfo? zone = null, CultureInfo? culture = null, LiveScores? live = null, LiveBoxFeed? feed = null)
+        TimeZoneInfo? zone = null, CultureInfo? culture = null, LiveScores? live = null, LiveBoxFeed? feed = null,
+        InjuryService? injuries = null, TvListings? tv = null, WinChanceService? chances = null, RotationService? rotations = null)
     {
+        _chances = chances;
+        _rotations = rotations;
+        _injuries = injuries;
+        _tv = tv;
         _feed = feed;
         _live = live;
         _openDb = openDb;
@@ -157,6 +189,8 @@ public partial class GameViewModel : ObservableObject
         Plays = [];
         PlaysMessage = null;
         PlaysLoading = false;
+        (Chances, Stints, StintsLoading) = (null, null, false);
+        if (gameId != Game?.GameId) (Preview, Tv) = (null, "");
 
         GameSummary? game;
         List<BoxLine> box = [];
@@ -202,15 +236,69 @@ public partial class GameViewModel : ObservableObject
         {
             // Nothing to fetch yet: a box score or play-by-play request now would only find nothing.
             ShowBox(game);
-            LastLoad = Task.CompletedTask;
+            LastLoad = CanPreview(game) ? LoadPreviewAsync(game, version) : Task.CompletedTask;
             return;
         }
+        (Preview, Tv) = (null, "");
         (LiveNote, LiveIsStale) = ("", false);
         Teams = BuildTeams(game, []);
         TeamStats = CompareTeams(game);
         FlowLoading = true;
         PlaysLoading = Seasons.HasPlayByPlay(game.Season);
-        LastLoad = LoadDetailsAsync(game, version);
+        StintsLoading = _rotations is not null && Seasons.HasPlayByPlay(game.Season);
+        LastLoad = Task.WhenAll(LoadDetailsAsync(game, version), LoadChancesAsync(game, version));
+    }
+
+    private async Task LoadChancesAsync(GameSummary game, int version)
+    {
+        if (_chances is null) return;
+        try
+        {
+            if (await _chances.GetAsync(game.GameId).ConfigureAwait(false) is not { } chances) return;
+            _dispatch(() => { if (version == _loadVersion) Chances = chances; });
+        }
+        catch (Exception) { /* a dispatcher that is shutting down */ }
+    }
+
+    private async Task LoadStintsAsync(GameSummary game, int version, bool reachable)
+    {
+        if (_rotations is null || !Seasons.HasPlayByPlay(game.Season)) return;
+        var stints = reachable ? await _rotations.GetAsync(game.GameId).ConfigureAwait(false) : null;
+        _dispatch(() =>
+        {
+            if (version != _loadVersion) return;
+            Stints = stints;
+            StintsLoading = false;
+        });
+    }
+
+    private bool CanPreview(GameSummary game) => Live is null && !IsFinal(game) && game.Status is not (GameStatus.Final or GameStatus.Postponed) && game.AwayTeamId > 0 && game.HomeTeamId > 0;
+
+    private async Task LoadPreviewAsync(GameSummary game, int version)
+    {
+        void Post(Action change) => _dispatch(() =>
+        {
+            if (version == _loadVersion && CanPreview(game)) change();
+        });
+        try
+        {
+            var preview = await Task.Run(() =>
+            {
+                using var db = _openDb();
+                return MatchupPreviews.Build(db, game, _injuries, _culture);
+            }).ConfigureAwait(false);
+            Post(() => Preview = preview);
+            if (_tv is null) return;
+            var text = TvListings.Text(await _tv.ForAsync(game.Date, game.AwayTeamId, game.HomeTeamId).ConfigureAwait(false), id => id == game.HomeTeamId ? game.HomeAbbr : game.AwayAbbr);
+            Post(() => Tv = text);
+        }
+        catch (Exception) { /* the page then says when the box score comes, as it does for a postponed game */ }
+    }
+
+    /// <summary>Works the preview out again; the page calls this when a new list of injuries has come.</summary>
+    public void RefreshPreview()
+    {
+        if (Game is { } game && CanPreview(game)) LastLoad = LoadPreviewAsync(game, _loadVersion);
     }
 
     /// <summary>The scoreboard's score, or the box score's, which is asked for more often.</summary>
@@ -247,6 +335,7 @@ public partial class GameViewModel : ObservableObject
             Flow = null;
             RunLabels = [];
             Plays = [];
+            Chances = null;
             (LiveNote, LiveIsStale) = ("", false);
             var follows = _feed != null && _live is { IsOn: true };
             // A game that is on: its first box score is on the way.
@@ -301,6 +390,7 @@ public partial class GameViewModel : ObservableObject
         if (flow != null && swapped)
             flow = flow with { Points = flow.Points.Select(p => p with { Home = p.Away, Away = p.Home }).ToList() };
         Flow = flow;
+        Chances = swapped ? box.Chances?.Swapped() : box.Chances;
         Summary = flow == null ? null : GameAnalysis.Summarize(flow);
         FlowMessage = flow == null ? "The game flow starts with the first basket" : null;
         RunLabels = flow == null ? [] : Summary!.Runs.Select(r => RunLabel(game, flow, r)).ToList();
@@ -328,6 +418,7 @@ public partial class GameViewModel : ObservableObject
     {
         if (Game is not { } game || IsFinal(game)) return;
         Live = FindLive(game);
+        if (Live is not null) (Preview, Tv) = (null, ""); // it has started
         HeaderText = Header(game);
         ShowStatus(game, null);
         ShowBox(game);
@@ -352,7 +443,11 @@ public partial class GameViewModel : ObservableObject
                 Apply(game, details);
                 if (details is not { Flow: not null }) PlaysLoading = false; // the game flow's message says why
             });
-            if (details is not { Flow: not null } || !Seasons.HasPlayByPlay(game.Season)) return;
+            if (details is not { Flow: not null } || !Seasons.HasPlayByPlay(game.Season))
+            {
+                await LoadStintsAsync(game, version, details is { FlowUnavailable: true }).ConfigureAwait(false);
+                return;
+            }
             var plays = await _details.GetPlaysAsync(game.GameId).ConfigureAwait(false);
             _dispatch(() =>
             {
@@ -361,6 +456,7 @@ public partial class GameViewModel : ObservableObject
                 Plays = plays.Plays ?? [];
                 PlaysLoading = false;
             });
+            await LoadStintsAsync(game, version, !plays.Offline).ConfigureAwait(false);
         }
         catch (Exception) { /* a dispatcher that is shutting down must not leave an unobserved exception */ }
     }

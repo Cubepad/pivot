@@ -17,7 +17,7 @@ public static class StatFormat
         ["FG3A"] = "3PA", ["FTM"] = "FTM", ["FTA"] = "FTA", ["OREB"] = "Off. rebounds", ["DREB"] = "Def. rebounds",
         ["PF"] = "Fouls", ["PLUS_MINUS"] = "+/−", ["FG%"] = "FG%", ["3P%"] = "3P%", ["FT%"] = "FT%",
         ["TS%"] = "TS%", ["rTS%"] = "rTS%", ["EFG%"] = "eFG%", ["USG%"] = "USG%", ["AST/TO"] = "AST/TO",
-        ["SCORE"] = "Performance score",
+        ["SCORE"] = "Performance score", ["OFF_RTG"] = "Off. rating", ["DEF_RTG"] = "Def. rating", ["NET_RTG"] = "Net rating",
     };
 
     /// <summary>
@@ -34,7 +34,8 @@ public static class StatFormat
             "FG%" or "3P%" or "FT%" or "TS%" or "EFG%" => (v * 100).ToString("0.0", Invariant) + "%",
             "rTS%" => Signed(v * 100),
             "USG%" => v.ToString("0.0", Invariant) + "%",
-            "AST/TO" => v.ToString("0.0", Invariant),
+            "AST/TO" or "OFF_RTG" or "DEF_RTG" => v.ToString("0.0", Invariant),
+            "NET_RTG" => Signed(v),
             _ when view == StatView.Totals => v.ToString("0", Invariant),
             _ => v.ToString("0.0", Invariant),
         };

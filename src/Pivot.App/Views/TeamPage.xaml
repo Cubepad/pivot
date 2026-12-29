@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:Pivot.App.Controls"
+    xmlns:injuries="using:Pivot.Core.Injuries"
     xmlns:views="using:Pivot.App.Views">
 
     <Page.Resources>
@@ -193,6 +194,7 @@
                         <SelectorBarItem x:Name="ScheduleTab" Text="Schedule &amp; results" />
                         <SelectorBarItem x:Name="SplitsTab" Text="Splits" />
                         <SelectorBarItem x:Name="RosterTab" Text="Roster" />
+                        <SelectorBarItem x:Name="LineupsTab" Text="Lineups" />
                         <SelectorBarItem x:Name="ShotsTab" Text="Shots" />
                     </SelectorBar>
                 </StackPanel>
@@ -304,6 +306,22 @@
                                                           ItemContainerStyle="{StaticResource GlanceRowStyle}" AutomationProperties.Name="Next games" />
                                             </StackPanel>
                                         </Border>
+                                        <!-- Only for this season, and only with somebody hurt. -->
+                                        <Border x:Name="InjuriesCard" Style="{StaticResource CardStyle}" Padding="8,14,8,8" Visibility="Collapsed">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="Injuries" Style="{StaticResource SectionTitleStyle}" Margin="8,0" />
+                                                <ItemsRepeater x:Name="InjuriesRepeater" AutomationProperties.Name="Injuries">
+                                                    <ItemsRepeater.Layout>
+                                                        <controls:CardGridLayout MinItemWidth="260" Spacing="0" ColumnGap="8" />
+                                                    </ItemsRepeater.Layout>
+                                                    <ItemsRepeater.ItemTemplate>
+                                                        <DataTemplate x:DataType="injuries:InjuryItem">
+                                                            <controls:InjuryRow Item="{x:Bind}" />
+                                                        </DataTemplate>
+                                                    </ItemsRepeater.ItemTemplate>
+                                                </ItemsRepeater>
+                                            </StackPanel>
+                                        </Border>
                                         <Border x:Name="LatestCard" Style="{StaticResource CardStyle}" Padding="4,14,4,8">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="Latest results" Style="{StaticResource SectionTitleStyle}" Margin="12,0" />
@@ -386,6 +404,9 @@
                             </Border>
 
                             <!-- Shots: loaded the first time the tab is opened. -->
+                            <!-- Five-man groups and on/off, from NBA.com the first time the tab is opened. -->
+                            <controls:LineupsView x:Name="LineupsPanel" Visibility="Collapsed" VerticalAlignment="Top" />
+
                             <Border x:Name="ShotsPanel" Style="{StaticResource CardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
                                 <controls:ShotsView x:Name="Shots" />
                             </Border>
@@ -514,8 +535,19 @@
                                                         <controls:Headshot Size="40" PlayerId="{x:Bind PlayerId}" DisplayName="{x:Bind Name}" VerticalAlignment="Center" />
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                             <TextBlock Text="{x:Bind Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                            <TextBlock Text="{x:Bind Position}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
-                                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind PositionVisibility}" />
+                                                            <!-- The position, or for somebody hurt the injury. -->
+                                                            <Grid Visibility="{x:Bind SecondLineVisibility}">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{x:Bind OutVisibility}"
+                                                                         Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{x:Bind DayToDayVisibility}"
+                                                                         Fill="{ThemeResource SystemFillColorCautionBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                                                <TextBlock Grid.Column="1" Text="{x:Bind PositionOrInjury}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
+                                                                           TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                            </Grid>
                                                         </StackPanel>
                                                     </Grid>
                                                     <Button Grid.Column="1" Click="AddToCompare_Click" Padding="0" Width="32" Height="32"

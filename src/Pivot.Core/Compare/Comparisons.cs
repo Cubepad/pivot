@@ -13,7 +13,7 @@ public static class Comparisons
 
     /// <param name="seasons">Each player's season, aligned with <paramref name="players"/>.</param>
     public static SeasonResult ThisSeason(IReadOnlyList<ComparedPlayer> players, IReadOnlyList<string> seasons, StatView view,
-        string trendStat, LeagueAverages league)
+        string trendStat, LeagueAverages league, IReadOnlyList<SeasonFeeds.PlayerRatings?>? ratings = null)
     {
         if (seasons.Count != players.Count)
             throw new ArgumentException("One season per player is required.", nameof(seasons));
@@ -37,6 +37,17 @@ public static class Comparisons
         }).ToList();
 
         var rows = BuildRows(seasonRows, view, league, players.Select((p, i) => Gaps(p, Regular, seasons[i])).ToList());
+        if (ratings is not null && ratings.Any(r => r is not null))
+        {
+            StatRow Rated(string key, Func<SeasonFeeds.PlayerRatings, double> value)
+            {
+                var values = ratings.Select(r => r is null ? (double?)null : value(r)).ToList();
+                return new StatRow(key, values, Leaders(key, values));
+            }
+            // NBA.com counts every play for its usage; Pivot's is an estimate from box scores, and the two don't mix.
+            if (ratings.All(r => r is not null)) rows[rows.FindIndex(r => r.Key == "USG%")] = Rated("USG%", r => r.Usage);
+            rows.AddRange([Rated("OFF_RTG", r => r.Off), Rated("DEF_RTG", r => r.Def), Rated("NET_RTG", r => r.Net)]);
+        }
         return new SeasonResult(rows, seasonRows.Select(r => StatTotals.From(r).Games).ToList(), lastTen);
     }
 

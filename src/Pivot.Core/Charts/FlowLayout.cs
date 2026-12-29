@@ -64,6 +64,27 @@ public static class FlowLayout
     }
 
     /// <summary>
+    /// The same chart for the chance of winning: the home team's certain win is the top edge, the away team's the bottom one, and
+    /// the middle is an even chance. <see cref="FlowGeometry.MaxAbsMargin"/> is in percent.
+    /// </summary>
+    public static FlowGeometry Build(WinChances chances, int periods, int? until, double width, double height)
+    {
+        var total = TotalSeconds(periods);
+        double X(int elapsed) => total <= 0 ? 0 : Math.Clamp((double)elapsed / total, 0, 1) * width;
+        var steps = new List<(double X, double Y)>();
+        for (var i = 0; i < chances.Points.Count; i++)
+        {
+            var p = chances.Points[i];
+            var y = (1 - p.Home) * height;
+            steps.Add((i == 0 ? 0 : X(p.Elapsed), y));
+            steps.Add((i + 1 < chances.Points.Count ? X(chances.Points[i + 1].Elapsed) : until is { } end ? X(end) : width, y));
+        }
+        var marks = new List<(double X, string Label)>(periods);
+        for (int p = 1, start = 0; p <= periods; start += Clock.PeriodLength(p++)) marks.Add((X(start), Clock.PeriodLabel(p)));
+        return new FlowGeometry(steps, height / 2, marks, 100);
+    }
+
+    /// <summary>
     /// The index of the last point at or before the pointer, clamped to the points; -1 when there are none.
     /// </summary>
     public static int Nearest(GameFlow flow, double x, double width)

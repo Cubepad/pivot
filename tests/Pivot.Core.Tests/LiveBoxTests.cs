@@ -282,12 +282,14 @@ public sealed class LiveBoxTests : IDisposable
     }
 
     [Fact]
-    public void A_game_that_hasnt_started_has_nothing_to_wait_for()
+    public async Task A_game_that_hasnt_started_has_nothing_to_wait_for()
     {
         var live = new LiveScores((_, _) => Task.FromResult<IReadOnlyList<ScoreboardGame>>([]), Open, () => Task.CompletedTask, time: _clock);
         var vm = new GameViewModel(Open, new GameDetailsService(new FakeStatsClient(), Open), live: live, feed: Feed());
         vm.Load("G1");
         Assert.Equal((false, GameViewModel.BeforeTipOff), (vm.FlowLoading, vm.FlowMessage));
+        await vm.LastLoad!; // the preview
+        Assert.NotNull(vm.Preview);
     }
 
     [Fact]

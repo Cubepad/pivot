@@ -163,5 +163,5 @@ public static class StatKeys
 
     public static IReadOnlyList<string> Advanced { get; } = ["SCORE", "TS%", "rTS%", "EFG%", "USG%", "AST/TO"];
 
-    public static bool LowerIsBetter(string key) => key is "TOV" or "PF";
+    public static bool LowerIsBetter(string key) => key is "TOV" or "PF" or "DEF_RTG";
 }

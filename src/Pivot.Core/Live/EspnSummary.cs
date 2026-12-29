@@ -22,7 +22,9 @@ public sealed record LivePlay(IReadOnlyList<string> PlayerIds, GamePlay Play);
 
 /// <summary>A game as ESPN has it right now.</summary>
 /// <param name="Flow">The score so far, with how far the game has got; null before the first basket.</param>
-public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow, IReadOnlyList<LiveShot> Shots, IReadOnlyList<LivePlay> Plays);
+/// <param name="Chances">Null for a game from before 2017-18, and before the first plays.</param>
+public sealed record LiveBox(ScoreboardGame Score, IReadOnlyList<LivePlayer> Players, GameFlow? Flow, IReadOnlyList<LiveShot> Shots, IReadOnlyList<LivePlay> Plays,
+    WinChances? Chances = null);
 
 /// <summary>ESPN's summary of one game: score, box score and plays, seconds behind play. Nothing but the game's id is sent.</summary>
 public static partial class EspnSummary
@@ -56,7 +58,21 @@ public static partial class EspnSummary
             foreach (var team in EspnScoreboard.Items(box, "players"))
                 players.AddRange(Players(team, !score.IsFinal));
         return new LiveBox(score, players, Flow(plays, score, EspnScoreboard.Property(competition, "status") ?? default), plays.Select(Shot).OfType<LiveShot>().ToList(),
-            plays.Select(Play).OfType<LivePlay>().ToList());
+            plays.Select(Play).OfType<LivePlay>().ToList(), Chances(root, plays));
+    }
+
+    /// <summary>ESPN has the home team's chance after each play, by the play's id.</summary>
+    private static WinChances? Chances(JsonElement root, List<JsonElement> plays)
+    {
+        var all = EspnScoreboard.Items(root, "winprobability").ToList();
+        if (all.Count == 0) return null;
+        var times = new Dictionary<string, int>();
+        foreach (var p in plays)
+            if (EspnScoreboard.Text(p, "id") is { } id && Period(p) is >= 1 and <= 20 and var period && EspnScoreboard.Property(p, "clock") is { } clock
+                && Seconds(EspnScoreboard.Text(clock, "displayValue")) is { } left && left <= Clock.PeriodLength(period))
+                times[id] = Clock.Elapsed(period, left);
+        return WinChances.Of(all.Select(w => (Id: EspnScoreboard.Text(w, "playId"), Home: EspnScoreboard.Number(w, "homeWinPercentage")))
+            .Where(w => w.Home is not null).Select(w => (w.Id is not null && times.TryGetValue(w.Id, out var at) ? at : (int?)null, w.Home!.Value)).ToList());
     }
 
     /// <summary>

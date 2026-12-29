@@ -20,6 +20,8 @@ public static class StatQueryParser
     private static readonly (Regex Pattern, string Token)[] StatWords = new (string, string)[]
     {
         (@"triple[- ]doubles?", "{TD}"), (@"double[- ]doubles?", "{DD}"),
+        (@"\b(?:offensive|off) ratings?\b|\bo(?:ff)?[- ]?rtg\b", "{OFF_RTG}"), (@"\b(?:defensive|def) ratings?\b|\bd(?:ef)?[- ]?rtg\b", "{DEF_RTG}"), (@"\bnet ratings?\b|\bnet ?rtg\b", "{NET_RTG}"),
+        (@"\busage(?: (?:rates?|percentages?|pct|%))?|\busg\b ?%?", "{USG%}"),
         (@"\blegendary\b", "<ge> 12 {SCORE}"), (@"\bperfect (?:10s?|tens?|scores?)\b", "<ge> 10 {SCORE}"),
         (@"\b(?:performance|pivot) (?:scores?|ratings?)\b|\bratings?\b|\brated\b", " {SCORE} "),
         (@"true[- ]shooting(?: (?:percentages?|pct|%))?|\bts ?%|\bts\b", "{TS%}"),
@@ -69,7 +71,7 @@ public static class StatQueryParser
 
     /// <summary>Words that carry no meaning of their own here. Anything else left over is reported.</summary>
     internal static readonly HashSet<string> Filler = new((
-        "a an the of in on for with and to by from at as that who whom which whose what where when how have has had having do does did done is are was were be been " +
+        "a an the of among in on for with and to by from at as that who whom which whose what where when how have has had having do does did done is are was were be been " +
         "being their his her him them they he she it its this these those there then than but also while per each every all any some only just me i my we us you " +
         "player players team teams game games guy guys man men someone anyone everybody everyone people nba league basketball season seasons year month week day night " +
         "performance performances outing outings stat stats statistic statistics line lines number numbers result results list lists show find get give search look looking up see tell " +
@@ -242,6 +244,7 @@ public static class StatQueryParser
         if (clinched) stakes ??= StatStakes.Closeout;
         var ofSeries = seriesGame is not null || stakes is not null;
         t = Regex.Replace(t, @"\s+", " ").Trim();
+        var clutch = StatFeeds.TakeClutch(ref t);
         var part = StatParts.Take(ref t);
 
         // ---- Names ----
@@ -722,14 +725,24 @@ public static class StatQueryParser
             meaningful = true;
         }
         missing.AddRange(unread.Select(StatGaps.Why).OfType<string>());
+        meaningful |= clutch;
         var query = new StatQuery
         {
+            Clutch = clutch,
             Teams = teams, Show = show, Conditions = conditions, Period = period, SeasonType = type, Players = teams ? [] : players,
             Part = part, Team = team, Opponent = opponent, Home = home, Won = won, Rookies = rookies && !teams, BySeason = bySeason,
             Position = teams ? null : position, Round = round, Side = side, SeriesGame = seriesGame, Stakes = stakes, FaceOff = faceOff && !teams, BySeries = bySeries,
             MinGames = minGames, Limit = limit, Descending = descending || show == StatShow.Streaks, Active = active && show == StatShow.Streaks,
             Sort = show == StatShow.Streaks ? StatNames.Games : sort ?? (show == StatShow.Counts ? StatNames.Games : DefaultSort(conditions)),
         };
+        if (StatFeeds.Of(query) is not null)
+        {
+            var gone = new List<string>();
+            query = StatFeeds.Fit(query, leaders || averaging || sort is null, DefaultPeriod(db, today, type, players), gone, missing);
+            if (query.Sort == StatNames.DefRating && !superlative) query = query with { Descending = false }; // the best first
+            notDone.AddRange(gone);
+            unread.AddRange(gone.Except(unread).ToList());
+        }
         return new StatParse(WithVolume(query), unread, meaningful, periodGiven)
         {
             Missing = missing.Distinct().ToList(), Impossible = unread.Where(w => notDone.Contains(w) || StatGaps.Why(w) is not null).ToList(),
@@ -744,6 +757,8 @@ public static class StatQueryParser
     internal static StatQuery WithVolume(StatQuery q)
     {
         if (q.Players.Count > 0 || q.Teams || q.Show is StatShow.Totals or StatShow.Counts or StatShow.Streaks) return q;
+        if (StatFeeds.Of(q) == SeasonFeeds.SeasonFeed.Ratings)
+            return q.Conditions.Any(c => c.Stat == "MIN") ? q : q with { Conditions = [.. q.Conditions, new StatCondition("MIN", StatOp.AtLeast, StatFeeds.LeastMinutes, Implied: true)] };
         var percent = StatNames.IsPercent(q.Sort) ? q.Sort : q.Conditions.FirstOrDefault(c => StatNames.IsPercent(c.Stat))?.Stat;
         if (percent is null || q.Conditions.Any(c => !StatNames.IsPercent(c.Stat))) return q;
         var game = q.Show == StatShow.Games;
@@ -752,7 +767,7 @@ public static class StatQueryParser
             "3P%" => ("FG3A", game ? 5 : 3), "FT%" => ("FTA", game ? 5 : 2), _ => ("FGA", game ? 10 : 6),
         };
         if (q.Part is not null) least = Math.Max(1, least / 2); // a quarter has fewer
-        return q with { Conditions = [.. q.Conditions, new StatCondition(stat, StatOp.AtLeast, least, Implied: true)] };
+        return q with { Conditions = [.. q.Conditions, new StatCondition(stat, StatOp.AtLeast, q.Clutch ? stat == "FGA" ? 1 : 0.5 : least, Implied: true)] };
     }
 
     /// <summary>Whether any two of the players were ever on opposite sides.</summary>

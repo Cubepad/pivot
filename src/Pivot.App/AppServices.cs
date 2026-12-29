@@ -118,10 +118,27 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));
 
+        // One instance: the pages share its requests.
+        services.AddSingleton(sp => new Pivot.Core.SeasonFeeds.SeasonFeedService(
+            sp.GetRequiredService<INbaStatsClient>(),
+            sp.GetRequiredService<Func<PivotDb>>()));
+
         services.AddSingleton(sp => new Pivot.Core.Shots.ShotChartService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now)));
+
+        // One instance: the pages share its list and its request.
+        services.AddSingleton(sp => new Pivot.Core.Injuries.InjuryService(
+            ct => EspnInjuries.GetAsync(sp.GetRequiredService<HttpClient>(), ct),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => sp.GetRequiredService<AppSettings>().LiveScores, // whoever turned the live scores off doesn't want ESPN asked
+            () => DateOnly.FromDateTime(DateTime.Now),
+            a => ui.TryEnqueue(() => a())));
+
+        services.AddSingleton(sp => new TvListings(
+            (day, ct) => TvListings.GetAsync(sp.GetRequiredService<HttpClient>(), day, ct),
+            () => sp.GetRequiredService<AppSettings>().LiveScores));
 
         // Singleton so the comparison survives navigation.
         services.AddSingleton(sp => new CompareViewModel(
@@ -129,7 +146,8 @@ internal static class AppServices
             sp.GetRequiredService<PlayerBioService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
-            sp.GetRequiredService<LeagueAveragesCache>()));
+            sp.GetRequiredService<LeagueAveragesCache>(),
+            sp.GetRequiredService<Pivot.Core.SeasonFeeds.SeasonFeedService>()));
 
         services.AddTransient(sp => new SavedViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -164,7 +182,8 @@ internal static class AppServices
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             a => ui.TryEnqueue(() => a()),
-            sp.GetRequiredService<AppSettings>()));
+            sp.GetRequiredService<AppSettings>(),
+            sp.GetRequiredService<Pivot.Core.SeasonFeeds.SeasonFeedService>()));
 
         services.AddSingleton<StatRecordsCache>();
         services.AddTransient(sp => new RecordsViewModel(
@@ -181,7 +200,8 @@ internal static class AppServices
             sp.GetRequiredService<ILocalModel>(),
             sp.GetRequiredService<AppSettings>(),
             sp.GetRequiredService<Pivot.Core.Awards.AwardsService>(),
-            sp.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>()));
+            sp.GetRequiredService<Pivot.Core.Quarters.QuarterStatsService>(),
+            sp.GetRequiredService<Pivot.Core.SeasonFeeds.SeasonFeedService>()));
 
         services.AddTransient(sp => new PlayerViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -190,22 +210,38 @@ internal static class AppServices
             a => ui.TryEnqueue(() => a()),
             sp.GetRequiredService<LeagueAveragesCache>(),
             sp.GetRequiredService<Pivot.Core.Awards.AwardsService>(),
-            sp.GetRequiredService<LiveScores>()));
+            sp.GetRequiredService<LiveScores>(),
+            injuries: sp.GetRequiredService<Pivot.Core.Injuries.InjuryService>(),
+            feeds: sp.GetRequiredService<Pivot.Core.SeasonFeeds.SeasonFeedService>(),
+            similar: sp.GetRequiredService<Pivot.Core.Players.SimilarSeasons>()));
+
+        services.AddSingleton(sp => new Pivot.Core.Players.SimilarSeasons(sp.GetRequiredService<Func<PivotDb>>()));
 
         services.AddSingleton(sp => new GameDetailsService(
             sp.GetRequiredService<INbaStatsClient>(),
             sp.GetRequiredService<Func<PivotDb>>()));
 
+        // One instance each: the pages share their requests.
+        services.AddSingleton(sp => new RotationService(sp.GetRequiredService<INbaStatsClient>(), sp.GetRequiredService<Func<PivotDb>>()));
+        services.AddSingleton(sp => new WinChanceService(
+            (day, ct) => EspnScoreboard.GetAsync(sp.GetRequiredService<HttpClient>(), day, ct),
+            (id, ct) => EspnSummary.GetAsync(sp.GetRequiredService<HttpClient>(), id, ct),
+            sp.GetRequiredService<Func<PivotDb>>(),
+            () => sp.GetRequiredService<AppSettings>().LiveScores)); // whoever turned the live scores off doesn't want ESPN asked
+
         services.AddTransient(sp => new GameViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             sp.GetRequiredService<GameDetailsService>(),
             a => ui.TryEnqueue(() => a()),
-            live: sp.GetRequiredService<LiveScores>(), feed: sp.GetRequiredService<LiveBoxFeed>()));
+            live: sp.GetRequiredService<LiveScores>(), feed: sp.GetRequiredService<LiveBoxFeed>(),
+            injuries: sp.GetRequiredService<Pivot.Core.Injuries.InjuryService>(), tv: sp.GetRequiredService<TvListings>(),
+            chances: sp.GetRequiredService<WinChanceService>(), rotations: sp.GetRequiredService<RotationService>()));
 
         services.AddTransient(sp => new TeamViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             a => ui.TryEnqueue(() => a()),
-            details: sp.GetRequiredService<GameDetailsService>()));
+            details: sp.GetRequiredService<GameDetailsService>(),
+            injuries: sp.GetRequiredService<Pivot.Core.Injuries.InjuryService>()));
 
         services.AddTransient(sp => new PlayoffsViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
@@ -228,14 +264,17 @@ internal static class AppServices
             sp.GetRequiredService<GameDetailsService>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             live: sp.GetRequiredService<LiveScores>(),
-            milestones: sp.GetRequiredService<MilestoneCache>()));
+            milestones: sp.GetRequiredService<MilestoneCache>(),
+            injuries: sp.GetRequiredService<Pivot.Core.Injuries.InjuryService>(),
+            chances: sp.GetRequiredService<WinChanceService>()));
 
         services.AddTransient(sp => new GamesViewModel(
             sp.GetRequiredService<Func<PivotDb>>(),
             () => DateOnly.FromDateTime(DateTime.Now),
             details: sp.GetRequiredService<GameDetailsService>(),
             dispatch: a => ui.TryEnqueue(() => a()),
-            live: sp.GetRequiredService<LiveScores>()));
+            live: sp.GetRequiredService<LiveScores>(),
+            chances: sp.GetRequiredService<WinChanceService>()));
 
         return services.BuildServiceProvider();
     }

@@ -136,6 +136,7 @@ public sealed partial class GamePage : Page, IPageState
     private readonly LiveScores _live;
     private readonly CompareNote _note;
     private readonly MiniPlayers _minis;
+    private readonly Core.Injuries.InjuryService _injuries;
     private readonly ScrollRestore _scroll;
     private readonly SlimHeader _slim;
     private PlayerSort _sort = PlayerSort.Default; // both teams' tables
@@ -153,6 +154,7 @@ public sealed partial class GamePage : Page, IPageState
         _live = services.GetRequiredService<LiveScores>();
         _gameShots = new GameShots(services.GetRequiredService<ShotChartService>());
         _minis = services.GetRequiredService<MiniPlayers>();
+        _injuries = services.GetRequiredService<Core.Injuries.InjuryService>();
         InitializeComponent();
         (AwayShare.Make, HomeShare.Make) = (() => ShotsPicture(home: false), () => ShotsPicture(home: true));
         _scroll = new ScrollRestore(() => ContentScroll);
@@ -169,7 +171,10 @@ public sealed partial class GamePage : Page, IPageState
             _shell.SyncCompleted += OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
             _live.Changed += OnLiveChanged;
+            _injuries.Changed -= OnInjuriesChanged;
+            _injuries.Changed += OnInjuriesChanged;
             ViewModel.ShowLive();
+            if (ViewModel.Game is { } game && !GameStatusText.Played(game)) _ = _injuries.RefreshAsync(); // never faults
             Follow();
             _follow.Tick -= OnFollowTick;
             _follow.Tick += OnFollowTick;
@@ -188,6 +193,7 @@ public sealed partial class GamePage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted;
             _live.Changed -= OnLiveChanged;
+            _injuries.Changed -= OnInjuriesChanged;
             _follow.Stop();
             _follow.Tick -= OnFollowTick; // the timer would keep the page in memory
             _note.Stop();
@@ -198,6 +204,7 @@ public sealed partial class GamePage : Page, IPageState
         {
             RenderBox();
             RenderTeamStats();
+            RenderPreview();
         };
     }
 
@@ -224,9 +231,9 @@ public sealed partial class GamePage : Page, IPageState
     private bool _entered; // the page has come in
     private bool _restored; // Back or Forward, which are not animated
 
-    private sealed record State(string? Tab, bool More, PlayerSort Sort, double Scroll, PlayFilter Plays);
+    private sealed record State(string? Tab, bool More, PlayerSort Sort, double Scroll, PlayFilter Plays, bool Chance);
 
-    public object? SaveState() => new State(Tabs.SelectedItem?.Name, MoreButton.IsChecked == true, _sort, _scroll.Offset, _playFilter);
+    public object? SaveState() => new State(Tabs.SelectedItem?.Name, MoreButton.IsChecked == true, _sort, _scroll.Offset, _playFilter, FlowKind.SelectedItem == ChanceKind);
 
     /// <summary>Called after OnNavigatedTo has rendered the game, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -237,6 +244,7 @@ public sealed partial class GamePage : Page, IPageState
         _playFilter = s.Plays;
         PlaysKind.SelectedItem = _playFilter.ScoringOnly ? ScoringPlays : AllPlays;
         RenderPlays();
+        FlowKind.SelectedItem = s.Chance ? ChanceKind : ScoreKind;
         MoreButton.IsChecked = s.More;
         RenderBox();
         if (Tabs.Items.FirstOrDefault(i => i.Name == s.Tab) is { } tab) Tabs.SelectedItem = tab;
@@ -258,6 +266,8 @@ public sealed partial class GamePage : Page, IPageState
             catch (Exception ex) { App.Log(ex, "Showing the live box score failed"); }
         }
     }
+
+    private void OnInjuriesChanged(object? sender, EventArgs e) => ViewModel.RefreshPreview();
 
     private void OnLiveChanged(object? sender, EventArgs e)
     {
@@ -286,6 +296,13 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.Arena):
                 RenderHeader();
                 break;
+            case nameof(GameViewModel.Preview):
+                RenderPreview();
+                RenderTabs();
+                break;
+            case nameof(GameViewModel.Tv):
+                RenderTv();
+                break;
             case nameof(GameViewModel.LiveNote):
             case nameof(GameViewModel.LiveIsStale):
                 RenderHeader();
@@ -303,7 +320,12 @@ public sealed partial class GamePage : Page, IPageState
             case nameof(GameViewModel.Flow):
             case nameof(GameViewModel.FlowMessage):
             case nameof(GameViewModel.RunLabels):
+            case nameof(GameViewModel.Chances):
                 RenderFlow();
+                break;
+            case nameof(GameViewModel.Stints):
+            case nameof(GameViewModel.StintsLoading):
+                RenderRotations();
                 break;
             case nameof(GameViewModel.Plays):
             case nameof(GameViewModel.PlaysLoading):
@@ -318,6 +340,7 @@ public sealed partial class GamePage : Page, IPageState
                 break;
             case nameof(GameViewModel.Teams):
                 RenderBox();
+                RenderRotations();
                 RenderPlays(); // the players to pick from
                 RenderTabs();
                 if (IsLoaded) _scroll.TryApply(); // the last thing a load renders
@@ -328,10 +351,13 @@ public sealed partial class GamePage : Page, IPageState
     private void RenderAll()
     {
         RenderHeader();
+        RenderPreview();
+        RenderTv();
         RenderLineScore();
         RenderFlow();
         RenderLeaders();
         RenderTeamStats();
+        RenderRotations();
         RenderPlays();
         RenderBox();
         RenderTabs();
@@ -447,6 +473,19 @@ public sealed partial class GamePage : Page, IPageState
         FitChart();
     }
 
+    private void RenderPreview()
+    {
+        if (ViewModel.Game is not { } game || ViewModel.Preview is not { } preview) return;
+        Matchup.Show(preview, game, ActualTheme);
+    }
+
+    private void RenderTv()
+    {
+        TvText.Text = ViewModel.Tv;
+        AutomationProperties.SetName(TvPanel, $"On TV in the US: {ViewModel.Tv}");
+        TvPanel.Visibility = Visible(ViewModel.Tv.Length > 0);
+    }
+
     private void RenderLineScore()
     {
         var game = ViewModel.Game;
@@ -515,7 +554,10 @@ public sealed partial class GamePage : Page, IPageState
         var box = played && Tabs.SelectedItem == BoxTab;
         ShotsTab.Visibility = Visible(coming || ViewModel.LiveShots != null || ViewModel.Game is { } game && GameStatusText.Played(game) && ShotChartService.Has(game.Season));
         var shots = played && Tabs.SelectedItem == ShotsTab;
-        OverviewPanel.Visibility = Visible(!box && !shots);
+        var preview = !played && !coming && ViewModel.Preview is not null;
+        if (preview && Matchup.Visibility == Visibility.Collapsed && IsLoaded) Motion.Fade(Matchup, 200);
+        Matchup.Visibility = Visible(preview);
+        OverviewPanel.Visibility = Visible(!box && !shots && !preview);
         BoxPanel.Visibility = Visible(box);
         ShotsPanel.Visibility = Visible(shots);
         if (shots) _ = LoadShots();
@@ -535,6 +577,12 @@ public sealed partial class GamePage : Page, IPageState
             FlowChart.HomeAbbr = game.HomeAbbr;
             FlowChart.AwayAbbr = game.AwayAbbr;
         }
+        var chances = ViewModel.Flow != null ? ViewModel.Chances : null;
+        if (chances != null && FlowKind.Visibility == Visibility.Collapsed && IsLoaded) Motion.Fade(FlowKind, 200);
+        FlowKind.Visibility = Visible(chances != null);
+        var showsChance = chances != null && FlowKind.SelectedItem == ChanceKind;
+        FlowChart.Chances = chances;
+        FlowChart.ShowsChances = showsChance;
         FlowChart.Summary = ViewModel.Summary;
         FlowChart.Flow = ViewModel.Flow;
         FlowChart.Visibility = Visible(ViewModel.Flow != null);
@@ -558,8 +606,52 @@ public sealed partial class GamePage : Page, IPageState
         }
 
         RunsText.Text = string.Join("   ·   ", ViewModel.RunLabels);
-        RunsText.Visibility = Visible(ViewModel.RunLabels.Count > 0);
+        RunsText.Visibility = Visible(ViewModel.RunLabels.Count > 0 && !showsChance);
+        if (showsChance && game != null) SummaryText.Text = ChanceText(game, chances!);
+
+        var excitement = ViewModel.Excitement;
+        ExcitementPanel.Visibility = Visible(excitement != null);
+        if (excitement is { } score) ExcitementText.Text = $"Excitement {score} of 100: more in doubt, and later, than about {score}% of games";
     }
+
+    /// <summary>The winner's worst moment, or who is ahead right now in a game that is on.</summary>
+    private string ChanceText(GameSummary game, WinChances chances)
+    {
+        if (!GameStatusText.Played(game))
+        {
+            var now = chances.Points[^1].Home;
+            return $"The {(now >= 0.5 ? game.HomeName : game.AwayName)} have a {WinChances.Text(Math.Max(now, 1 - now))} chance of winning right now";
+        }
+        var home = game.HomePts > game.AwayPts;
+        var low = chances.Lowest(home);
+        var chance = home ? low.Home : 1 - low.Home;
+        var name = home ? game.HomeName : game.AwayName;
+        return $"The {name} were at their lowest at {Rotations.At(low.Elapsed, end: true)}, with a {WinChances.Text(chance)} chance of winning";
+    }
+
+    private void FlowKind_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (IsLoaded) RenderFlow(); // before that the page renders everything anyway
+    }
+
+    private void RenderRotations()
+    {
+        var game = ViewModel.Game;
+        var known = ViewModel.Stints is { Count: > 0 };
+        // Nothing to show for a game NBA.com has no substitutions of; one it couldn't be asked about says so.
+        var failed = !ViewModel.StintsLoading && ViewModel.Stints is null;
+        var shown = game != null && GameStatusText.Played(game) && ViewModel.Teams.Count > 0 && Seasons.HasPlayByPlay(game.Season) && (known || ViewModel.StintsLoading || failed);
+        RotationCard.Visibility = Visible(shown);
+        if (!shown) return;
+        RotationRing.IsActive = ViewModel.StintsLoading;
+        RotationNote.Text = failed ? "Couldn't get them from NBA.com. Open the game again to retry." : "When each player was on the court. Point at a bar for how that stretch went.";
+        RotationChart.Visibility = Visible(!failed);
+        var stints = ViewModel.Stints ?? [];
+        RotationChart.Show(ViewModel.Teams.Select(t => (t.Name, t.IsHome, Rotations.Rows(t, stints))).ToList(), game!.HomeTeamId, game.AwayTeamId, game.Season,
+            known ? Rotations.Periods(stints) : ViewModel.Flow?.Periods ?? 4);
+    }
+
+    private void RotationChart_Open(object? sender, int playerId) => _navigator.Go("Player", playerId);
 
     private static string Count(int n, string one, string many) =>
         $"{n.ToString(CultureInfo.InvariantCulture)} {(n == 1 ? one : many)}";

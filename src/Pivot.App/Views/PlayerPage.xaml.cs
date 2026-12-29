@@ -10,6 +10,7 @@ using Pivot.Core.Live;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
 using Pivot.Core.Stats;
+using Pivot.Core.StatSearch;
 using Pivot.Core.ViewModels;
 
 namespace Pivot.App.Views;
@@ -52,7 +53,10 @@ public sealed record SeasonTile(string Label, string Value, string Place = "", s
     /// <summary>A place in the first ten stands out.</summary>
     public Visibility TopVisibility { get; init; } = Visibility.Collapsed;
     public Visibility PlaceVisibility => TopVisibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-    public string AutomationName => Tip.Length > 0 ? $"{Label}: {Value}, {Tip}" : $"{Label}: {Value}";
+    /// <summary>The ranking a click opens; null for a stat without one.</summary>
+    public RankingLink? Link { get; init; }
+    public bool CanOpen => Link is not null;
+    public string AutomationName => (Tip.Length > 0 ? $"{Label}: {Value}, {Tip}" : $"{Label}: {Value}") + (CanOpen ? ". Opens the league's ranking" : "");
 }
 
 /// <summary>A game log row, formatted for display. Clicking it opens <see cref="GameId"/>.</summary>
@@ -80,6 +84,7 @@ public sealed partial class PlayerPage : Page, IPageState
     private readonly Controls.SlimHeader _slim;
     private readonly LiveScores _live;
     private readonly ShellViewModel _shell;
+    private readonly Core.Injuries.InjuryService _injuries;
     private bool _ready; // the player has been read and drawn
     private State? _restore; // what Back or Forward asked for while the player was still being read
 
@@ -94,6 +99,7 @@ public sealed partial class PlayerPage : Page, IPageState
         _navigator = services.GetRequiredService<Navigator>();
         _live = services.GetRequiredService<LiveScores>();
         _shell = services.GetRequiredService<ShellViewModel>();
+        _injuries = services.GetRequiredService<Core.Injuries.InjuryService>();
         InitializeComponent();
         _scroll = new ScrollRestore(() => PageScroll);
         _slim = new Controls.SlimHeader(PageScroll, ContentColumn, HeaderCard, Tabs, SlimBar, SlimTabs); // before a tab is picked, which uses it
@@ -107,6 +113,7 @@ public sealed partial class PlayerPage : Page, IPageState
         {
             _live.Changed -= OnLiveChanged;
             _shell.SyncCompleted -= OnSyncCompleted;
+            _injuries.Changed -= OnInjuriesChanged;
         };
         Loaded += (_, _) =>
         {
@@ -114,6 +121,9 @@ public sealed partial class PlayerPage : Page, IPageState
             _live.Changed += OnLiveChanged;
             _shell.SyncCompleted -= OnSyncCompleted;
             _shell.SyncCompleted += OnSyncCompleted;
+            _injuries.Changed -= OnInjuriesChanged;
+            _injuries.Changed += OnInjuriesChanged;
+            _ = _injuries.RefreshAsync(); // never faults
             ViewModel.ShowLive();
             if (_ready) _scroll.TryApply(); // else when the player is there
         };
@@ -124,7 +134,9 @@ public sealed partial class PlayerPage : Page, IPageState
         base.OnNavigatedTo(e);
         try
         {
-            if (!await ViewModel.LoadAsync(e.Parameter is int id ? id : 0)) return; // the page was left meanwhile
+            var at = e.Parameter as PlayerSeason;
+            if (!await ViewModel.LoadAsync(at?.PlayerId ?? (e.Parameter is int id ? id : 0))) return; // the page was left meanwhile
+            if (at is not null && ViewModel.SeasonOptions.Contains(at.Season)) ViewModel.Season = at.Season;
         }
         catch (Exception ex)
         {
@@ -144,6 +156,13 @@ public sealed partial class PlayerPage : Page, IPageState
     }
 
     private void OnLiveChanged(object? sender, EventArgs e) => ViewModel.ShowLive();
+
+    private void OnInjuriesChanged(object? sender, EventArgs e)
+    {
+        if (!_ready) return; // the player is still being read, the new list with them
+        try { ViewModel.RefreshInjury(); }
+        catch (Exception ex) { App.Log(ex, "Reading the player's injury failed"); }
+    }
 
     /// <summary>The game being played may have its result now, and the next one its time.</summary>
     private void OnSyncCompleted(object? sender, EventArgs e)
@@ -220,6 +239,9 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.Next):
                 RenderNext();
                 break;
+            case nameof(PlayerViewModel.Injury):
+                Injury.Show(ViewModel.Injury);
+                break;
             case nameof(PlayerViewModel.IsFavourite):
                 RenderStar();
                 break;
@@ -239,9 +261,20 @@ public sealed partial class PlayerPage : Page, IPageState
             case nameof(PlayerViewModel.Ranks): // read after the page is shown
                 RenderSeason();
                 break;
+            case nameof(PlayerViewModel.Figures):
+            case nameof(PlayerViewModel.FiguresLoading):
+                RenderSeason();
+                RenderClutch();
+                break;
+            case nameof(PlayerViewModel.Similar):
+                RenderSimilar();
+                break;
             case nameof(PlayerViewModel.SeasonGames): // the last a change of season sets
                 _ = ViewModel.LoadRanksAsync();
+                _ = ViewModel.LoadFiguresAsync();
+                _ = ViewModel.LoadSimilarAsync();
                 RenderSeason();
+                RenderClutch();
                 RenderBreakdown();
                 break;
             case nameof(PlayerViewModel.Career):
@@ -254,9 +287,11 @@ public sealed partial class PlayerPage : Page, IPageState
     {
         RenderHeader();
         RenderNext();
+        Injury.Show(ViewModel.Injury);
         RenderStar();
         RenderHonours();
         RenderSeason();
+        RenderClutch();
         RenderBreakdown();
         RenderHighs();
         RenderCareer();
@@ -356,13 +391,14 @@ public sealed partial class PlayerPage : Page, IPageState
             : $"Places in the NBA, among players with at least {ranks.MinGames} {(ranks.MinGames == 1 ? "game" : "games")}";
         SeasonTile Tile(string label, string key, double? value, string? rankedBy = null)
         {
-            var tile = new SeasonTile(label, StatFormat.Format(key, value, StatView.PerGame));
-            return ranks.Places.GetValueOrDefault(rankedBy ?? key) is not { } place ? tile : tile with
+            var place = ranks.Places.GetValueOrDefault(rankedBy ?? key);
+            var tile = new SeasonTile(label, StatFormat.Format(key, value, StatView.PerGame)) { Link = Link(rankedBy ?? key, place) };
+            return place is null ? tile : tile with
             {
                 Place = place.Text, Tip = $"{place.Text} of {place.Of} players", TopVisibility = Visible(place.Rank <= 10),
             };
         }
-        TilesRepeater.ItemsSource = new List<SeasonTile>
+        var tiles = new List<SeasonTile>
         {
             Tile("Points", "PTS", totals?.Value("PTS", StatView.PerGame)),
             Tile("Rebounds", "REB", totals?.Value("REB", StatView.PerGame)),
@@ -373,6 +409,106 @@ public sealed partial class PlayerPage : Page, IPageState
             Tile("TS%", "TS%", totals?.TsPct),
             Tile("rTS%", "rTS%", ViewModel.SeasonRts, "TS%"), // the season's TS% less one number: the same order
         };
+        if (ViewModel.HasFigures)
+        {
+            var own = ViewModel.Figures.Ratings;
+            tiles.AddRange([
+                Figure("Usage", StatNames.Usage, own?.Usage, "Share of the team's plays they end while on the court"),
+                Figure("Off. rating", StatNames.OffRating, own?.Off, "Points the team scores per 100 possessions with them on the court"),
+                Figure("Def. rating", StatNames.DefRating, own?.Def, "Points the team allows per 100 possessions with them on the court; lower is better"),
+                Figure("Net rating", StatNames.NetRating, own?.Net, "Offensive rating minus defensive rating"),
+            ]);
+        }
+        TilesRepeater.ItemsSource = tiles;
+        FitTiles();
+    }
+
+    private RankingLink? Link(string stat, LeaguePlace? place, bool clutch = false) =>
+        ViewModel.Season is { Length: > 0 } season ? RankingLink.To(stat, season, ViewModel.PlayerId, place?.Rank ?? 0, clutch) : null;
+
+    private void Tile_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.Card { Tag: SeasonTile { Link: { } link } }) _navigator.Go("Players", link);
+    }
+
+    /// <summary>A tile of NBA.com's figures: what it means, and its place in the league when there is one.</summary>
+    private SeasonTile Figure(string label, string key, double? value, string meaning)
+    {
+        var place = ViewModel.Figures.Places.GetValueOrDefault(key);
+        var tile = new SeasonTile(label, StatFormat.Format(key, value, StatView.PerGame), Tip: meaning) { Link = Link(key, place) };
+        return place is null ? tile : tile with
+        {
+            Place = place.Text, Tip = $"{meaning}\n{place.Text} of {place.Of} {SeasonFigures.Ranked}", TopVisibility = Visible(place.Rank <= 10),
+        };
+    }
+
+    /// <summary>What the player does in the last five minutes of close games.</summary>
+    private void RenderClutch()
+    {
+        ClutchCard.Visibility = Visible(ViewModel.HasFigures && ViewModel.SeasonTotals != null);
+        var line = ViewModel.Figures.Clutch;
+        ClutchRepeater.Visibility = Visible(line != null);
+        const string what = "The last five minutes and overtime, while the teams are within five points";
+        ClutchNote.Text = line is not null ? $"{what} \u00b7 {line.Games} {(line.Games == 1 ? "game" : "games")}, averages per game"
+            : ViewModel.FiguresLoading ? "Getting them from NBA.com\u2026" : ViewModel.Figures.Stored ? $"{what} \u00b7 none this season" : "Couldn't get them from NBA.com";
+        if (line is null) return;
+        SeasonTile Average(string label, string key, double total) => new(label, StatFormat.Format(key, total / line.Games, StatView.PerGame)) { Link = Link(key, null, clutch: true) };
+        SeasonTile Rate(string label, string key, double? value, int made, int tried) => new(label, StatFormat.Format(key, value, StatView.PerGame), $"{made} of {tried}", $"{made} of {tried} in all") { Link = Link(key, null, clutch: true) };
+        var points = Average("Points", "PTS", line.Pts);
+        if (ViewModel.Figures.Places.GetValueOrDefault("PTS") is { } place)
+            points = points with { Link = Link("PTS", place, clutch: true), Place = place.Text, Tip = $"{place.Text} of {place.Of} players in at least half as many clutch games as anyone", TopVisibility = Visible(place.Rank <= 10) };
+        ClutchRepeater.ItemsSource = new List<SeasonTile>
+        {
+            points,
+            Rate("FG%", "FG%", line.FgPct, line.Fgm, line.Fga),
+            Rate("3P%", "3P%", line.Fg3Pct, line.Fg3m, line.Fg3a),
+            Rate("FT%", "FT%", line.FtPct, line.Ftm, line.Fta),
+            Average("Rebounds", "REB", line.Reb),
+            Average("Assists", "AST", line.Ast),
+            new SeasonTile("+/\u2212", StatNames.Cell("PLUS_MINUS", line.PlusMinus, StatShow.Totals), "in all", "Points the team won those minutes by with them on the court, over the season") { Link = Link("PLUS_MINUS", null, clutch: true) },
+            new SeasonTile("Record", $"{line.Wins}\u2013{line.Games - line.Wins}", "won\u2013lost", "Games with clutch minutes the team won and lost"),
+        };
+    }
+
+    private static readonly IReadOnlyList<string> SimilarColumns = ["PTS", "REB", "AST", "MIN", "TS%", "FG3M", "STL", "BLK"];
+    private double _similarWidth;
+
+    private void RenderSimilar()
+    {
+        var (own, others) = (ViewModel.Similar.Own, ViewModel.Similar.Others);
+        var shown = own is not null && others.Count > 0;
+        if (shown && SimilarCard.Visibility == Visibility.Collapsed && IsLoaded) Controls.Motion.Fade(SimilarCard, 200);
+        SimilarCard.Visibility = Visible(shown);
+        if (shown) ShowSimilar();
+    }
+
+    private void SimilarPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Math.Abs(e.NewSize.Width - _similarWidth) >= 1) ShowSimilar();
+    }
+
+    /// <summary>The table with the columns that fit, the player's own season on top.</summary>
+    private void ShowSimilar()
+    {
+        if (ViewModel.Similar is not { Own: { } own, Others: var others } || SimilarPanel.ActualWidth <= 0) return;
+        _similarWidth = SimilarPanel.ActualWidth;
+        var name = Math.Clamp(_similarWidth * 0.4, 250, 320);
+        var known = SimilarColumns.Where(c => Values(own.Averages)[c] is not null).ToList(); // nobody counted steals in 1965
+        var columns = StatResultRow.Fit(known, new HashSet<string>(), _similarWidth - 24, name);
+        var query = new StatQuery { BySeason = true, Show = StatShow.Averages, Period = StatPeriod.AllTime, Sort = "" };
+        StatResultRow.FillNames(SimilarHeader, columns, name);
+        SimilarList.ItemsSource = others.Prepend(own).Select((s, i) => new StatResultItem(
+            new StatRow(i, s.Averages.PlayerId, s.Name, s.TeamId, s.TeamAbbr, s.Averages.Season, s.Averages.Games, Values(s.Averages)), query, columns, new HashSet<string>(), i == 0, name)).ToList();
+
+        static Dictionary<string, double?> Values(SeasonAverages a) => new()
+        {
+            ["PTS"] = a.Pts, ["REB"] = a.Reb, ["AST"] = a.Ast, ["MIN"] = a.Min, ["TS%"] = a.Ts, ["FG3M"] = a.Fg3m, ["STL"] = a.Stl, ["BLK"] = a.Blk,
+        };
+    }
+
+    private void Similar_Click(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is StatResultItem { Marked: false, Row: var row }) _navigator.Go("Player", new PlayerSeason(row.PlayerId, row.Season));
     }
 
     private void RenderBreakdown()
@@ -543,7 +679,16 @@ public sealed partial class PlayerPage : Page, IPageState
     }
 
     /// <summary>Eight tiles in one row or in two of four: seven and one would leave the last on its own.</summary>
-    private void Tiles_SizeChanged(object sender, SizeChangedEventArgs e) => TilesLayout.MaximumRowsOrColumns = e.NewSize.Width >= 8 * 96 + 7 * 8 ? 8 : 4;
+    private void Tiles_SizeChanged(object sender, SizeChangedEventArgs e) => FitTiles();
+
+    /// <summary>Rows of one length: twelve tiles with the ratings, eight without.</summary>
+    private void FitTiles()
+    {
+        var wide = ViewModel.HasFigures ? 6 : 8;
+        TilesLayout.MaximumRowsOrColumns = TilesRepeater.ActualWidth >= wide * 96 + (wide - 1) * 8 ? wide : 4;
+    }
+
+    private void Clutch_SizeChanged(object sender, SizeChangedEventArgs e) => ClutchLayout.MaximumRowsOrColumns = e.NewSize.Width >= 8 * 96 + 7 * 8 ? 8 : 4;
 
     /// <summary>The score sits in the middle of the header while there is room beside the name, and on a line of its own when there isn't.</summary>
     private void Header_SizeChanged(object sender, SizeChangedEventArgs e)

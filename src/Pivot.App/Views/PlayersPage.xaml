@@ -22,6 +22,8 @@
             <ComboBox x:Name="RankingBox" MinWidth="200" SelectionChanged="RankingBox_SelectionChanged" AutomationProperties.Name="Rank by" />
             <ComboBox x:Name="SeasonBox" MinWidth="120" SelectionChanged="SeasonBox_SelectionChanged" AutomationProperties.Name="Season" />
             <ComboBox x:Name="TypeBox" MinWidth="160" SelectionChanged="TypeBox_SelectionChanged" AutomationProperties.Name="Games" />
+            <ComboBox x:Name="PartBox" MinWidth="140" SelectionChanged="PartBox_SelectionChanged" AutomationProperties.Name="Part of the games"
+                      ToolTipService.ToolTip="The clutch: the last five minutes and overtime, while the teams are within five points" />
             <ComboBox x:Name="TeamBox" MinWidth="200" SelectionChanged="TeamBox_SelectionChanged" AutomationProperties.Name="Team" />
             <ComboBox x:Name="PositionBox" MinWidth="130" SelectionChanged="PositionBox_SelectionChanged" AutomationProperties.Name="Position" />
             <SelectorBar x:Name="ModeBar" SelectionChanged="ModeBar_SelectionChanged" AutomationProperties.Name="Per game or totals">

@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Pivot.Core.Games;
 using Pivot.Core.Live;
 using Pivot.Core.ViewModels;
 
@@ -101,6 +102,13 @@ public sealed partial class GameCard : UserControl
         StatusPanel.Visibility = Shown(StatusText.Text.Length > 0);
         StatusText.Style = Resource(g.IsUnderWay ? "LiveStatusStyle" : "StatusStyle");
         LiveDot.Visibility = g.IsUnderWay ? Visibility.Visible : Visibility.Collapsed;
+        ExcitementPanel.Visibility = Shown(scored && g.Excitement != null);
+        if (g.Excitement is { } excitement)
+        {
+            ExcitementText.Text = excitement.ToString(CultureInfo.InvariantCulture);
+            ExcitementText.Style = Resource(excitement >= Excitement.High ? "HighExcitementStyle" : "StatusStyle");
+            ToolTipService.SetToolTip(ExcitementPanel, Excitement.Meaning(excitement));
+        }
         LabelText.Text = g.LabelDetail.Length > 0 ? $"{g.Label} \u00b7 {g.LabelDetail}" : g.Label;
         LabelText.Visibility = g.Label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         PopOut.GameId = g.GameId;

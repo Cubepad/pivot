@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Awards;
 using Pivot.Core.Data;
 using Pivot.Core.Quarters;
+using Pivot.Core.SeasonFeeds;
 using Pivot.Core.StatSearch;
 
 namespace Pivot.Core.ViewModels;
@@ -22,6 +23,7 @@ public partial class StatSearchViewModel : ObservableObject
     private readonly AppSettings? _settings;
     private readonly AwardsService? _awards;
     private readonly QuarterStatsService? _quarters;
+    private readonly SeasonFeedService? _feeds;
     private CancellationTokenSource? _cts;
     private int _version;
 
@@ -61,7 +63,7 @@ public partial class StatSearchViewModel : ObservableObject
     [ObservableProperty] private string _quartersNote = "";
 
     public StatSearchViewModel(Func<PivotDb> openDb, Func<DateOnly> today, Action<Action> dispatch, ILocalModel model, AppSettings? settings = null, AwardsService? awards = null,
-        QuarterStatsService? quarters = null)
+        QuarterStatsService? quarters = null, SeasonFeedService? feeds = null)
     {
         _openDb = openDb;
         _today = today;
@@ -70,6 +72,7 @@ public partial class StatSearchViewModel : ObservableObject
         _settings = settings;
         _awards = awards;
         _quarters = quarters;
+        _feeds = feeds;
     }
 
     /// <summary>Reads and runs a question. Never faults: failures land in <see cref="Error"/>.</summary>
@@ -140,7 +143,7 @@ public partial class StatSearchViewModel : ObservableObject
                 OfferModel = state == LocalModelState.NeedsSetup;
                 Show(query, result);
             });
-            if (query is not null) await FillQuarters(query, result!, version, ct).ConfigureAwait(false);
+            if (query is not null) await Fill(query, result!, version, ct).ConfigureAwait(false);
         });
     }
 
@@ -173,10 +176,50 @@ public partial class StatSearchViewModel : ObservableObject
     /// <summary>Runs a changed query: a chip taken out, another column to sort by, or a page coming back.</summary>
     public Task Change(StatQuery query) => Start(async (version, ct) =>
     {
+        query = StatFeeds.Changed(query);
         var result = Run(query);
         Post(version, () => { NotUnderstood = false; Show(query, result); });
-        await FillQuarters(query, result, version, ct).ConfigureAwait(false);
+        await Fill(query, result, version, ct).ConfigureAwait(false);
     });
+
+    private Task Fill(StatQuery query, StatResult result, int version, CancellationToken ct) =>
+        StatFeeds.Of(query) is { } feed ? FillFeed(feed, query, result, version, ct) : FillQuarters(query, result, version, ct);
+
+    /// <summary>Fetches the clutch stats or ratings of the seasons in question that aren't stored, newest first, and shows the list again after each.</summary>
+    private async Task FillFeed(SeasonFeed feed, StatQuery query, StatResult result, int version, CancellationToken ct)
+    {
+        if (_feeds is null) return;
+        var what = feed == SeasonFeed.Clutch ? "clutch stats" : "ratings";
+        var type = query.SeasonType ?? SeasonTypes.Regular;
+        IReadOnlyList<string> seasons, lacking;
+        using (var db = _openDb())
+        {
+            seasons = StatFeeds.SeasonsOf(db, query);
+            lacking = _feeds.Lacking(db, feed, seasons, type);
+        }
+        var failed = new List<string>();
+        for (var i = 0; i < lacking.Count; i++)
+        {
+            var (have, shown) = (seasons.Count - lacking.Count + i - failed.Count, result);
+            Post(version, () =>
+            {
+                QuartersNote = seasons.Count == 1 ? $"Getting the {what} of {seasons[0]} from NBA.com\u2026" : $"Getting {what} from NBA.com: {have} of {seasons.Count} seasons so far, the newest first.";
+                Loading = shown.Rows.Count == 0; // what is there can be used meanwhile
+            });
+            if (!await _feeds.EnsureAsync(feed, lacking[i], type, 0, ct).ConfigureAwait(false))
+            {
+                failed.Add(lacking[i]);
+                if (failed.Count == 3) { failed.AddRange(lacking.Skip(i + 1)); break; } // offline: no use asking for the rest
+                continue;
+            }
+            var next = Run(query);
+            if (next.SameAs(result)) continue;
+            result = next;
+            Post(version, () => Show(query, next));
+        }
+        var note = failed.Count == 0 ? "" : $"Couldn't get the {what} of {(failed.Count == 1 ? failed[0] : $"{failed.Count} seasons")} from NBA.com. Search again to retry.";
+        Post(version, () => QuartersNote = note);
+    }
 
     /// <summary>
     /// Fetches the quarters a question needs, and shows the list again after each season. The rest still comes in when

@@ -92,8 +92,8 @@ public sealed partial class SettingsPage : Page
     public string SyncDetail(bool isSyncing, string status, string lastUpdated) =>
         isSyncing ? (status.StartsWith("Syncing", StringComparison.Ordinal) ? status : "Syncing\u2026") : lastUpdated;
 
-    public string LiveDetail(bool on, string now) => !on ? "Games show their score once NBA.com has the result"
-        : now.Length > 0 ? now : "Score, quarter and clock from ESPN while games are being played";
+    public string LiveDetail(bool on, string now) => !on ? "Games show their score once NBA.com has the result, and there are no injuries, TV channels or new win chances"
+        : now.Length > 0 ? now : "Score, quarter and clock from ESPN while games are being played, and its injuries, TV channels and win chances";
 
     public Visibility NeedsSetup(LocalModelState state) => state == LocalModelState.NeedsSetup ? Visibility.Visible : Visibility.Collapsed;
 

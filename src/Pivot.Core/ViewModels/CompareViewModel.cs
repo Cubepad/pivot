@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Pivot.Core.Compare;
 using Pivot.Core.Data;
 using Pivot.Core.Players;
+using Pivot.Core.SeasonFeeds;
 using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
@@ -39,6 +40,9 @@ public partial class CompareViewModel : ObservableObject
     private readonly HashSet<int> _biosApplied = new(); // succeeded and applied to the cache
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(int TeamId, string Season), string> _abbreviations = new();
     private readonly Dictionary<int, ComparedPlayer?> _cache = new(); // null: the id isn't in players
+    private readonly SeasonFeedService? _feeds;
+    private readonly Dictionary<string, IReadOnlyDictionary<int, PlayerRatings>> _ratings = new(); // by season
+    private readonly HashSet<string> _ratingsRequested = [];
     private readonly LeagueAveragesCache _leagues; // shared; the app invalidates it after a sync
     // Everything below runs on the UI thread in the app; the lock only keeps tests with an inline dispatcher safe.
     private readonly object _gate = new();
@@ -82,8 +86,9 @@ public partial class CompareViewModel : ObservableObject
     public partial string? Message { get; set; }
 
     public CompareViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
-        LeagueAveragesCache? leagues = null)
+        LeagueAveragesCache? leagues = null, SeasonFeedService? feeds = null)
     {
+        _feeds = feeds;
         _openDb = openDb;
         _leagues = leagues ?? new LeagueAveragesCache();
         _bios = bios;
@@ -218,7 +223,11 @@ public partial class CompareViewModel : ObservableObject
     /// <summary>Re-reads every player's games and birth date (after a sync), then recalculates.</summary>
     public void Refresh()
     {
-        lock (_gate) _cache.Clear();
+        lock (_gate)
+        {
+            _cache.Clear();
+            _ratingsRequested.Clear(); // new results, new ratings
+        }
         if (Mode == "Career") StartBioLoad(); // a natural moment to retry bios that failed earlier
         Recalculate();
     }
@@ -268,7 +277,8 @@ public partial class CompareViewModel : ObservableObject
                         messages.Add(BiosLoading() ? "Loading ages…" : "Ages unavailable — showing season of career");
                     break;
                 default:
-                    season = Comparisons.ThisSeason(players, seasons, View, ChartStat, league);
+                    season = Comparisons.ThisSeason(players, seasons, View, ChartStat, league,
+                        players.Select((p, i) => RatingsOf(seasons[i])?.GetValueOrDefault(p.PlayerId)).ToList());
                     if (season.GamesPlayed.All(g => g == 0)) messages.Add("No games for these players in the chosen seasons");
                     break;
             }
@@ -328,6 +338,32 @@ public partial class CompareViewModel : ObservableObject
             var season = team.MaxBy(g => g.Date)!.Season;
             return new PlayerTeam(team.Key, season, _abbreviations.GetValueOrDefault((team.Key, season), ""));
         }).ToList();
+    }
+
+    /// <summary>The season's usage and ratings from memory, or null while they are being read, or fetched from NBA.com.</summary>
+    private IReadOnlyDictionary<int, PlayerRatings>? RatingsOf(string season)
+    {
+        if (_feeds is not null && SeasonFeedService.Has(SeasonFeed.Ratings, season) && _ratingsRequested.Add(season)) _ = Task.Run(async () =>
+        {
+            try
+            {
+                Read();
+                if (await _feeds.EnsureAsync(SeasonFeed.Ratings, season, Regular).ConfigureAwait(false)) Read();
+            }
+            catch (Exception) { /* the other rows stand without them */ }
+            void Read()
+            {
+                IReadOnlyDictionary<int, PlayerRatings> read;
+                using (var db = _openDb()) read = db.GetRatings(season, Regular);
+                lock (_gate)
+                {
+                    if (read.Count == 0 || _ratings.TryGetValue(season, out var had) && had.Count == read.Count && had.All(x => read.TryGetValue(x.Key, out var now) && now == x.Value)) return;
+                    _ratings[season] = read;
+                }
+                _dispatch(Recalculate);
+            }
+        });
+        return _ratings.GetValueOrDefault(season);
     }
 
     private bool _leagueRequested;

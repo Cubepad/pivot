@@ -54,7 +54,8 @@ public sealed class GameViewModelTests : IDisposable
     public void Dispose()
     {
         foreach (var f in new[] { _path, _path + "-wal", _path + "-shm" })
-            if (File.Exists(f)) File.Delete(f);
+            try { File.Delete(f); }
+            catch (IOException) { /* a page left behind is still reading its preview or play-by-play */ }
     }
 
     private PivotDb Open() => new(_cs);
@@ -333,5 +334,6 @@ public sealed class GameViewModelTests : IDisposable
         Assert.Equal([7, 6], vm.TopPlayers[1].Select(p => p.PlayerId));
         vm.Load("G2");
         Assert.Empty(vm.TopPlayers);
+        await vm.LastLoad!;
     }
 }

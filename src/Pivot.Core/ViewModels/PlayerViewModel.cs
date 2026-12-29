@@ -2,12 +2,17 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pivot.Core.Awards;
 using Pivot.Core.Data;
+using Pivot.Core.Injuries;
 using Pivot.Core.Live;
 using Pivot.Core.Players;
 using Pivot.Core.Scores;
+using Pivot.Core.SeasonFeeds;
 using Pivot.Core.Stats;
 
 namespace Pivot.Core.ViewModels;
+
+/// <summary>Opens a player's page at one of their seasons.</summary>
+public sealed record PlayerSeason(int PlayerId, string Season);
 
 /// <summary>A team a player had games for in a season.</summary>
 public sealed record CareerTeam(int TeamId, string Abbr);
@@ -52,6 +57,8 @@ public partial class PlayerViewModel : ObservableObject
     private bool _suppress;
     private bool _playsThisSeason;
     private readonly LiveScores? _live;
+    private readonly InjuryService? _injuries;
+    private readonly SeasonFeedService? _feeds;
     private readonly TimeProvider _time;
     private readonly TimeZoneInfo _zone;
     private readonly CultureInfo _culture;
@@ -77,6 +84,10 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Null for a player without a game this season, and when their team has none coming up.</summary>
     [ObservableProperty]
     public partial UpcomingGame? Next { get; set; }
+
+    /// <summary>What keeps the player out, or may; null for a healthy one.</summary>
+    [ObservableProperty]
+    public partial InjuryItem? Injury { get; set; }
 
     /// <summary>That team and season, for the tile behind the photo.</summary>
     public (int TeamId, string Season)? LastTeam { get; private set; }
@@ -118,6 +129,21 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>Where <see cref="Season"/>'s averages rank in the league; none until <see cref="LoadRanksAsync"/> has read them.</summary>
     [ObservableProperty]
     public partial SeasonRanks Ranks { get; set; } = SeasonRanks.None;
+
+    /// <summary>The season's usage, ratings and clutch stats; none until <see cref="LoadFiguresAsync"/> has them.</summary>
+    [ObservableProperty]
+    public partial SeasonFigures Figures { get; set; } = SeasonFigures.None;
+
+    /// <summary>NBA.com is being asked for <see cref="Figures"/>, and nothing is stored yet.</summary>
+    [ObservableProperty]
+    public partial bool FiguresLoading { get; set; }
+
+    /// <summary>Whether NBA.com has such figures for <see cref="Season"/>.</summary>
+    public bool HasFigures => Season.Length > 0 && SeasonFeedService.Has(SeasonFeed.Ratings, Season);
+
+    /// <summary>The seasons of other players most like the one shown; none until <see cref="LoadSimilarAsync"/> has them.</summary>
+    [ObservableProperty]
+    public partial SimilarSeasonList Similar { get; set; } = SimilarSeasonList.None;
 
     /// <summary>The season's regular season games, oldest first.</summary>
     [ObservableProperty]
@@ -188,11 +214,17 @@ public partial class PlayerViewModel : ObservableObject
     /// <summary>The seasons and season types with games.</summary>
     public IEnumerable<(string Season, string Type)> Played => _games.Select(g => (g.Season, g.SeasonType)).Distinct();
 
+    private readonly SimilarSeasons? _similar;
+
     public string CurrentSeasonId => Seasons.Current(_today());
 
     public PlayerViewModel(Func<PivotDb> openDb, PlayerBioService bios, Func<DateOnly> today, Action<Action>? dispatch = null,
-        LeagueAveragesCache? leagues = null, AwardsService? awards = null, LiveScores? live = null, TimeProvider? time = null, TimeZoneInfo? zone = null, CultureInfo? culture = null)
+        LeagueAveragesCache? leagues = null, AwardsService? awards = null, LiveScores? live = null, TimeProvider? time = null, TimeZoneInfo? zone = null, CultureInfo? culture = null,
+        InjuryService? injuries = null, SeasonFeedService? feeds = null, SimilarSeasons? similar = null)
     {
+        _similar = similar;
+        _feeds = feeds;
+        _injuries = injuries;
         _live = live;
         _time = time ?? TimeProvider.System;
         _zone = zone ?? TimeZoneInfo.Local;
@@ -240,7 +272,7 @@ public partial class PlayerViewModel : ObservableObject
     }
 
     private sealed record PlayerData(Player? Player, IReadOnlyList<PlayerGameRow> Games, IReadOnlyList<SeasonGap> Gaps, Dictionary<(int, string), TeamSeason?> Teams,
-        bool Partial, IReadOnlyList<Honour>? Honours, DraftPick? Drafted, bool IsFavourite, GameSummary? Next = null, string Position = "");
+        bool Partial, IReadOnlyList<Honour>? Honours, DraftPick? Drafted, bool IsFavourite, GameSummary? Next = null, string Position = "", InjuryItem? Injury = null);
 
     /// <summary>Touches nothing of the view model, so it can run on any thread.</summary>
     private PlayerData Read(int playerId)
@@ -257,7 +289,16 @@ public partial class PlayerViewModel : ObservableObject
         return new PlayerData(player, games, db.GetSeasonGaps(playerId), teams, !db.HasWholeCareer(player),
             db.AwardsCheckedAt(playerId) is not null ? Honour.From(db.GetAwards(playerId)) : null,
             db.GetDraftPick(playerId), FavouritePlayers.Load(db).Contains(playerId),
-            games.Count > 0 && games[^1].Season == CurrentSeasonId ? NextGame(db, games[^1].Line.TeamId) : null, Positions.Name(db.GetMainPosition(playerId)));
+            games.Count > 0 && games[^1].Season == CurrentSeasonId ? NextGame(db, games[^1].Line.TeamId) : null, Positions.Name(db.GetMainPosition(playerId)), ReadInjury(db, playerId));
+    }
+
+    private InjuryItem? ReadInjury(PivotDb db, int playerId) => _injuries?.Read(db)[playerId]?.Item(_injuries.Today, _injuries.Season, culture: _culture);
+
+    /// <summary>Reads <see cref="Injury"/> again; the page calls this when a new list has come.</summary>
+    public void RefreshInjury()
+    {
+        using var db = _openDb();
+        Injury = ReadInjury(db, PlayerId);
     }
 
     /// <summary>The team's game that is on, else the next one. One without a start time counts from its day.</summary>
@@ -322,6 +363,7 @@ public partial class PlayerViewModel : ObservableObject
         Team = last == null ? "" : TeamName(last.Line.TeamId, last.Season);
         LastTeam = last == null ? null : (last.Line.TeamId, last.Season);
         _next = data.Next;
+        Injury = data.Injury;
         ShowLive();
 
         _playsThisSeason = _games.Any(g => g.Season == CurrentSeasonId);
@@ -370,6 +412,8 @@ public partial class PlayerViewModel : ObservableObject
     private void BuildSeason()
     {
         Ranks = SeasonRanks.None; // the last season's or player's
+        (Figures, FiguresLoading) = (SeasonFigures.None, false);
+        Similar = SimilarSeasonList.None;
         var games = GamesOf(Season);
         var gaps = GapsOf(RegularSeason, Season);
         var totals = StatTotals.From(games, gaps);
@@ -420,6 +464,46 @@ public partial class PlayerViewModel : ObservableObject
             });
         }
         catch (Exception) { /* the averages stand without their ranks */ }
+    }
+
+    /// <summary>Reads <see cref="Figures"/>, asks NBA.com for newer ones and reads them again. Never faults; offline, what is stored stays.</summary>
+    public async Task LoadFiguresAsync()
+    {
+        var (version, playerId, season) = (_loadVersion, PlayerId, Season);
+        if (!HasFigures) return;
+        SeasonFigures Read()
+        {
+            using var db = _openDb();
+            return SeasonFigures.Read(db, playerId, season);
+        }
+        void Show(SeasonFigures figures, bool loading) => _dispatch(() =>
+        {
+            if (version != _loadVersion || season != Season) return;
+            FiguresLoading = loading;
+            Figures = figures;
+        });
+        try
+        {
+            var stored = await Task.Run(Read).ConfigureAwait(false);
+            Show(stored, _feeds is not null && !stored.Stored);
+            if (_feeds is null) return;
+            await Task.WhenAll(_feeds.EnsureAsync(SeasonFeed.Ratings, season, RegularSeason), _feeds.EnsureAsync(SeasonFeed.Clutch, season, RegularSeason)).ConfigureAwait(false);
+            Show(await Task.Run(Read).ConfigureAwait(false), false);
+        }
+        catch (Exception) { Show(SeasonFigures.None, false); }
+    }
+
+    /// <summary>Works out <see cref="Similar"/>. Never faults; without it the page has no such card.</summary>
+    public async Task LoadSimilarAsync()
+    {
+        var (version, playerId, season) = (_loadVersion, PlayerId, Season);
+        if (_similar is null || season.Length == 0) return;
+        try
+        {
+            var found = await _similar.FindAsync(playerId, season).ConfigureAwait(false);
+            _dispatch(() => { if (version == _loadVersion && season == Season) Similar = found; });
+        }
+        catch (Exception) { /* an extra: the page does without */ }
     }
 
     /// <summary>Cold cache: the page showed without rTS%; compute the averages off the UI thread and fill them in.</summary>

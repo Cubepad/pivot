@@ -28,6 +28,7 @@ public static class GameRows
             flow == null ? null : GameAnalysis.Sparkline(flow, SparklineBuckets), g.AwayTeamId, g.HomeTeamId, g.Season, played,
             g.AwayName, g.HomeName, unavailable, false, false, g.Date, label?.Title ?? "", label?.Detail ?? "",
             ArenaText.For(g.Arena, g.ArenaCity), played ? db.GetTopScore(g.GameId) : null,
+            Excitement: played ? db.GetExcitement(g.GameId) : null,
             TipOff: !played && g.Status is not (null or GameStatus.Live or GameStatus.Final or GameStatus.Postponed) && g.StartUtc != null ? status : "");
     }
 
@@ -60,6 +61,7 @@ public static class GameRows
         var home = string.IsNullOrEmpty(g.HomeName) ? g.HomeAbbr : g.HomeName;
         var label = (g.Label.Length > 0 ? ", " + g.Label : "") + (g.LabelDetail.Length > 0 ? ", " + g.LabelDetail : "");
         if (g.Best is { } best) label += $", best {best.Name}, {PerformanceScore.Spoken(best.Score)}";
+        if (g.Excitement is { } excitement) label += $", excitement {excitement} out of 100";
         if (g.ShownAwayPts is null || g.ShownHomePts is null) return $"{away} at {home}, {g.ShownStatus}{label}";
         var text = $"{away} {g.ShownAwayPts} at {home} {g.ShownHomePts}, {(g.IsUnderWay ? "live, " : "")}{g.ShownStatus}";
         return g.Winner switch
@@ -69,6 +71,15 @@ public static class GameRows
             _ => text + label,
         };
     }
+
+    /// <summary>The played games ESPN may still have an excitement score for.</summary>
+    public static IReadOnlyList<string> WithoutExcitement(IEnumerable<GameListItem> rows) =>
+        rows.Where(g => g.Played && g.Excitement is null && WinChanceService.Has(g.Season)).Select(g => g.GameId).Distinct().ToList();
+
+    /// <summary>The rows with the scores that have come; the same list when there is none for them.</summary>
+    public static IReadOnlyList<GameListItem> WithExcitement(IReadOnlyList<GameListItem> rows, IReadOnlyDictionary<string, double> swings) =>
+        !rows.Any(g => g.Excitement is null && swings.ContainsKey(g.GameId)) ? rows
+        : rows.Select(g => swings.TryGetValue(g.GameId, out var swing) ? g with { Excitement = Excitement.Score(swing) } : g).ToList();
 
     /// <summary>The row after a flow fetch: the flow filled in, or marked unavailable when NBA.com has none.</summary>
     public static GameListItem WithDetails(GameListItem row, GameDetails details) =>

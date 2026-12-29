@@ -180,10 +180,10 @@ _model.Answer = "players with at least 99 points and zero turnovers last month";
     {
         _model.State = LocalModelState.Ready;
         var vm = Create();
-        await vm.Ask("starters over 20 points in the clutch");
-        Assert.Equal((0, "starters, clutch"), (_model.Asked, vm.Unread));
+        await vm.Ask("oldest starters over 20 points");
+        Assert.Equal((0, "oldest, starters"), (_model.Asked, vm.Unread));
         Assert.Contains("who started", vm.Missing);
-        Assert.Contains("last minutes", vm.Missing);
+        Assert.Contains("age", vm.Missing);
         Assert.Single(vm.Result!.Rows);
     }
 

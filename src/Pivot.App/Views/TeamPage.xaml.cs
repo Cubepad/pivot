@@ -56,7 +56,14 @@ public sealed record SplitLineItem(string Heading, Visibility HeadingVisibility,
 public sealed record RosterItem(int PlayerId, int TeamId, string Season, string Name, string Position, string Games, string Min, string Pts, string Reb, string Ast,
     string FgPct, string Fg3Pct, string PlusMinus, string AddLabel, string AutomationName, double Score)
 {
-    public Visibility PositionVisibility => Position.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>What keeps the player out, or may; null for a healthy one.</summary>
+    public Core.Injuries.InjuryItem? Injury { get; init; }
+
+    /// <summary>The list's second line: the position, or the injury instead.</summary>
+    public string PositionOrInjury => Injury?.Text ?? Position;
+    public Visibility SecondLineVisibility => PositionOrInjury.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility OutVisibility => Injury is { IsOut: true } ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DayToDayVisibility => Injury is { IsOut: false } ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The card's second line: "Guard-Forward · 28 games".</summary>
     public string Caption { get; init; } = (Position.Length > 0 ? Position + " \u00b7 " : "") + GamesText(Games);
@@ -111,14 +118,15 @@ public sealed partial class TeamPage : Page, IPageState
     [Flags]
     private enum Parts
     {
-        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128, Calendar = 256, Shots = 512,
-        All = 1023,
+        None = 0, State = 1, Header = 2, Seasons = 4, Compare = 8, Overview = 16, Schedule = 32, Splits = 64, Roster = 128, Calendar = 256, Shots = 512, Injuries = 1024,
+        All = 2047,
     }
 
     private readonly ShellViewModel _shell;
     private readonly CompareViewModel _compare;
     private readonly Navigator _navigator;
     private readonly CompareNote _note;
+    private readonly Core.Injuries.InjuryService _injuries;
     private TeamRef _team = new(0, null);
     private string? _requestedSeason; // the season last asked for; kept across sync refreshes
     private string? _restoredSeason; // a season Back/Forward asked for, checked once its load has finished
@@ -156,6 +164,7 @@ public sealed partial class TeamPage : Page, IPageState
         _compare = services.GetRequiredService<CompareViewModel>();
         _navigator = services.GetRequiredService<Navigator>();
         _rosterView = services.GetRequiredService<AppSettings>().RosterView;
+        _injuries = services.GetRequiredService<Core.Injuries.InjuryService>();
         InitializeComponent();
         foreach (var (key, label) in RosterSorts) RosterSortBox.Items.Add(new ComboBoxItem { Content = label, Tag = key });
         _scroll = new ScrollRestore(() => ContentScroll);
@@ -176,6 +185,9 @@ public sealed partial class TeamPage : Page, IPageState
         {
             _shell.SyncCompleted -= OnSyncCompleted; // Loaded can repeat without an Unloaded in between
             _shell.SyncCompleted += OnSyncCompleted;
+            _injuries.Changed -= OnInjuriesChanged;
+            _injuries.Changed += OnInjuriesChanged;
+            _ = _injuries.RefreshAsync(); // never faults
             if (!_entered && !_restored) Motion.Fade(Surface, 200);
             _entered = true;
             if (!ViewModel.Loading) _scroll.TryApply();
@@ -190,6 +202,7 @@ public sealed partial class TeamPage : Page, IPageState
         {
             _slow.Stop();
             _shell.SyncCompleted -= OnSyncCompleted;
+            _injuries.Changed -= OnInjuriesChanged;
             _note.Stop();
         };
     }
@@ -215,9 +228,9 @@ public sealed partial class TeamPage : Page, IPageState
     /// The season last asked for (the parameter's, or a later pick; null only when the page opened with no season and
     /// none was picked), the tab and the calendar's month.
     /// </summary>
-    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView, bool RosterPlayoffs, ShotsView.Picks Shots);
+    private sealed record State(string? Season, string? Tab, double Scroll, DateOnly? Month, PlayerSort RosterSort, string RosterView, bool RosterPlayoffs, ShotsView.Picks Shots, LineupsView.Picks Lineups);
 
-    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView, _rosterPlayoffs, Shots.Picked);
+    public object? SaveState() => new State(_requestedSeason, Tabs.SelectedItem?.Name, _scroll.Offset, Calendar.Month, _rosterSort, _rosterView, _rosterPlayoffs, Shots.Picked, LineupsPanel.Picked);
 
     /// <summary>Called after OnNavigatedTo has started loading the parameter's season, and before Loaded.</summary>
     public void RestoreState(object state)
@@ -227,6 +240,7 @@ public sealed partial class TeamPage : Page, IPageState
         _restoredMonth = s.Month;
         (_rosterSort, _rosterView, _rosterPlayoffs) = (s.RosterSort, s.RosterView, s.RosterPlayoffs); // the roster renders when its data arrives
         Shots.Picked = s.Shots; // before its tab shows and loads it
+        LineupsPanel.Picked = s.Lineups;
         if (s.Tab is { } name && Tabs.Items.FirstOrDefault(i => i.Name == name) is { } tab) Tabs.SelectedItem = tab;
         if (s.Season is { } season && season != _requestedSeason)
         {
@@ -253,6 +267,13 @@ public sealed partial class TeamPage : Page, IPageState
     {
         try { ViewModel.Load(team); }
         catch (Exception ex) { ShowError("Couldn't load the team", ex); }
+    }
+
+    /// <summary>Raised on the UI thread, when there is a new list.</summary>
+    private void OnInjuriesChanged(object? sender, EventArgs e)
+    {
+        try { ViewModel.RefreshInjuries(); }
+        catch (Exception ex) { App.Log(ex, "Reading the team's injuries failed"); }
     }
 
     /// <summary>Raised on the UI thread (ShellViewModel dispatches it). Keeps the season; the tab is untouched.</summary>
@@ -283,6 +304,7 @@ public sealed partial class TeamPage : Page, IPageState
             nameof(TeamViewModel.Schedule) or nameof(TeamViewModel.Upcoming) => Parts.Schedule | Parts.Shots,
             nameof(TeamViewModel.Calendar) => Parts.Calendar,
             nameof(TeamViewModel.Splits) => Parts.Splits,
+            nameof(TeamViewModel.Injuries) => Parts.Injuries | Parts.Roster,
             nameof(TeamViewModel.Roster) or nameof(TeamViewModel.Score)
                 or nameof(TeamViewModel.PlayoffRoster) or nameof(TeamViewModel.PlayoffScore) => Parts.Roster,
             _ => Parts.None,
@@ -321,8 +343,12 @@ public sealed partial class TeamPage : Page, IPageState
         if (parts.HasFlag(Parts.Calendar)) RenderCalendar();
         if (parts.HasFlag(Parts.Splits)) RenderSplits();
         if (parts.HasFlag(Parts.Roster)) RenderRoster();
+        if (parts.HasFlag(Parts.Injuries)) RenderInjuries();
         if (parts.HasFlag(Parts.Shots) && ViewModel is { Loading: false, TeamId: not 0 })
+        {
             Shots.SetTeam(ViewModel.TeamId, ViewModel.Title, ViewModel.Season, ViewModel.Schedule.Select(g => g.SeasonType));
+            LineupsPanel.SetTeam(ViewModel.TeamId, ViewModel.Season, ViewModel.Schedule.Select(g => g.SeasonType));
+        }
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -570,11 +596,18 @@ public sealed partial class TeamPage : Page, IPageState
         NoSplitsText.Visibility = Visible(lines.Count == 0);
     }
 
+    private void RenderInjuries()
+    {
+        InjuriesRepeater.ItemsSource = ViewModel.Injuries;
+        InjuriesCard.Visibility = Visible(ViewModel.Injuries.Count > 0);
+    }
+
     private void RenderRoster()
     {
+        var injuries = ViewModel.Injuries.Where(i => i.PlayerId > 0).ToDictionary(i => i.PlayerId);
         var both = ViewModel.PlayoffRoster.Count > 0;
         var (roster, teamScore) = both && _rosterPlayoffs ? (ViewModel.PlayoffRoster, ViewModel.PlayoffScore) : (ViewModel.Roster, ViewModel.Score);
-        var items = _rosterSort.Order(roster).Select(r => RosterItem.From(r, ViewModel.TeamId, ViewModel.Season)).ToList();
+        var items = _rosterSort.Order(roster).Select(r => RosterItem.From(r, ViewModel.TeamId, ViewModel.Season) with { Injury = injuries.GetValueOrDefault(r.PlayerId) }).ToList();
         foreach (var heading in RosterHeader.Children.OfType<Button>())
             if (heading.Tag is string key) SortHeading.Fill(heading, _rosterSort, key, key == "PM" ? "+/\u2212" : key);
         var cards = _rosterView != "List";
@@ -658,8 +691,10 @@ public sealed partial class TeamPage : Page, IPageState
         SplitsPanel.Visibility = Visible(selected == SplitsTab);
         RosterPanel.Visibility = Visible(selected == RosterTab);
         ShotsPanel.Visibility = Visible(selected == ShotsTab);
+        LineupsPanel.Visibility = Visible(selected == LineupsTab);
+        if (selected == LineupsTab) LineupsPanel.Start();
         if (selected == ShotsTab) Shots.Start();
-        if (IsLoaded) Motion.Enter(new FrameworkElement[] { OverviewPanel, SchedulePanel, SplitsPanel, RosterPanel, ShotsPanel }.First(p => p.Visibility == Visibility.Visible));
+        if (IsLoaded) Motion.Enter(new FrameworkElement[] { OverviewPanel, SchedulePanel, SplitsPanel, RosterPanel, LineupsPanel, ShotsPanel }.First(p => p.Visibility == Visibility.Visible));
     }
 
     private void SeasonBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

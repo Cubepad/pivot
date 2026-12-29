@@ -151,12 +151,12 @@
 
         <!-- Title, the box that adds players, and Save -->
         <controls:PageColumn>
-            <Grid ColumnSpacing="12" Margin="0,0,0,4">
+            <Grid ColumnSpacing="12" Margin="0,0,0,4" SizeChanged="Header_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
+                <TextBlock Text="Compare" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="NoWrap" VerticalAlignment="Center" />
                 <!-- A panel leaves no gap for a button that isn't there. -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
                 <AutoSuggestBox x:Name="AddBox" Width="300" VerticalAlignment="Center"
@@ -177,18 +177,18 @@
                         </DataTemplate>
                     </AutoSuggestBox.ItemTemplate>
                 </AutoSuggestBox>
-                <Button Click="Save_Click" VerticalAlignment="Center"
+                <Button Click="Save_Click" VerticalAlignment="Center" AutomationProperties.Name="Save" ToolTipService.ToolTip="Save this comparison"
                         Visibility="{x:Bind Collapsed(ViewModel.IsEmpty), Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <SymbolIcon Symbol="Save" />
-                        <TextBlock Text="Save" />
+                        <TextBlock x:Name="SaveText" Text="Save" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="ShareComparison" Click="Share_Click" VerticalAlignment="Center" ToolTipService.ToolTip="Share as image"
+                <Button x:Name="ShareComparison" Click="Share_Click" AutomationProperties.Name="Share" VerticalAlignment="Center" ToolTipService.ToolTip="Share as image"
                         Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE72D;" FontSize="16" />
-                        <TextBlock Text="Share" />
+                        <TextBlock x:Name="ShareText" Text="Share" />
                     </StackPanel>
                 </Button>
                 </StackPanel>

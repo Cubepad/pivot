@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Pivot.App.Controls.InjuryLine"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False" Visibility="Collapsed">
+
+    <!-- The dot says what the text does too: red for out, amber for somebody who may play. Transparent, so that the tooltip shows between them. -->
+    <Grid Background="Transparent" ColumnSpacing="6">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Ellipse x:Name="OutDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource SystemFillColorCriticalBrush}"
+                 AutomationProperties.AccessibilityView="Raw" />
+        <Ellipse x:Name="DayDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{ThemeResource SystemFillColorCautionBrush}"
+                 AutomationProperties.AccessibilityView="Raw" />
+        <TextBlock x:Name="Label" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Typography.NumeralAlignment="Tabular"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </Grid>
+</UserControl>

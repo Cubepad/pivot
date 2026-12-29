@@ -93,7 +93,7 @@ public static class StatQueryModel
         if (!read.Meaningful && !model.SortGiven && model.Query is { Conditions.Count: 0, Players.Count: 0, Team: null, Opponent: null }) return null;
         if (!read.Meaningful)
         {
-            var whole = model.Query with { Part = read.Query.Part ?? model.Query.Part };
+            var whole = model.Query with { Part = read.Query.Part ?? model.Query.Part, Clutch = read.Query.Clutch };
             return read.PeriodGiven ? whole with { Period = read.Query.Period } : whole;
         }
 

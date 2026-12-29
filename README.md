@@ -18,7 +18,7 @@ The numbers have always been out there, but often in pages that feel like spread
 
 ### Start with your teams and players
 
-Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings. Milestone watch lists who is about to reach a round number, such as *"12 points from 25,000"*.
+Star your favourites and Home opens on their live scores, next games and latest performances, followed by recent results and the standings. Milestone watch lists who is about to reach a round number, such as *"12 points from 25,000"*. Who is hurt is there too, with when they're expected back: *"Out · foot · about 11 Jan"*. Player pages and rosters show the same.
 
 ![Home, with the latest and next game of two favourite teams, the latest lines from four favourite players and the milestone watch](docs/images/home.png)
 
@@ -32,21 +32,27 @@ The button in the corner of a game's card, today's or live, keeps its score in a
 
 ![A live Grizzlies and Clippers game with both teams' shots, and on top of it a mini window with Brandon Ingram's shots and stats and the small score window](docs/images/live.png)
 
+### Know what to expect
+
+A game that hasn't started has a preview: who's out, how both teams are doing, their stats and places in the league, earlier meetings this season, the players to watch and the TV channel (ESPN's listings, so for the US).
+
 ### Compare players
 
-Put up to four players side by side: this season, any past season, head-to-head games only, or whole careers. Comparing seasons also shows where each of them shoots from.
+Put up to four players side by side: this season, any past season, head-to-head games only, or whole careers. Comparing seasons also shows where each of them shoots from, and how good the team is with each on the court.
 
 ![Shai Gilgeous-Alexander and Victor Wembanyama compared stat by stat, with a chart of their last ten games](docs/images/compare.png)
 
 ### Ask in your own words
 
-Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it. It knows awards and the draft too: *"which years was LeBron an All-Star"*, *"most MVPs"*, *"2003 draft picks"*. From 1996-97 on you can also ask about part of a game: *"most points in a 4th quarter"*, *"30 point halves"*. The first time, Pivot fetches the seasons your question is about, about half a minute each.
+Type a question like *"40 point games with 10 rebounds this season"* and get a table you can sort. Pivot shows how it read the question, and you can remove any part of it. It knows awards and the draft too: *"which years was LeBron an All-Star"*, *"most MVPs"*, *"2003 draft picks"*. From 1996-97 on you can also ask about part of a game: *"most points in a 4th quarter"*, *"30 point halves"*, *"most points in the clutch"*, and about usage and ratings: *"best net rating this season"*. The first time, Pivot fetches the seasons your question is about, about half a minute each.
 
 ![Advanced search listing every 40-point, 10-rebound game this season](docs/images/search.png)
 
 ### See how a game went
 
 Every game has its best players and a box score. Most games from 1996-97 onwards also have the score by quarter and a chart that follows the lead from tip-off to the final buzzer, with the big runs marked, and a map of every shot, for the whole game or a quarter at a time. The box score puts both teams side by side where they fit, and in a smaller window shows fewer stats rather than squeezing them; **More stats** brings back the rest.
+
+The same chart can follow each team's chance of winning, for games since 2017-18 and live ones. How much that chance swung gives a finished game an excitement score from 1 to 99, on its page and on its card, so the best games of a night are easy to find. Under the chart, a bar for each player shows when they were on the court and what happened while they were.
 
 ![A Mavericks win over the Kings, with every play, the score by quarter, each team's best players and a chart of the lead](docs/images/game.png)
 
@@ -58,7 +64,7 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
     <td width="50%"><img src="docs/images/shots.png" alt="Stephen Curry's shot chart for the season, coloured by how he shoots from each spot compared with the league"></td>
   </tr>
   <tr>
-    <td><b>Players</b>: averages, league ranks, splits, career highs, awards and every game</td>
+    <td><b>Players</b>: averages, league ranks, clutch stats, splits, career highs, awards, every game and the seasons in history most like this one</td>
     <td><b>Shot charts</b>: where a player or team shoots from, in a season or a whole career, and how that compares with the league</td>
   </tr>
   <tr>
@@ -74,12 +80,12 @@ Every game has its best players and a box score. Most games from 1996-97 onwards
     <td><img src="docs/images/awards.png" alt="Advanced search listing every season LeBron James was an All-Star"></td>
   </tr>
   <tr>
-    <td><b>Leaders</b>: rank players by any main stat, per game or in total</td>
+    <td><b>Leaders</b>: rank players by any main stat, usage or rating, per game or in total, or in the clutch only</td>
     <td><b>Awards and the draft</b>: search every winner, All-Star and pick</td>
   </tr>
 </table>
 
-There are also team pages with rosters and splits, saved games and comparisons, and light and dark themes, with a colour of your choice for buttons, links and windows. A stat line, shot chart or comparison can be copied or saved as a picture to share.
+There are also team pages with rosters, splits and lineups (which five players work best together, and how the team does with and without each of them), saved games and comparisons, and light and dark themes, with a colour of your choice for buttons, links and windows. A stat line, shot chart or comparison can be copied or saved as a picture to share.
 
 ## The performance score
 
@@ -105,7 +111,7 @@ The first time it opens, Pivot downloads this season, then works back through th
 
 ## Your data
 
-Your stats, favourites and searches stay on your PC. Pivot goes online only to fetch stats, photos and logos from NBA.com and live scores and players' positions from ESPN. If you [build Pivot yourself](#building-it-yourself) on a Copilot+ PC, Windows' own on-device AI can also help read search questions. It runs on your PC too, and you can turn it off. Windows doesn't offer it to the downloaded .exe, which uses Pivot's built-in reader.
+Your stats, favourites and searches stay on your PC. Pivot goes online only to fetch stats, photos and logos from NBA.com and live scores, injuries, TV channels, win chances and players' positions from ESPN. If you [build Pivot yourself](#building-it-yourself) on a Copilot+ PC, Windows' own on-device AI can also help read search questions. It runs on your PC too, and you can turn it off. Windows doesn't offer it to the downloaded .exe, which uses Pivot's built-in reader.
 
 ## How it's built
 

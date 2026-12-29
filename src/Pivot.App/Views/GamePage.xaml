@@ -267,6 +267,16 @@
                                               AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="ArenaTextBlock" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </StackPanel>
+                                <Grid x:Name="TvPanel" ColumnSpacing="6" HorizontalAlignment="Center" Visibility="Collapsed" Background="Transparent"
+                                      ToolTipService.ToolTip="Channels in the US, from ESPN">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE7F4;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                    <TextBlock x:Name="TvText" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" />
+                                </Grid>
                             </StackPanel>
                             <!-- After the content, so it stays on top of it. -->
                             <controls:ScoreButton x:Name="PopOut" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-10,-6,0,0" Visibility="Collapsed" />
@@ -285,6 +295,9 @@
 
                         <TextBlock x:Name="LiveNoteText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular"
                                    TextWrapping="Wrap" Visibility="Collapsed" />
+
+                        <!-- Before the game: both teams, whom to watch, who is out. In the place of everything below. -->
+                        <controls:MatchupView x:Name="Matchup" Visibility="Collapsed" />
 
                         <!-- The plays, beside the quarter scores, the leaders and the game flow. In a narrow window they come last. -->
                         <controls:ResponsiveColumns x:Name="OverviewPanel" LeftFraction="0.36" Breakpoint="960" ColumnSpacing="16" FirstFollows="True">
@@ -434,7 +447,14 @@
                                     <!-- Game flow -->
                                     <Border Style="{StaticResource CardStyle}">
                                         <StackPanel Spacing="8">
-                                            <TextBlock Text="Game flow" Style="{StaticResource SectionTitleStyle}" />
+                                            <Grid ColumnSpacing="12" MinHeight="32">
+                                                <TextBlock Text="Game flow" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                                                <SelectorBar x:Name="FlowKind" HorizontalAlignment="Right" Visibility="Collapsed" SelectionChanged="FlowKind_SelectionChanged"
+                                                             AutomationProperties.Name="What the chart shows">
+                                                    <SelectorBarItem x:Name="ScoreKind" Text="Score" IsSelected="True" />
+                                                    <SelectorBarItem x:Name="ChanceKind" Text="Win chance" />
+                                                </SelectorBar>
+                                            </Grid>
                                             <InfoBar x:Name="FlowBar" Visibility="{x:Bind FlowBar.IsOpen, Mode=OneWay}" Severity="Informational" IsClosable="False" IsOpen="False" />
                                             <!-- The height follows the window's (ContentScroll_SizeChanged), so the overview fits one screen. -->
                                             <Grid x:Name="FlowArea" Height="360">
@@ -450,9 +470,38 @@
                                                        Visibility="Collapsed" />
                                             <TextBlock x:Name="RunsText" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                        Visibility="Collapsed" />
+                                            <!-- A finished game's excitement score, once its win chances are there. -->
+                                            <Grid x:Name="ExcitementPanel" ColumnSpacing="8" Visibility="Collapsed">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE945;" FontSize="14" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                          AutomationProperties.AccessibilityView="Raw" />
+                                                <TextBlock x:Name="ExcitementText" Grid.Column="1" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
                                 </controls:ResponsiveColumns>
+
+                                <!-- Who was on the court when, in a finished game. The names are there while NBA.com is asked. -->
+                                <Border x:Name="RotationCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                                    <StackPanel Spacing="4">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="Rotations" Style="{StaticResource SectionTitleStyle}" />
+                                                <TextBlock x:Name="RotationNote" Text="When each player was on the court" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                            <ProgressRing x:Name="RotationRing" Grid.Column="1" Width="20" Height="20" IsActive="False" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <controls:RotationChart x:Name="RotationChart" Open="RotationChart_Open" />
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- How the teams compare, away on the left. Filled in by RenderTeamStats. -->
                                 <Border x:Name="TeamStatsCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">

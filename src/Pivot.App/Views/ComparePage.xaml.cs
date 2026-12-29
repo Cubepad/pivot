@@ -307,6 +307,14 @@ public sealed partial class ComparePage : Page
     private static double GamesRowWidth(int players) =>
         96 + 104 + 96 + (players * 56 + Math.Max(players - 1, 0) * 8) + 3 * 12;
 
+    /// <summary>In a narrow window the buttons keep only their icons and the box gets smaller, so that the title stays whole.</summary>
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var narrow = e.NewSize.Width < 660;
+        SaveText.Visibility = ShareText.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        AddBox.Width = Math.Clamp(e.NewSize.Width - (narrow ? 270 : 360), 150, 300);
+    }
+
     private void GamesScroll_SizeChanged(object sender, SizeChangedEventArgs e) => GamesList.Width = e.NewSize.Width;
 
     private List<H2HGameItem> GameItems(IReadOnlyList<H2HGame> games)

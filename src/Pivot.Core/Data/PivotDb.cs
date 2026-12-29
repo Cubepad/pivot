@@ -258,7 +258,7 @@ public sealed partial class PivotDb : IDisposable
         foreach (var chunk in stale.Chunk(400))
         {
             var ids = string.Join(", ", chunk.Select((_, i) => "$g" + i));
-            foreach (var table in new[] { "pbp_cache", "game_plays", "game_details", "game_starters", "games" })
+            foreach (var table in new[] { "pbp_cache", "game_plays", "game_rotations", "game_win_chances", "game_details", "game_starters", "games" })
             {
                 using var del = Cmd($"DELETE FROM {table} WHERE game_id IN ({ids})");
                 for (var i = 0; i < chunk.Length; i++) del.Set("$g" + i, chunk[i]);

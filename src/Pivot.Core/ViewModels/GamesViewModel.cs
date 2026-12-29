@@ -17,6 +17,7 @@ namespace Pivot.Core.ViewModels;
 /// <paramref name="Arena"/> is where it is played ("TD Garden, Boston"), empty when unknown. <paramref name="Best"/> is a played game's highest performance score.
 /// <paramref name="TipOff"/> is the local start time of a game still to come, empty otherwise. <paramref name="Day"/>, <paramref name="AwayRecord"/>
 /// and <paramref name="HomeRecord"/> ("18–11 · 5th in the East") are filled in on Home for games with a favourite team, the day only for one that isn't today.
+/// <paramref name="Excitement"/> is a played game's <see cref="Games.Excitement"/> score, null while its win chances aren't stored.
 /// <paramref name="Live"/> is the scoreboard's word on a game without a result yet; the Shown members and
 /// <see cref="Winner"/> take it into account, AwayPts, HomePts and Played never do.
 /// </summary>
@@ -24,7 +25,7 @@ public record GameListItem(string GameId, string AwayAbbr, int? AwayPts, string 
     IReadOnlyList<SparkPoint>? Sparkline, int AwayTeamId, int HomeTeamId, string Season, bool Played = true,
     string AwayName = "", string HomeName = "", bool FlowUnavailable = false, bool AwayFavourite = false, bool HomeFavourite = false, DateOnly Date = default,
     string Label = "", string LabelDetail = "", string Arena = "", TopScore? Best = null, LiveGame? Live = null,
-    string TipOff = "", string Day = "", string AwayRecord = "", string HomeRecord = "")
+    string TipOff = "", string Day = "", string AwayRecord = "", string HomeRecord = "", int? Excitement = null)
 {
     /// <summary>The score to show: the result, else the live one; null before tip-off.</summary>
     public int? ShownAwayPts => Played ? AwayPts : Live?.AwayPts;
@@ -58,6 +59,7 @@ public partial class GamesViewModel : ObservableObject
     private readonly Action<Action> _dispatch;
     private readonly TimeProvider _time;
     private readonly LiveScores? _live;
+    private readonly WinChanceService? _chances;
     private CancellationTokenSource _cts = new();
     private readonly object _gate = new();
     private bool _suppress;
@@ -90,8 +92,9 @@ public partial class GamesViewModel : ObservableObject
     /// <param name="dispatch">Runs a state change on the UI thread; runs it in place by default.</param>
     /// <param name="live">The scores of the games being played; without it they show their stored status only.</param>
     public GamesViewModel(Func<PivotDb> openDb, Func<DateOnly> today, TimeZoneInfo? zone = null, CultureInfo? culture = null,
-        GameDetailsService? details = null, Action<Action>? dispatch = null, TimeProvider? time = null, LiveScores? live = null)
+        GameDetailsService? details = null, Action<Action>? dispatch = null, TimeProvider? time = null, LiveScores? live = null, WinChanceService? chances = null)
     {
+        _chances = chances;
         _live = live;
         _details = details;
         _dispatch = dispatch ?? (a => a());
@@ -231,5 +234,29 @@ public partial class GamesViewModel : ObservableObject
         HasPrevious = hasPrevious;
         HasNext = hasNext;
         Message = items.Count > 0 ? null : hasPrevious || hasNext ? "No games on this day" : "No games synced yet";
+        LastFill = FillExcitementAsync(GameRows.WithoutExcitement(items));
+    }
+
+    /// <summary>Someone going through the days is on the next one before this has passed, and nothing is fetched for them.</summary>
+    internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(600);
+
+    /// <summary>The last day's fetch of excitement scores; lets tests wait for it. Never faults.</summary>
+    internal Task LastFill { get; private set; } = Task.CompletedTask;
+
+    private async Task FillExcitementAsync(IReadOnlyList<string> gameIds)
+    {
+        if (_chances is null || gameIds.Count == 0) return;
+        CancellationToken ct;
+        lock (_gate) ct = _cts.Token;
+        try
+        {
+            await Task.Delay(Settle, _time, ct).ConfigureAwait(false);
+            var swings = await _chances.SwingsAsync(gameIds, ct).ConfigureAwait(false);
+            _dispatch(() =>
+            {
+                if (!ct.IsCancellationRequested && GameRows.WithExcitement(Games, swings) is var next && !ReferenceEquals(next, Games)) Games = next;
+            });
+        }
+        catch (Exception) { /* another day, or a dispatcher that is shutting down: the cards do without */ }
     }
 }

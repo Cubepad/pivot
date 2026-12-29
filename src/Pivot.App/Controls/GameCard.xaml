@@ -39,6 +39,10 @@
             <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         </Style>
+        <Style x:Key="HighExcitementStyle" TargetType="TextBlock" BasedOn="{StaticResource StatusStyle}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
         <Style x:Key="LiveStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource StatusStyle}">
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
@@ -77,6 +81,12 @@
                         <Ellipse x:Name="LiveDot" Width="7" Height="7" VerticalAlignment="Center" Visibility="Collapsed"
                                  Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw" />
                         <TextBlock x:Name="StatusText" Style="{StaticResource StatusStyle}" />
+                        <!-- How exciting it was, from 1 to 99. Transparent, so that the tooltip opens between the two as well. -->
+                        <StackPanel x:Name="ExcitementPanel" Orientation="Horizontal" Spacing="2" Background="Transparent" Visibility="Collapsed">
+                            <FontIcon x:Name="ExcitementBolt" Glyph="&#xE945;" FontSize="11" VerticalAlignment="Center" Foreground="{Binding Foreground, ElementName=ExcitementText}"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock x:Name="ExcitementText" Style="{StaticResource StatusStyle}" />
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
                 <controls:TeamLogo x:Name="HomeLogo" Grid.Column="2" Size="56" />

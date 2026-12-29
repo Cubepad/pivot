@@ -26,6 +26,7 @@
                 <TextBlock x:Name="NameText" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 <TextBlock x:Name="PositionText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                            TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <controls:InjuryLine x:Name="Injury" />
             </StackPanel>
             <!-- Handles its own click (a Button marks the press handled), so the card doesn't open the player. -->
             <Button x:Name="Add" Grid.Column="2" Width="32" Height="32" Padding="0" Margin="0,-8,-8,0" VerticalAlignment="Top"
